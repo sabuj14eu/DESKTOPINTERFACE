@@ -1,4 +1,4 @@
-"""zigzag-v1 — confirmed swing line with HH / HL / LH / LL and a with-structure pullback plan (entry zone, SL, TP), journalled.
+"""zigzag-v2 — confirmed swing line with HH / HL / LH / LL and a with-structure pullback plan (entry zone, SL, TP), journalled.
 No repaint: a pivot exists from its confirming bar; prefixes and sliding windows agree with the whole series."""
 from signalmesh_terminal import audit, journal as fj, zigzag as zz
 
@@ -28,15 +28,15 @@ def test_labels_alternate_and_name_the_structure():
 
 def test_pullback_plan_levels_on_an_up_structure():
     b = legs([100, 110, 104, 116, 109, 122, 113, 125])
-    piv, _ = zz.walk(b)
-    pl = [x for x in zz.plans(b, piv) if x["side"] == "LONG"]
+    piv, _, log = zz.walk(b, with_log=True)
+    pl = [x for x in zz.plans(b, log) if x["side"] == "LONG"]
     assert pl, "a HH whose leg started at a HL makes a BUY LIMIT plan"
     for x in pl:
         assert x["sl"] < x["leg_from"] < x["zone_low"] < x["zone_high"] < x["tp1"] == x["leg_to"] < x["tp2"]
         leg = x["leg_to"] - x["leg_from"]
         assert abs((x["leg_to"] - x["zone_high"]) - 0.5 * leg) < 1e-9 and abs((x["leg_to"] - x["zone_low"]) - 0.618 * leg) < 1e-9
         assert x["after"] == "HH" and "HL-HH" in x["name"]
-    assert not [x for x in zz.plans(b, piv) if x["side"] == "SHORT"], "no SELL plan without a LH-LL leg"
+    assert not [x for x in zz.plans(b, log) if x["side"] == "SHORT"], "no SELL plan without a LH-LL leg"
 
 
 def test_no_repaint_prefixes_and_sliding_windows_with_and_without_gaps():
@@ -55,7 +55,7 @@ def test_journal_records_zone_plans_and_the_scorer_reads_them(tmp_path):
     j = fj.Journal(str(tmp_path / "j.sqlite"))
     for f in fs:
         assert j.record({**f, "symbol": "GOLD", "timeframe": "1h", "module": m.name, "method_version": m.method_version}, lag_bars=1)[1]
-    assert [g for g in j.stats() if g["module"] == "zigzag-pullback" and g["method_version"] == "zigzag-v1"]
+    assert [g for g in j.stats() if g["module"] == "zigzag-pullback" and g["method_version"] == "zigzag-v2"]
 
 
 def test_chart_payload():
@@ -65,3 +65,13 @@ def test_chart_payload():
     assert all(p["confirmed_bar"] > p["time"] and p["lag_bars"] > 0 for p in out["pivots"])
     assert all(x["status"] for x in out["plans"])
     assert zz.analyse("GOLD", "15m", b[:30])["state"] == "NOT_AVAILABLE"
+
+
+def test_the_line_never_depends_on_where_the_loaded_window_starts():
+    """2.16.0's zigzag-v1 tracked legs from the first loaded bar: on a trending series different 500-bar windows drew different
+    pivots and plans (found on the box's recorded-history check; 3 of 96 seeded series in a stress run). zigzag-v2 decides each
+    pivot from the bars around it, and plans come from an append-only pivot log. 40 seeded series, prefixes AND sliding windows."""
+    for seed in range(1, 21):
+        for bars in (gapped(n=1100, seed=seed), walk(1100, seed=seed, swing=15 + seed, drift=0.5 + seed / 20)):
+            a = audit.zigzag_audit("X", bars, "15m", stride=50)
+            assert a["disagreements"] == 0 and a["refused"] == 0, (seed, a)

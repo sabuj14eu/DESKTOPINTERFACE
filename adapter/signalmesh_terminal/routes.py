@@ -398,7 +398,7 @@ def studies(symbol: str, tf: str = "15m"):
     out = dict(_cached(key, lambda: pattern_studies.analyse(sym, tf, bars, source, day_start), ttl=600))     # changes only when a bar closes
     # swing-setups-v1: a separate versioned study, added as its own key; pattern-studies-v1 is unchanged
     out["swing"] = _cached(f"swing:{key}", lambda: swingsetups.analyse(sym, tf, bars), ttl=600)
-    out["zigzag"] = _cached(f"zigzag:{key}", lambda: zigzag.analyse(sym, tf, bars), ttl=600)       # zigzag-v1, its own key
+    out["zigzag"] = _cached(f"zigzag:{key}", lambda: zigzag.analyse(sym, tf, bars), ttl=600)       # zigzag-v2, its own key
     out["decimals"] = decimals_for(sym, bars[-1]["c"] if bars else None)
     j = journal()
     current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule, zigzag.ZigZagPullbackModule)}

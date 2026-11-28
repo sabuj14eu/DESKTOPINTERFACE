@@ -1,4 +1,4 @@
-"""ZIGZAG (zigzag-v1) — confirmed swing line with HH / HL / LH / LL, and a PULLBACK plan with entry zone, SL and TP.
+"""ZIGZAG (zigzag-v2; v1 was 2.16.0) — confirmed swing line with HH / HL / LH / LL, and a PULLBACK plan with entry zone, SL and TP.
 
 Asked for by Shyam (2026-11-28, backlog I-1): "Make ZigZag show HH, HL, LH, LL, every entry sl tp, also display best long
 entry because market do not respect now long entry". The reference was TradingView's built-in ZigZag (deviation + depth);
@@ -24,10 +24,11 @@ from __future__ import annotations
 from .journal import TF_SECONDS, ForecastRefused, score, validate
 from .studies import JOURNAL_TFS, LEVEL_LABEL, MIN_BARS, TF_SEC
 
-VERSION = "zigzag-v1"
+VERSION = "zigzag-v2"
 MODULE = "zigzag-pullback"
 ZZ_ATR = 2.0          # a reversal of this many ATR from the leg's extreme confirms the extreme as a pivot
-DEPTH = 5             # at least this many bars between two pivots
+LOOKBACK = 10         # a pivot high is the highest of this many bars before it (a low the lowest)
+MAX_SCAN = 300        # bars searched after a candidate for its confirming reversal
 ATR_N = 14
 ZONE = (0.5, 0.618)   # pullback entry zone, fractions of the leg back from its end
 SL_ATR = 0.5
@@ -39,8 +40,10 @@ MIN_PIVOTS_BEFORE = 4
 METHODOLOGY = {
     "what_it_is": "terminal's own study, display-only: a zigzag through CONFIRMED swing pivots with HH / HL / LH / LL, and a pullback plan "
                   "(entry zone, SL, TP) with the structure. Not a SignalMesh signal, no order",
-    "pivots": f"a leg's extreme becomes a pivot on the first closed bar that has reversed {ZZ_ATR:g} x ATR({ATR_N}) from it, at least {DEPTH} bars after "
-              f"the previous pivot. ATR = plain {ATR_N}-bar mean of true range. The pivot is known from that confirming bar; the lag is printed. "
+    "pivots": f"a high is a pivot when it is the highest of the {LOOKBACK} bars before it and price then falls {ZZ_ATR:g} x ATR({ATR_N}) below it before trading "
+              f"above it (a low: the mirror). Each pivot depends only on the bars around it, never on where the loaded window starts (v2; v1 tracked legs from the "
+              f"first loaded bar and could draw different pivots for different windows). ATR = plain {ATR_N}-bar mean of true range. The pivot is known from "
+              "its confirming bar; the lag is printed. Pivots alternate: a more extreme pivot of the same kind replaces the newest one. "
               "HH / LH against the previous confirmed high, HL / LL against the previous confirmed low",
     "live_leg": "from the newest confirmed pivot to the extreme since: UNCONFIRMED — can move; drawn dashed; never labelled",
     "plan": f"BUY LIMIT after a confirmed HH whose leg started at a HL: entry zone {ZONE[0]:.0%}-{ZONE[1]:.1%} of the leg back from the HH, "
@@ -59,64 +62,71 @@ def atr_sma(b: list[dict], n: int = ATR_N) -> list[float | None]:
     return [None if i < n else sum(tr[i - n + 1:i + 1]) / n for i in range(len(b))]
 
 
-def walk(b: list[dict]) -> tuple[list[dict], dict | None]:
-    """Confirmed pivots [{kind, i, price, ci, label}] in order, and the live unconfirmed leg. Bar j uses bars 0..j only."""
+def _candidates(b: list[dict], atr: list[float | None]) -> list[dict]:
+    """Every pivot, each decided by the bars around it ONLY (never by where the loaded window starts):
+    a high is a pivot when it is the highest of the LOOKBACK bars before it and price then falls ZZ_ATR x ATR below it
+    before trading above it; the bar where that fall happens CONFIRMS it. A low is the mirror."""
+    out = []
+    n = len(b)
+    for i in range(LOOKBACK, n):
+        for kind in ("H", "L"):
+            x = b[i]["h"] if kind == "H" else b[i]["l"]
+            prev = [k["h"] if kind == "H" else k["l"] for k in b[i - LOOKBACK:i]]
+            if (kind == "H" and x <= max(prev)) or (kind == "L" and x >= min(prev)):
+                continue
+            for j in range(i + 1, min(n, i + 1 + MAX_SCAN)):
+                k = b[j]
+                if (kind == "H" and k["h"] > x) or (kind == "L" and k["l"] < x):
+                    break                                   # price went beyond it first: not a pivot
+                a = atr[j]
+                if a and ((x - k["l"]) if kind == "H" else (k["h"] - x)) >= ZZ_ATR * a:
+                    out.append({"kind": kind, "i": i, "price": x, "ci": j, "atr": a})
+                    break
+    out.sort(key=lambda p: (p["ci"], p["i"], 0 if p["kind"] == "L" else 1))
+    return out
+
+
+def walk(b: list[dict], with_log: bool = False):
+    """Confirmed pivots [{kind, i, price, ci, label}] in the order they were confirmed, alternating (a newer, more extreme
+    pivot of the same kind replaces the newest one on the LINE), and the live unconfirmed leg. With with_log, also the
+    append-only LOG of every pivot as it was confirmed — a replaced pivot stays in the log with the plan it made."""
     atr = atr_sma(b)
     piv: list[dict] = []
-    d = 0
-    ext = ext_i = None
-    sh = sl_ = None
-    shi = sli = 0
+    log: list[dict] = []
     last = {"H": None, "L": None}
-
-    def confirm(kind, i, price, j):
-        prev = last[kind]
-        label = kind if prev is None else (("HH" if price > prev["price"] else "LH") if kind == "H" else ("HL" if price > prev["price"] else "LL"))
-        p = {"kind": kind, "i": i, "price": price, "ci": j, "label": label, "atr": atr[j]}
+    for c in _candidates(b, atr):
+        if piv and piv[-1]["kind"] == c["kind"]:
+            more = c["price"] > piv[-1]["price"] if c["kind"] == "H" else c["price"] < piv[-1]["price"]
+            if not more or c["i"] <= piv[-1]["i"]:
+                continue
+            piv.pop()
+            last[c["kind"]] = next((p for p in reversed(piv) if p["kind"] == c["kind"]), None)
+        elif piv and c["i"] <= piv[-1]["i"]:
+            continue                                        # an opposite pivot must come after the newest one
+        prev = last[c["kind"]]
+        label = c["kind"] if prev is None else (("HH" if c["price"] > prev["price"] else "LH") if c["kind"] == "H" else ("HL" if c["price"] > prev["price"] else "LL"))
+        p = {**c, "label": label, "start": piv[-1] if piv else None, "n_before": len(log)}
         piv.append(p)
-        last[kind] = p
-
-    for j, k in enumerate(b):
-        a = atr[j]
-        if a is None:
-            continue
-        thr = ZZ_ATR * a
-        if d == 0:
-            if sh is None or k["h"] > sh:
-                sh, shi = k["h"], j
-            if sl_ is None or k["l"] < sl_:
-                sl_, sli = k["l"], j
-            if sh - k["l"] >= thr and shi < j:
-                confirm("H", shi, sh, j)
-                d, ext, ext_i = -1, k["l"], j
-            elif k["h"] - sl_ >= thr and sli < j:
-                confirm("L", sli, sl_, j)
-                d, ext, ext_i = 1, k["h"], j
-        elif d == 1:
-            if k["h"] > ext:
-                ext, ext_i = k["h"], j
-            elif ext - k["l"] >= thr and ext_i - piv[-1]["i"] >= DEPTH:
-                confirm("H", ext_i, ext, j)
-                d, ext, ext_i = -1, k["l"], j
-        else:
-            if k["l"] < ext:
-                ext, ext_i = k["l"], j
-            elif k["h"] - ext >= thr and ext_i - piv[-1]["i"] >= DEPTH:
-                confirm("L", ext_i, ext, j)
-                d, ext, ext_i = 1, k["h"], j
+        log.append(p)
+        last[c["kind"]] = p
     live = None
-    if piv and d != 0:
-        live = {"from_i": piv[-1]["i"], "from_price": piv[-1]["price"], "to_i": ext_i, "to_price": ext,
-                "direction": "UP" if d == 1 else "DOWN", "status": "UNCONFIRMED — can move"}
-    return piv, live
+    if piv:
+        tail = b[piv[-1]["i"] + 1:]
+        if tail:
+            up = piv[-1]["kind"] == "L"
+            k = max(range(len(tail)), key=lambda m: tail[m]["h"]) if up else min(range(len(tail)), key=lambda m: tail[m]["l"])
+            live = {"from_i": piv[-1]["i"], "from_price": piv[-1]["price"], "to_i": piv[-1]["i"] + 1 + k,
+                    "to_price": tail[k]["h"] if up else tail[k]["l"], "direction": "UP" if up else "DOWN", "status": "UNCONFIRMED — can move"}
+    return (piv, live, log) if with_log else (piv, live)
 
 
-def plans(b: list[dict], piv: list[dict]) -> list[dict]:
+def plans(b: list[dict], log: list[dict]) -> list[dict]:
+    """One plan per with-structure HH / LL in the pivot LOG, made with the pivot that started its leg at that moment."""
     out = []
-    for n, p in enumerate(piv):
-        if n == 0 or p["label"] not in ("HH", "LL"):
+    for p in log:
+        start, n = p["start"], p["n_before"]
+        if start is None or p["label"] not in ("HH", "LL"):
             continue
-        start = piv[n - 1]                          # the pivot that started this leg (alternation: the other kind)
         long = p["label"] == "HH"
         if start["label"] != ("HL" if long else "LH"):
             continue                                # leg did not start from a with-structure pivot: no plan
@@ -169,15 +179,15 @@ def _status(names: list[str]) -> str:
 def analyse(symbol: str, tf: str, b: list[dict], keep_pivots: int = 80, keep_plans: int = 20) -> dict:
     step = TF_SEC.get(tf, 900)
     base = {"symbol": symbol, "tf": tf, "method_version": VERSION, "module": MODULE, "methodology": METHODOLOGY, "level_label": LEVEL_LABEL,
-            "recorded_on": list(JOURNAL_TFS), "recorded_here": tf in JOURNAL_TFS, "params": {"reversal_atr": ZZ_ATR, "depth": DEPTH, "zone": list(ZONE)},
+            "recorded_on": list(JOURNAL_TFS), "recorded_here": tf in JOURNAL_TFS, "params": {"reversal_atr": ZZ_ATR, "depth": LOOKBACK, "zone": list(ZONE)},
             "kind": "TERMINAL STUDY — display only, not SignalMesh engine output"}
     if len(b) < MIN_BARS:
         return {**base, "state": "NOT_AVAILABLE", "note": f"{len(b)} closed {tf} bars; the study needs at least {MIN_BARS}", "pivots": [], "live_leg": None, "plans": []}
-    piv, live = walk(b)
+    piv, live, log = walk(b, with_log=True)
     pts = [{"kind": p["kind"], "label": p["label"], "price": p["price"], "time": b[p["i"]]["t"], "confirmed_bar": b[p["ci"]]["t"],
             "confirmed_at": b[p["ci"]]["t"] + step, "lag_bars": p["ci"] - p["i"]} for p in piv][-keep_pivots:]
     rows = []
-    for x in [x for x in plans(b, piv) if not x["skip"]][-keep_plans:]:
+    for x in [x for x in plans(b, log) if not x["skip"]][-keep_plans:]:
         names: list[str] = []
         if tf in TF_SECONDS:
             try:
@@ -209,5 +219,5 @@ class ZigZagPullbackModule:
     def forecasts(self, symbol: str, timeframe: str, bars: list[dict], get=None) -> list[dict]:
         if len(bars) < MIN_BARS:
             return []
-        piv, _ = walk(bars)
-        return [_forecast(x) for x in plans(bars, piv) if x["recordable"]]
+        _, _, log = walk(bars, with_log=True)
+        return [_forecast(x) for x in plans(bars, log) if x["recordable"]]
