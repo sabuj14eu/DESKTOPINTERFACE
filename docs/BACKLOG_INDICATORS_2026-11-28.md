@@ -14,6 +14,13 @@ This file is a SPEC. Each item still needs Shyam's go-ahead before code, one rel
   from the audit session (host blocked). From memory — **NOT VERIFIED, Fable must read the licence on each page** — most
   LuxAlgo open-source TradingView scripts are under **CC BY-NC-SA 4.0 (non-commercial)**. SignalMesh has paid plans, so
   their source must not be ported. Implement from public definitions (Bill Wolfe's rules, standard ZigZag, CVD, RSI/Stoch).
+- **Shyam's decision (2026-11-28): SignalMesh is for his PERSONAL use only.** The paid plans are only shown on the web
+  page; no other user is allowed. On that basis Shyam may supply LuxAlgo source (copied from TradingView) for study.
+  Conditions if their code is adapted: keep LuxAlgo's attribution and licence notice in the file; keep it non-commercial
+  (if SignalMesh is ever sold or opened to users, that code must be removed or rewritten first); read the actual licence
+  text on the script page — the CC BY-NC-SA assumption above is still NOT VERIFIED. Note for the record: the 2026-11 audit
+  saw other registered accounts (Telegram fan-out to 4 users, deleted spam registrations) — closing public sign-up
+  matches this decision.
 - Audit context: SignalMesh's SL/TP arithmetic is correct (hand-recomputed); its losses come from no proven edge
   (`brother-developer/docs/audit_2026-11/12_OVERALL_SUMMARY.md`). A new indicator does not change that until it is
   journalled and scored.
