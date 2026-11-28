@@ -135,3 +135,34 @@ def swing_setups_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: i
         bad += 0 if m.forecasts(symbol, tf, bars[:n]) == [f for f in whole if f["made_bar"] <= bars[n - 1]["t"]] else 1
     return {"state": "OK" if len(bars) >= ps.MIN_BARS else "NOT_AVAILABLE", "checks": checks, "disagreements": bad, "setups": sum(1 for s in full if not s["skip"]),
             "journal_forecasts": recorded, "refused": refused, "against_structure": sum(1 for s in full if not s["skip"] and not s["with_structure"])}
+
+
+def zigzag_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int = 25) -> dict:
+    """zigzag-v1 on every prefix of `bars`: confirmed pivots and plans of a prefix are exactly those of the whole series confirmed
+    by its last bar; the journal module's forecasts likewise, also on SLIDING 500-bar windows (the recorder's own view)."""
+    from . import zigzag as zz
+
+    piv, _ = zz.walk(bars)
+    full_plans = zz.plans(bars, piv)
+    checks = bad = 0
+    for n in range(ps.MIN_BARS, len(bars), stride):
+        checks += 1
+        p, _ = zz.walk(bars[:n])
+        bad += 0 if p == [x for x in piv if x["ci"] <= n - 1] and zz.plans(bars[:n], p) == [x for x in full_plans if x["made_bar"] <= bars[n - 1]["t"]] else 1
+    m = zz.ZigZagPullbackModule()
+    whole = {f["made_bar"]: f for f in m.forecasts(symbol, tf, bars)}
+    recorded = refused = 0
+    for f in whole.values():
+        try:
+            fj.validate({**f, "symbol": symbol, "timeframe": tf, "module": m.name, "method_version": m.method_version})
+            recorded += 1
+        except fj.ForecastRefused:
+            refused += 1
+    window = 0
+    for s in range(0, max(1, len(bars) - 500), stride):
+        for t, f in {f["made_bar"]: f for f in m.forecasts(symbol, tf, bars[s:s + 500])}.items():
+            checks += 1
+            window += 1
+            bad += 0 if whole.get(t) == f else 1
+    return {"state": "OK" if len(bars) >= ps.MIN_BARS else "NOT_AVAILABLE", "checks": checks, "disagreements": bad, "pivots": len(piv),
+            "plans": sum(1 for x in full_plans if not x["skip"]), "journal_forecasts": recorded, "refused": refused, "window_checks": window}

@@ -313,7 +313,7 @@ def test_journal_route_reads_the_store_and_writes_nothing(monkeypatch, tmp_path)
         summary = routes.recorder().pass_once()  # one pass on the fixture series, as the background loop would
         assert summary["recorded"] > 0 and not summary["errors"]
         d = c.get("/api/terminal/journal?symbol=GOLD").json()
-        assert d["rows"] and all(r["symbol"] == "GOLD" and r["module"] in ("fixture-demo", "daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup") for r in d["rows"])
+        assert d["rows"] and all(r["symbol"] == "GOLD" and r["module"] in ("fixture-demo", "daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback") for r in d["rows"])
         n = d["store"]["forecasts"]
         for _ in range(3):
             c.get("/api/terminal/journal")

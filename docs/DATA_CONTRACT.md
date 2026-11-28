@@ -227,6 +227,20 @@ entered = null.
 bars, a setup whose previous same-kind or opposite swing is more than 100 bars back (a sliding window might not hold it), and a setup whose
 stop was already crossed when the swing was confirmed. Prefix audit: `audit.swing_setups_audit`, tests on series with time gaps.
 
+## zigzag-v1 — confirmed swing line, HH / HL / LH / LL, with-structure pullback plan (display + journal, 2.16.0)
+
+`adapter/signalmesh_terminal/zigzag.py`, under the key `zigzag` of `/studies`. The route writes nothing.
+
+| Field | Content |
+|---|---|
+| `pivots[]` | newest 80: `kind` H / L, `label` HH / LH / HL / LL (first of a kind: H / L), `price`, `time` (pivot bar), `confirmed_bar`, `confirmed_at`, `lag_bars` |
+| `live_leg` | `from_time`, `from_price`, `to_time`, `to_price`, `direction`, `status` "UNCONFIRMED — can move" |
+| `plans[]` | newest 20: `side`, `word` BUY LIMIT / SELL LIMIT, `after` HH / LL, `leg_from`, `leg_to`, `made_bar`, `zone_low`, `zone_high`, `sl`, `tp1`, `tp2`, `rr1_mid`, `rr2_mid`, `status` (score-v1 on the loaded bars), `done`, `expires_time` |
+| `structure` | UP (HH + HL) / DOWN (LH + LL) / MIXED / null; `params` {reversal_atr 2, depth 5, zone [0.5, 0.618]} |
+
+**Journalled** as module `zigzag-pullback`, method `zigzag-v1`, on 15m / 1h / 4h: entry_mode `zone` (entry_low / entry_high = the zone), `invalidation` = `sl`,
+`horizon_bars` 60. Not recorded: plans in the first 150 loaded bars or before 4 pivots, and plans whose confirming bar closed beyond the zone.
+
 ## desk-evidence-v1 — the platform's lane history, evidence verdicts, break word and verdict board (reshape only, PAPER)
 
 `normalize.lane_cards` and `normalize.verdict_board`, from `GET /api/v1/market/desk` (platform 5.202 / 5.203; cell state since

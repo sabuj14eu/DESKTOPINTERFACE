@@ -8,7 +8,7 @@
 // Swing setups (swing-setups-v1) come in the same payload under `swing` and are journalled too.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
 
-export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing';
+export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag';
 export interface PatternStudy { id: PatternId; name: string; short: string; color: string; what: string }
 export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-fib', name: 'Fibonacci extension — targets from the last swing', short: 'Fib ext', color: '#fbbf24', what: 'levels C + ratio × (B − A) from the last three confirmed swing pivots, with which are reached' },
@@ -17,6 +17,7 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-elliott', name: 'Elliott wave — impulse count and alternative', short: 'Elliott', color: '#34d399', what: 'impulse count 1-5 on confirmed pivots with invalidation and targets, an alternative count, A-B-C after a finished five' },
   { id: 'st-vp', name: 'Volume profile — tick-volume activity by price', short: 'Vol profile', color: '#fb923c', what: 'tick volume by price over the loaded bars: POC, value area high / low, high and low activity nodes' },
   { id: 'st-swing', name: 'Swing setups — candle pattern on a confirmed swing, entry / SL / TP', short: 'Swing setups', color: '#f472b6', what: 'BUY / SELL on the bar that CONFIRMS a swing (5 bars after it) when the swing bar is a hammer, star or engulfing; entry, SL, TP1 = 1R, TP2; recorded in the Forecast Journal (swing-setups-v1)' },
+  { id: 'st-zigzag', name: 'ZigZag — HH / HL / LH / LL with a pullback entry zone, SL, TP', short: 'ZigZag', color: '#22d3ee', what: 'swing line through CONFIRMED pivots (2 ATR reversal), labels with their confirmation lag, the live leg dashed as unconfirmed; after a HH from a HL a BUY LIMIT zone at 50-61.8% of the leg (mirror for SELL), SL, TP1, TP2; recorded in the Forecast Journal (zigzag-v1)' },
 ];
 export const PATTERN_IDS = PATTERN_STUDIES.map((s) => s.id) as string[];
 export const PATTERN_NOTE = 'terminal studies · display only · from stored CLOSED candles of the chart timeframe · not SignalMesh engine output · confirmed Wolfe and valid Elliott setups are recorded in the Forecast Journal; the other three are context only · levels are HYPOTHETICAL ANALYSIS LEVELS · volume = MT5 tick volume';
@@ -40,10 +41,15 @@ export interface SwingSetup { side: 'LONG' | 'SHORT'; signal_word: 'BUY' | 'SELL
   made_bar: number; confirmed_at: number; lag_bars: number; entry: number; sl: number; tp1: number; tp2: number; tp2_rule: string; rr2: number; expires_time: number; recordable: boolean;
   status: string; done: boolean; events: { event: string; bar: number; price: number }[] }
 export interface SwingData { state: string; note: string; method_version: string; methodology: Record<string, string>; recorded_here: boolean; recorded_on: string[]; setups: SwingSetup[]; skipped: number }
+export interface ZzPivot { kind: 'H' | 'L'; label: string; price: number; time: number; confirmed_bar: number; confirmed_at: number; lag_bars: number }
+export interface ZzPlan { side: 'LONG' | 'SHORT'; word: string; name: string; after: string; leg_from: number; leg_to: number; made_bar: number; lag_bars: number; zone_low: number; zone_high: number;
+  sl: number; tp1: number; tp2: number; rr1_mid: number | null; rr2_mid: number | null; status: string; done: boolean; expires_time: number }
+export interface ZigZagData { state: string; note: string; method_version: string; methodology: Record<string, string>; recorded_here: boolean; params: { reversal_atr: number; depth: number; zone: number[] };
+  pivots: ZzPivot[]; live_leg: { from_time: number; from_price: number; to_time: number; to_price: number; direction: string; status: string } | null; plans: ZzPlan[]; structure: string | null }
 export interface PatternData {
   symbol: string; tf: string; state: string; note: string; kind: string; method_version: string; methodology: Record<string, string>; level_label: string; recorded: Record<string, boolean>; recorded_note: string; journal?: { module: string; method_version?: string; timeframe: string; origin: string; recorded: number; open: number; finished: number; tp1: number; tp2: number; tp1_rate_pct: number | null; tp2_rate_pct: number | null; r_avg: number | null; r_n: number; sample: string }[]; journal_timeframes?: string[]; freshness?: { state: string; age_min: number | null; limit_min: number | null; note: string; newest_bar: string };
   source: string; bars_used: number; calculated_at: string; through_close_utc: string | null; atr: number | null; last_close?: number; decimals: number;
-  fib: FibData | null; avwap: AvwapData | null; wolfe: WolfeData | null; elliott: ElliottData | null; vp: VpData | null; swing?: SwingData | null;
+  fib: FibData | null; avwap: AvwapData | null; wolfe: WolfeData | null; elliott: ElliottData | null; vp: VpData | null; swing?: SwingData | null; zigzag?: ZigZagData | null;
 }
 
 // ---- what gets painted
@@ -56,7 +62,7 @@ const C = { fib: '251,191,36', grey: '148,163,184', red: '248,113,113', green: '
 const AV_COL: Record<string, string> = { 'swing-high': C.red, 'swing-low': C.green, day: C.blue };
 const f = (v: number, d: number) => v.toFixed(d);
 export type PatternCounts = Record<PatternId, number>;
-export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0 };
+export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0 };
 
 export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternData | null): { shapes: PShape[]; counts: PatternCounts } {
   const shapes: PShape[] = []; const counts = { ...NO_COUNTS };
@@ -134,6 +140,25 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       for (const [name, v, c2] of [['entry', open.entry, C.white], ['SL', open.sl, C.red], ['TP1', open.tp1, col], ['TP2', open.tp2, col]] as const)
         add({ k: 'seg', study: 'st-swing', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: c2, dash: [3, 3],
           label: `Swing ${open.signal_word} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${open.status}` : ''}` });
+    }
+  }
+  const zz = d.zigzag;
+  if (on('st-zigzag') && zz && zz.state === 'OK') {
+    // confirmed legs solid, each pivot labelled with how many bars later it was confirmed; the live leg dashed and named unconfirmed
+    const P = zz.pivots;
+    for (let i = 1; i < P.length; i++)
+      add({ k: 'seg', study: 'st-zigzag', t0: P[i - 1].time, p0: P[i - 1].price, t1: P[i].time, p1: P[i].price, color: P[i].price >= P[i - 1].price ? C.green : C.red, width: 2 });
+    for (const p of P) add({ k: 'mark', study: 'st-zigzag', t: p.time, p: p.price, text: `${p.label} +${p.lag_bars}`, color: p.kind === 'H' ? C.red : C.green, above: p.kind === 'H' });
+    const lv = zz.live_leg;
+    if (lv) add({ k: 'seg', study: 'st-zigzag', t0: lv.from_time, p0: lv.from_price, t1: lv.to_time, p1: lv.to_price, color: C.grey, width: 1.6, dash: [5, 4], label: 'unconfirmed — can move' });
+    const open = [...zz.plans].reverse().find((x) => !x.done) ?? null;
+    for (const x of zz.plans) if (x !== open) add({ k: 'mark', study: 'st-zigzag', t: x.made_bar, p: x.side === 'LONG' ? x.zone_high : x.zone_low, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
+    if (open) {
+      const col = open.side === 'LONG' ? C.green : C.red;
+      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_high, t1: open.expires_time, p1: open.zone_high, color: col, width: 1.6, label: `BEST ${open.side === 'LONG' ? 'BUY' : 'SELL'} ZONE ${f(open.zone_low, dp)}–${f(open.zone_high, dp)} · ${open.status} · hypothetical` });
+      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_low, t1: open.expires_time, p1: open.zone_low, color: col, width: 1.6 });
+      for (const [name, v, c2] of [['SL', open.sl, C.red], ['TP1', open.tp1, col], ['TP2', open.tp2, col]] as const)
+        add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: c2, dash: [3, 3], label: `ZigZag ${name} ${f(v, dp)} · hypothetical` });
     }
   }
   return { shapes, counts };

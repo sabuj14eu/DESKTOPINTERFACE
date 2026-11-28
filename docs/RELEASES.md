@@ -5,6 +5,27 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.16.0 — 2026-11-28
+
+ZigZag with HH / HL / LH / LL, and a "best entry" pullback plan with entry zone, SL and TP — on the chart and in the Forecast Journal. Asked by Shyam after 2.15.0 was deployed: "Make ZigZag show HH, HL, LH, LL, every entry sl tp, also display best long entry because market do not respect now long entry" (backlog I-1).
+
+### Changes
+- **New study `zigzag-v1`** (`adapter/signalmesh_terminal/zigzag.py`), in the indicators menu as **ZigZag**. A leg's extreme becomes a pivot on the first closed bar that has reversed 2 x ATR(14) from it, at least 5 bars after the previous pivot. ATR is a plain 14-bar mean, so the line does not depend on where the loaded window starts.
+- **No repaint:** each pivot carries its confirming bar; the chart prints the lag beside the label ("HH +6" = confirmed 6 bars later). The live last leg is dashed and labelled "unconfirmed — can move".
+- **Best entry = a pullback, not a chase (terminal's own rule):** after a confirmed HH whose leg started at a HL, a BUY LIMIT zone at 50–61.8% of that leg; SL = the HL − 0.5 ATR; TP1 = the HH; TP2 = 1.272 × the leg. SELL LIMIT is the mirror after a LL from a LH. No plan against the structure; no plan when the confirming bar already closed beyond the zone. Horizon 60 bars. Why: the system's validated trigger is a pullback (n=640, PF 1.30–1.45 out of sample) and counter-trend entries are its #1 loss driver.
+- **Recorded in the Forecast Journal** (module `zigzag-pullback`, 15m / 1h / 4h) as ZONE entries: entered only if a later bar touches the zone; a close below the SL first = INVALIDATED (never entered). The chart's status is score-v1 on the loaded bars.
+- Prefix audit and a **sliding 500-bar window audit** (the recorder's own view) in tests, `scripts/history_check.py` and `scripts/verify_parity.py`.
+
+### Wolfe v1 diagnosis (read-only, run on the box 2026-11-28 with `scripts/wolfe_diagnose.py`)
+- 136 journal rows (63 LIVE, 73 BACKFILL), every symbol / timeframe group under 20 → LUCK per group.
+- LIVE, 60 finished: TP1 reached in 27 (45%), SL before TP1 in 31 (52%). BACKFILL, 72 finished: TP1 30 (42%), SL first 39 (54%).
+- Replay: 71 detections in 2,159 five-pivot windows (3.3%); 44 of 93 series had none in 500 bars; entry is ALWAYS 10 bars after point 5.
+- Verdict: mainly (b) detects but loses more than it wins, with (c) late entry as the likely mechanism; not (a) and not (d). Wolfe is unchanged; a Wolfe v2 is to be built on this ZigZag.
+
+### Outstanding issues
+- Performance of zigzag plans and swing setups: UNKNOWN until about 100 finished LIVE forecasts per symbol / timeframe.
+- Everything listed under 2.7.1 to 2.15.0 still applies.
+
 ## 2.15.0 — 2026-11-28
 
 Swing setups: a candle pattern on a confirmed swing, with a hypothetical entry, stop and targets — on the chart and in the Forecast Journal. Asked by Shyam, who showed a TradingView "Swing Highs/Lows & Candle Patterns" script and asked for "entry, sl, tp", shown and recorded ("Display and journal", approved 2026-11-28).

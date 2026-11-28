@@ -1,5 +1,10 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
+## 2026-11-28 — 2.15.0 ON THE BOX (Shyam: "update finished … V2.15.0 … without a failure"); 2.16.0 ZigZag built, not merged
+- Wolfe v1 diagnosis done on the box: verdict (b) loses more than wins (LIVE 60 finished: 45% TP1, 52% SL first), with (c) the
+  fixed 10-bar entry lag as the likely mechanism. Numbers in RELEASES 2.16.0. Wolfe unchanged; v2 is to be built on zigzag-v1.
+- 2.16.0: zigzag-v1 with HH/HL/LH/LL and a with-structure pullback plan (zone entry), journalled as `zigzag-pullback`.
+
 ## 2026-11-28 — 2.15.0 built (swing-setups-v1), NOT on the box; Wolfe diagnosis waiting for Shyam's paste
 - Swing setups (candle pattern on a confirmed swing, entry / SL / TP, journalled as `swing-setup`) — Shyam approved "display and
   journal". See RELEASES 2.15.0 and DATA_CONTRACT swing-setups-v1. Next approved item: ZigZag (I-1), its own release.
