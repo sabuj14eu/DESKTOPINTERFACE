@@ -1,5 +1,11 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
+## 2026-11-28 — Indicator backlog for Fable (spec only, nothing built)
+- `docs/BACKLOG_INDICATORS_2026-11-28.md`: features seen on a third-party terminal, written as display-only studies
+  for the **indicator list** and new **Limit Checklist** lines (as `limit-checklist-v2`), plus **ZigZag** and a
+  **Wolfe v2** (Shyam: the current Wolfe "did not work" — diagnose from the Forecast Journal first). Ideas only:
+  no third-party code (licence note §0). Each item needs Shyam's go-ahead.
+
 ## 2026-11-28 — SYSTEM AUDIT 2026-11 written (read-only; nothing fixed; each correction needs Shyam's approval)
 - **Canonical:** sabuj14eu/brother-developer · docs/audit_2026-11/ (PR #40) — start with README.md, then 06_MASTER_REPORT.md. Phase files 00-10 + `*.sql` (re-runnable as `audit_ro`). Second review by a different
   model (Sonnet) in `10_SECOND_REVIEW.md`; a Fable pass is possible after 2026-12-01 11:00 UTC.
