@@ -259,7 +259,7 @@ if (jv.state !== 'READY') {
     check('hit rates are shown per module / symbol / timeframe with the sample size', (await pg.locator('[data-testid=journal-stats] tbody tr').count()) === now.stats.length && now.stats.every((g) => /LUCK|SMALL SAMPLE|JUDGEABLE|NO FINISHED/.test(g.sample)));
     check('Gold and Silver are separate rows, never pooled', new Set(now.stats.map((g) => `${g.module}|${g.method_version}|${g.symbol}|${g.timeframe}|${g.origin}`)).size === now.stats.length);
     check('losing forecasts are in the record', now.rows.some((r) => r.result.includes('SL')) || now.rows.every((r) => !r.finished), now.rows.filter((r) => r.result.includes('SL')).length + ' SL');
-    check('fixture forecasts name the fixture module (never shown as a study)', !(await api('/api/terminal/health')).provider.is_fixture || now.rows.every((r) => ['fixture-demo', 'daily-forecast', 'wolfe-wave', 'elliott-wave'].includes(r.module)));
+    check('fixture forecasts name the fixture module (never shown as a study)', !(await api('/api/terminal/health')).provider.is_fixture || now.rows.every((r) => ['fixture-demo', 'daily-forecast', 'wolfe-wave', 'elliott-wave', 'swing-setup'].includes(r.module)));
     await pg.locator('[data-testid=journal-rows] tbody tr.row').first().click();
     check('a row opens its id and outcome history', (await pg.getByTestId('journal-detail').innerText()).includes('F-'));
   }
@@ -377,12 +377,12 @@ await menuOpen(); await pg.getByTestId('ind-fc-daily').uncheck(); await pg.getBy
 check('switched off again: nothing is left on the chart', (await pg.evaluate(() => window.__smtChart.forecast().lines)) === 0 && (await pg.getByTestId('study-report').count()) === 0);
 
 console.log('== pattern studies in the indicators menu (Fibonacci, anchored VWAP, Wolfe, Elliott, volume profile) ==');
-const stIds = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp'];
+const stIds = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing'];
 const drawn = () => pg.evaluate(() => window.__smtChart.patterns());
 check('pattern studies are off by default: nothing drawn, no report', Object.values(await drawn()).every((n) => n === 0) && (await pg.getByTestId('st-report').count()) === 0);
 await menuOpen();
 const stMenu = await pg.getByTestId('indicator-menu').innerText();
-check('the indicators menu lists the five pattern studies', ['Fibonacci extension', 'Anchored VWAP', 'Wolfe wave', 'Elliott wave', 'Volume profile'].every((t) => stMenu.includes(t)) && stMenu.includes('recorded in the Forecast Journal'));
+check('the indicators menu lists the five pattern studies', ['Fibonacci extension', 'Anchored VWAP', 'Wolfe wave', 'Elliott wave', 'Volume profile', 'Swing setups'].every((t) => stMenu.includes(t)) && stMenu.includes('recorded in the Forecast Journal'));
 for (const id of stIds) await pg.getByTestId('ind-' + id).check();
 await menuShut(); await pg.getByTestId('st-report').waitFor(); await pg.getByTestId('st-vp-table').waitFor(); await pg.waitForTimeout(700);
 const stSym = await pg.evaluate(() => window.__smtChart.symbol());
@@ -397,6 +397,10 @@ check('Fibonacci extension is drawn only when the adapter has a set, with its si
 check('a Wolfe wave is shown as confirmed only when the adapter has five confirmed points', stApi.wolfe.pattern ? (await pg.getByTestId('st-wolfe-pattern').innerText()).includes('CONFIRMED 5 points') : (await pg.getByTestId('st-wolfe-pattern').count()) === 0);
 check('Elliott shows the adapter\'s count, or UNKNOWN — never a forced one', stApi.elliott.count ? (await pg.getByTestId('st-elliott-report').innerText()).includes(stApi.elliott.count.text) && dn['st-elliott'] > 0 : (await pg.getByTestId('st-elliott-state').innerText()).includes('UNKNOWN') && dn['st-elliott'] === 0);
 check('Elliott shows pivots, count and trade setup as three separate lines; a partial count is never called confirmed', !stApi.elliott.count || ((await pg.getByTestId('st-elliott-status').first().innerText()).includes(stApi.elliott.count.wave === 6 ? 'COMPLETE IMPULSE' : 'PARTIAL COUNT') && !stApi.elliott.count.count_status.includes('CONFIRMED')));
+check('swing setups: one mark per setup on its confirming bar, the table shows the adapter\'s levels, and its journal record reads UNKNOWN until 20 finish', stApi.swing && (stApi.swing.state === 'OK'
+  ? dn['st-swing'] >= stApi.swing.setups.length && (await pg.locator('[data-testid=st-swing-table] tbody tr').count()) === Math.min(8, stApi.swing.setups.length)
+    && stApi.swing.setups.every((x) => x.made_bar > x.swing_time) && (await pg.getByTestId('st-swing-report').innerText()).includes('HYPOTHETICAL ANALYSIS LEVEL')
+  : dn['st-swing'] === 0) && (await pg.getByTestId('st-record-swing-setup').innerText()).includes('RECORD'));
 check('every level in the pattern report is labelled hypothetical', !(stApi.wolfe.pattern || stApi.elliott.count || stApi.fib.state === 'OK') || (await pg.getByTestId('st-report').innerText()).includes('HYPOTHETICAL ANALYSIS LEVEL'));
 await pg.getByTestId('st-method').click(); await pg.getByTestId('st-method-panel').waitFor();
 const stPanel = (await pg.getByTestId('st-method-panel').innerText()).toLowerCase();
@@ -407,7 +411,7 @@ await shot(pg, '06f-pattern-studies');
 await pg.reload({ waitUntil: 'networkidle' }); await ready(pg); await pg.getByTestId('st-vp-table').waitFor(); await pg.waitForTimeout(600);
 check('the pattern studies are remembered in the workspace after a reload', (await drawn())['st-vp'] > 3);
 const jr = await api('/api/terminal/journal?limit=300');
-check('the journal holds only the daily forecast, Wolfe and Elliott (and the test module): no Fibonacci, VWAP or profile row', (jr.rows || []).every((r) => ['daily-forecast', 'wolfe-wave', 'elliott-wave', 'fixture-demo'].includes(r.module)) && ['wolfe-wave', 'elliott-wave'].every((m) => ((jr.recorder || {}).modules || []).includes(m)));
+check('the journal holds only the daily forecast, Wolfe, Elliott and swing setups (and the test module): no Fibonacci, VWAP or profile row', (jr.rows || []).every((r) => ['daily-forecast', 'wolfe-wave', 'elliott-wave', 'swing-setup', 'fixture-demo'].includes(r.module)) && ['wolfe-wave', 'elliott-wave', 'swing-setup'].every((m) => ((jr.recorder || {}).modules || []).includes(m)));
 check('every journal row carries a result in R, or none when it is not measured', (jr.rows || []).every((r) => 'r_multiple' in r));
 await menuOpen(); for (const id of stIds) await pg.getByTestId('ind-' + id).uncheck(); await menuShut(); await pg.waitForTimeout(300);
 check('pattern studies switched off again: nothing is left on the chart', Object.values(await drawn()).every((n) => n === 0) && (await pg.getByTestId('study-report').count()) === 0);

@@ -48,7 +48,11 @@ if "studies" in d:
     ok2 = c["state"] == "OK" and c["disagreements"] == 0 and c["checks"] > 0
     print(f"{'OK  ' if ok2 else 'FAIL'} {sym:7}{tf:4} chart read no-lookahead / no-repaint on recorded bars: {c['checks']} prefix checks, {c['disagreements']} disagreements · "
           f"{c.get('swings', 0)} swing labels, {c.get('patterns', 0)} candle patterns")
-    sys.exit(0 if ok and ok2 else 1)
+    w = audit.swing_setups_audit(sym, bars, tf, stride=40)
+    ok3 = w["state"] == "OK" and w["disagreements"] == 0 and w["checks"] > 0 and w["refused"] == 0
+    print(f"{'OK  ' if ok3 else 'FAIL'} {sym:7}{tf:4} swing setups no-lookahead / no-repaint on recorded bars: {w['checks']} prefix checks, {w['disagreements']} disagreements · "
+          f"{w['setups']} setups ({w['against_structure']} against the structure) · {w['journal_forecasts']} journal forecasts ({w['refused']} refused)")
+    sys.exit(0 if ok and ok2 and ok3 else 1)
 tf, sym = d["tf"], d["symbol"]
 bars = [{"t": k["t"], "o": k["open"], "h": k["high"], "l": k["low"], "c": k["close"]} for k in d["candles"]][-1500:]
 m = rec.FixtureDemoModule()

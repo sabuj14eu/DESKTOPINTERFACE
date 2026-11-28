@@ -5,6 +5,24 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.15.0 — 2026-11-28
+
+Swing setups: a candle pattern on a confirmed swing, with a hypothetical entry, stop and targets — on the chart and in the Forecast Journal. Asked by Shyam, who showed a TradingView "Swing Highs/Lows & Candle Patterns" script and asked for "entry, sl, tp", shown and recorded ("Display and journal", approved 2026-11-28).
+
+### Changes
+- **New study `swing-setups-v1`** (`adapter/signalmesh_terminal/swingsetups.py`), in the indicators menu as **Swing setups**. BUY when a confirmed swing low's bar is a hammer, an inverted hammer or a bullish engulfing; SELL when a confirmed swing high's bar is a hanging man, a shooting star or a bearish engulfing. Swing strength 5.
+- **Made on the bar that CONFIRMS the swing, 5 bars after it — never drawn back on the swing bar.** The script it was shown from draws its label on the pivot bar 21 bars after the fact; that is hindsight and is not copied.
+- **Levels (terminal's own rule):** entry = close of the confirming bar; SL = the swing extreme ∓ 0.5 ATR(14); TP1 = 1R; TP2 = the newest confirmed opposite swing when it is beyond TP1, else 2R; horizon 50 bars. Every level is a HYPOTHETICAL ANALYSIS LEVEL.
+- **Recorded in the Forecast Journal** (module `swing-setup`, 15m / 1h / 4h) by the server-side recorder, scored by score-v1. The chart's status for each setup IS score-v1 on the loaded bars, so the screen and the journal cannot disagree. Confidence reads UNKNOWN until 20 have finished.
+- **With / against the structure is in the name** ("SWING BUY at HL" vs "SWING BUY at LL"): counter-trend entries are the system's #1 documented loss driver, so the journal keeps them apart. Nothing is filtered.
+- **Bug not copied:** the shown script's bearish engulfing was an exact copy of its bullish one. Here it is the real mirror (tested).
+- `/studies` gains a `swing` key (append-only; pattern-studies-v1 and chart-read-v1 are unchanged). `scripts/history_check.py` adds a swing-setups prefix audit on recorded bars.
+
+### Outstanding issues
+- Wolfe v1 "did not work": the read-only diagnosis (`scripts/wolfe_diagnose.py`, not yet run on the box) decides between too few detections, losing, too late, or a drawing fault. Nothing in Wolfe has changed.
+- Performance of swing setups is UNKNOWN: judge from about 100 finished LIVE forecasts per symbol / timeframe, never from BACKFILL alone.
+- Everything listed under 2.7.1 to 2.14.1 still applies.
+
 ## 2.14.1 — 2026-11-26
 
 After the first 2.14.0 run on production: 4302 checks, 14 FAIL. All three release gates passed; the 14 were in the per-instrument comparison. **What the screen showed was right in every one of them** — the prices, the levels and the plans were the engine's own. The fault was in how the terminal labelled a level for its own check.

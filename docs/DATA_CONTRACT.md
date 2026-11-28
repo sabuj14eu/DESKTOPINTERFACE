@@ -213,6 +213,20 @@ TP1, anything made in the first 120 loaded bars, and nothing at all from Fibonac
 events at read time, never stored): TP2 = `rr2`, TP1 without TP2 = `rr1`, SL before any target = −1, expired after entry or never
 entered = null.
 
+## swing-setups-v1 — candle pattern on a confirmed swing, with hypothetical levels (display + journal, 2.15.0)
+
+`adapter/signalmesh_terminal/swingsetups.py`, under the key `swing` of `/studies`. The route writes nothing.
+
+| Field | Content |
+|---|---|
+| `state` | OK / NONE / NOT_AVAILABLE (fewer than 60 bars); `recorded_here` (this timeframe is journalled); `recorded_on` |
+| `setups[]` | newest 30: `side` LONG / SHORT, `signal_word` BUY / SELL, `swing` HH / HL / LH / LL, `pattern` (candle), `name`, `with_structure`, `swing_price`, `swing_time` (the pivot bar), `made_bar` (the CONFIRMING bar, `lag_bars` = 5 later), `entry`, `sl`, `tp1`, `tp2`, `tp2_rule` (opposite swing / 2R), `rr2`, `expires_time`, `recordable`, `status` and `events[]` (score-v1 on the loaded bars), `done` |
+
+**Journalled** as module `swing-setup`, method `swing-setups-v1`, on 15m / 1h / 4h: `pattern` = `name`, entry_mode `at_close`, `invalidation` = `sl`,
+`horizon_bars` 50, `detail` = swing, swing price / time, candle, with_structure, tp2_rule, lag. Not recorded: anything in the first 120 loaded
+bars, a setup whose previous same-kind or opposite swing is more than 100 bars back (a sliding window might not hold it), and a setup whose
+stop was already crossed when the swing was confirmed. Prefix audit: `audit.swing_setups_audit`, tests on series with time gaps.
+
 ## desk-evidence-v1 — the platform's lane history, evidence verdicts, break word and verdict board (reshape only, PAPER)
 
 `normalize.lane_cards` and `normalize.verdict_board`, from `GET /api/v1/market/desk` (platform 5.202 / 5.203; cell state since

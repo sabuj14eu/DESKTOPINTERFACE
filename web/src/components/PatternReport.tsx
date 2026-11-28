@@ -105,6 +105,20 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
         </> : <div className="warn" data-testid="st-elliott-state">UNKNOWN — {elliott.note}</div>}
         <Record d={d} module="elliott-wave" />
       </div>}
+      {on('st-swing') && d.swing && <div data-testid="st-swing-report">
+        <h5>SWING SETUPS <span className="dim">· {d.swing.method_version} · candle pattern on a confirmed swing · made on the bar that confirms the swing (5 bars after it), never on the swing bar</span></h5>
+        {d.swing.state !== 'OK' ? <div className="dim" data-testid="st-swing-state">{d.swing.state} — {d.swing.note}</div> : <>
+          <table className="grid sr" data-testid="st-swing-table"><thead><tr><th>Confirmed</th><th>Setup</th><th>Entry</th><th>SL</th><th>TP1 (1R)</th><th>TP2</th><th>Status</th></tr></thead><tbody>
+            {[...d.swing.setups].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono">
+              <td>{ts(x.made_bar)}</td>
+              <td className={x.side === 'LONG' ? 'good' : 'bad'}><b>{x.signal_word}</b> at {x.swing} · {x.pattern}{x.with_structure ? '' : <span className="warn"> · against the structure</span>}</td>
+              <td>{px(x.entry, dec)}</td><td className="bad">{px(x.sl, dec)}</td><td>{px(x.tp1, dec)}</td><td>{px(x.tp2, dec)} <span className="dim">{x.tp2_rule}</span></td>
+              <td className={x.done ? 'dim' : 'warn'}>{x.status}</td></tr>)}
+          </tbody></table>
+          <div className="dim">{d.swing.setups.length} setup(s) in the loaded bars · status on screen = the journal's own scorer (score-v1) on these bars · {hyp}</div>
+        </>}
+        <Record d={d} module="swing-setup" />
+      </div>}
       {on('st-vp') && vp && <div data-testid="st-vp-report">
         <h5>VOLUME PROFILE <span className="dim">· TICK-VOLUME ACTIVITY, not traded volume</span></h5>
         {vp.state !== 'OK' ? <div className="dim" data-testid="st-vp-state">NOT AVAILABLE — {vp.note}</div> : <>

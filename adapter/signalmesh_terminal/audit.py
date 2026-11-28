@@ -107,3 +107,31 @@ def chart_read_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int
         bad += 0 if key(cr.analyse(symbol, tf, bars[:n])["labels"]) == key([x for x in full["labels"] if x["confirmed_at"] <= upto]) else 1
     return {"state": "OK", "checks": checks, "disagreements": bad, "labels": len(full["labels"]),
             "swings": sum(1 for x in full["labels"] if x["kind"] == "swing"), "patterns": sum(1 for x in full["labels"] if x["kind"] == "pattern")}
+
+
+def swing_setups_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int = 25) -> dict:
+    """swing-setups-v1 on every prefix of `bars`: the setups a prefix reports are exactly the whole series' setups made by
+    its last bar, field for field; the journal module's forecasts likewise; every forecast passes the journal's validation."""
+    from . import swingsetups as sw
+
+    step = ps.TF_SEC[tf]
+    full = sw.setups(bars, step)
+    checks = bad = 0
+    for n in range(ps.MIN_BARS, len(bars), stride):
+        checks += 1
+        upto = bars[n - 1]["t"]
+        bad += 0 if sw.setups(bars[:n], step) == [s for s in full if s["made_bar"] <= upto] else 1
+    m = sw.SwingSetupModule()
+    whole = m.forecasts(symbol, tf, bars)
+    recorded = refused = 0
+    for f in whole:
+        try:
+            fj.validate({**f, "symbol": symbol, "timeframe": tf, "module": m.name, "method_version": m.method_version})
+            recorded += 1
+        except fj.ForecastRefused:
+            refused += 1
+    for n in range(ps.JOURNAL_WARMUP + 10, len(bars), stride * 2):
+        checks += 1
+        bad += 0 if m.forecasts(symbol, tf, bars[:n]) == [f for f in whole if f["made_bar"] <= bars[n - 1]["t"]] else 1
+    return {"state": "OK" if len(bars) >= ps.MIN_BARS else "NOT_AVAILABLE", "checks": checks, "disagreements": bad, "setups": sum(1 for s in full if not s["skip"]),
+            "journal_forecasts": recorded, "refused": refused, "against_structure": sum(1 for s in full if not s["skip"] and not s["with_structure"])}

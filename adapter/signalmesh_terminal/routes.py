@@ -24,6 +24,7 @@ from . import recorder as rec
 from . import smc as smc_study
 from . import studies as pattern_studies
 from . import chartread
+from . import swingsetups
 from . import limitplan
 from . import outlook as ov
 from .brokers.base import GATES, ExecutionRefused, PlanForTicket
@@ -394,9 +395,11 @@ def studies(symbol: str, tf: str = "15m"):
     source = f"SignalMesh closed {tf} bars · per-candle source {last.get('source') or 'unstated'} · volume = MT5 tick volume"
     key = f"studies:{sym}:{tf}:{bars[-1]['t'] if bars else 0}:{len(bars)}:{day_start}"
     out = dict(_cached(key, lambda: pattern_studies.analyse(sym, tf, bars, source, day_start), ttl=600))     # changes only when a bar closes
+    # swing-setups-v1: a separate versioned study, added as its own key; pattern-studies-v1 is unchanged
+    out["swing"] = _cached(f"swing:{key}", lambda: swingsetups.analyse(sym, tf, bars), ttl=600)
     out["decimals"] = decimals_for(sym, bars[-1]["c"] if bars else None)
     j = journal()
-    current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule)}
+    current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule)}
     out["journal"] = [g for g in (j.stats() if j else []) if current.get(g["module"]) == g["method_version"] and g["symbol"] == sym and g["timeframe"] == tf]
     fr = raw.get("freshness") or {}
     # the studies are made from the newest CLOSED bar; whether that bar is fresh is the engine's own word, copied
@@ -981,7 +984,7 @@ def recorder() -> rec.Recorder | None:
     if _recorder is None and j is not None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
-        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule()] + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
+        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule()] + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
         _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
     return _recorder
 
