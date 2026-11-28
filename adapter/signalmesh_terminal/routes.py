@@ -1014,7 +1014,7 @@ def recorder() -> rec.Recorder | None:
     if _recorder is None and j is not None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
-        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
+        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
         _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
     return _recorder
 
@@ -1146,7 +1146,9 @@ def _v18_compute(sym: str, tf: str) -> dict:
     names = {"dxy": s.v18_dxy_symbol.upper(), "yield": s.v18_yield_symbol.upper(), "oil": s.v18_oil_symbol.upper()}
 
     def get(symbol, stf, n):
-        ttl = 5 if stf == "1m" else 30
+        # chart bars and DXY 1m change every minute; 1h / 4h / 1d / macro series are re-read every 5 minutes —
+        # a bar is evaluated >= 15 min after any higher-timeframe close it needs, so it always sees that bar
+        ttl = 30 if stf in ("1m", tf) else 300
         return _cached(f"v18c:{symbol}:{stf}:{n}", lambda: p.candles(symbol, stf, n), ttl=ttl)
 
     def fn():
@@ -1159,7 +1161,7 @@ def _v18_compute(sym: str, tf: str) -> dict:
                    source=f"SignalMesh closed {tf} bars · per-candle source {bars[-1]['src'] or 'unstated'}",
                    through_bar_utc=v18_svc._iso(out["through_bar"]), calculated_at=_now())
         return out
-    return _cached(f"v18:{sym}:{tf}", fn, ttl=20)
+    return _cached(f"v18:{sym}:{tf}", fn, ttl=45)
 
 
 def v18_store() -> v18_svc.Store | None:

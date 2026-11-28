@@ -135,15 +135,22 @@ class Htf:
     of that series that had CLOSED at or before the chart bar's OPEN (the bar in progress is never
     used, live or in history — the v18.10 'confirmed HTF engine')."""
 
+    # FRESHNESS LAW: a series that stopped arriving is not "yesterday's value" — past this gap between the
+    # chart bar and the series' last closed bar it reads na (N/A), as a security with no data does in Pine.
+    # Weekends and holidays fit inside: 1h/4h -> 3 days, 1d -> 5 days, weeks -> 10 days.
+    MAX_GAP = {3600: 3 * 86400, 14400: 3 * 86400, 86400: 5 * 86400, None: 10 * 86400}
+
     def __init__(self, bars: list[dict] | None, span: int | None, closes: list[int] | None = None):
         self.bars = bars or []
         self.span = span
         self.ends = closes if closes is not None else [b["t"] + (span or 0) for b in self.bars]
         self.c = [b["c"] for b in self.bars]
+        self.max_gap = self.MAX_GAP.get(span, 3 * 86400)
 
     def idx(self, t_open: int) -> int:
-        """Index of the last bar closed at or before t_open, -1 if none."""
-        return bisect.bisect_right(self.ends, t_open) - 1
+        """Index of the last bar closed at or before t_open; -1 if none, or if that bar is older than max_gap."""
+        k = bisect.bisect_right(self.ends, t_open) - 1
+        return k if k >= 0 and t_open - self.ends[k] <= self.max_gap else -1
 
     def __bool__(self):
         return bool(self.bars)

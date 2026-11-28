@@ -61,7 +61,8 @@ def closed(bars: list[dict], tf: str, now: float) -> list[dict]:
 def load(get, symbol: str, tf: str, names: dict, n: int = 1000, now: float | None = None) -> tuple[list[dict], dict, dict]:
     """get(symbol, tf, n) -> SignalMesh candle payload. Returns chart bars, ctx, coverage."""
     now = time.time() if now is None else now
-    bars = closed(bars_of(get(symbol, tf, n)), tf, now)
+    chart = get(symbol, tf, n)
+    bars = closed(bars_of(chart), tf, now)
     ctx, cov = {}, {}
     for role, (who, stf, sn) in SERIES.items():
         sym = symbol if who == "self" else names[who]
@@ -74,6 +75,10 @@ def load(get, symbol: str, tf: str, names: dict, n: int = 1000, now: float | Non
         cov[role] = {"symbol": sym, "tf": stf, "bars": len(b), "pine": PINE_SOURCE[role],
                      "first": _iso(b[0]["t"]) if b else None, "last": _iso(b[-1]["t"]) if b else None,
                      "source": b[-1]["src"] if b else None, "state": "OK" if b else "NOT AVAILABLE", "error": err}
+    cov["chart"] = {"symbol": symbol, "tf": tf, "bars": len(bars), "pine": "the chart's own bars",
+                    "first": _iso(bars[0]["t"]) if bars else None, "last": _iso(bars[-1]["t"]) if bars else None,
+                    "source": bars[-1]["src"] if bars else None,
+                    "state": str(((chart or {}).get("freshness") or {}).get("state") or "UNSTATED"), "error": ""}
     if bars and ctx["dxy_1m"]:
         cov["dxy_1m"]["note"] = (f"the DXY squelch is evaluated only on chart bars from {cov['dxy_1m']['first']} on "
                                  "(older bars have no stored 1m DXY; there it reads N/A, never 'calm')")
@@ -166,6 +171,9 @@ def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: 
                 out["errors"].append(f"{sym} {tf}: {type(exc).__name__}: {exc}")
                 continue
             out["runs"] += 1
+            if not is_live(r, now):
+                out.setdefault("not_live", []).append(sym)
+                continue
             for f in r["fires"]:
                 lag = (now - (f["bar_time"] + span)) / span
                 mode = "LIVE" if lag <= LIVE_WINDOW_BARS else "BACKFILL"
@@ -210,3 +218,62 @@ class Recorder:
     def status(self) -> dict:
         return {"running": bool(self._thread and self._thread.is_alive()), "passes": self.passes, "interval_s": self.interval_s,
                 "tfs": self.tfs, "last": self.last}
+
+
+# ------------------------------------------------------------------ the Forecast Journal (performance)
+HORIZON_BARS = 48          # 12 h on 15m: SignalMesh's own signal lifetime (planner.SIGNAL_FRESH_H = 12 h)
+LIVE_MAX_AGE_BARS = 2      # an instrument whose newest closed bar is older than this is not live: it is skipped
+
+
+def is_live(result: dict, now: float | None = None) -> bool:
+    """Freshness Law: stale data never becomes a signal. Live = the newest closed bar closed within
+    LIVE_MAX_AGE_BARS bars (plus 5 minutes of reporter lag) of now. A closed market is simply not live."""
+    now = time.time() if now is None else now
+    span = engine.TF_SECONDS[result["tf"]]
+    tb = result.get("through_bar")
+    word = ((result.get("coverage") or {}).get("chart") or {}).get("state", "UNSTATED")
+    if word in ("STALE", "INVALID"):          # SignalMesh's own word for this feed outranks any clock arithmetic
+        return False
+    return tb is not None and now - (tb + span) <= LIVE_MAX_AGE_BARS * span + 300
+
+
+class V18JournalModule:
+    """Every v18 fire of ONE kind, written to the Forecast Journal so score-v1 marks what closed bars did to it
+    (TP1 / TP2 / SL / invalidated / expired) and the Journal tab shows hit rates with their sample size.
+    PULLBACK and SMART_SCALP are separate modules: two engines, never pooled.
+
+    How a fire becomes a journal row (fixed at recording, never edited):
+      SMART_SCALP — entry at the fire bar's close (the Pine's entry IS the close): entry_mode at_close.
+      PULLBACK    — the Pine sends a LIMIT at `entry`; the order exists from the alert, i.e. the bar AFTER the
+                    fire bar, so it is a one-price zone entered when a later bar trades it.
+      stop = sl, targets = tp1 / tp2, invalidation = sl (a close beyond the stop before the limit fills ends it),
+      horizon = 48 bars (12 h on 15m, SignalMesh's signal lifetime). The Pine's own payload is kept in `detail`."""
+    timeframes = ("15m",)
+
+    def __init__(self, kind: str, compute, live_now=None):
+        assert kind in ("PULLBACK", "SMART_SCALP")
+        self.kind = kind
+        self.name = "v18-pullback" if kind == "PULLBACK" else "v18-smart-scalp"
+        self.method_version = engine.ENGINE_VERSION
+        self.compute = compute
+        self.live_now = live_now
+
+    def forecasts(self, symbol: str, timeframe: str, bars: list[dict], get=None) -> list[dict]:
+        r = self.compute(symbol, timeframe)
+        if not is_live(r, self.live_now):
+            return []
+        out = []
+        window = {b["t"] for b in bars}
+        for f in r["fires"]:
+            if f["type"] != self.kind or f["bar_time"] not in window:   # only bars the journal itself can see and score
+                continue
+            p = f["payload"]
+            long = f["direction"] == "BUY"
+            e = p["entry"]
+            out.append({"direction": "LONG" if long else "SHORT", "pattern": f"v18 {self.kind} {f['direction']} grade {p.get('grade')}",
+                        "status": "fired", "entry_mode": "at_close" if self.kind == "SMART_SCALP" else "zone",
+                        "entry_low": e, "entry_high": e, "sl": p["sl"], "tp1": p["tp1"], "tp2": p["tp2"], "invalidation": p["sl"],
+                        "horizon_bars": HORIZON_BARS, "made_bar": f["bar_time"],
+                        "made_price": e if self.kind == "SMART_SCALP" else next(b["c"] for b in bars if b["t"] == f["bar_time"]),
+                        "detail": {"alert": f["alert"], "engine": r["engine"], "ticker": r["ticker"], "market": r["market"]}})
+        return out

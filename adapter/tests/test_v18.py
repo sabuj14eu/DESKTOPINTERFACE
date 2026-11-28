@@ -210,10 +210,10 @@ def test_v18_routes_are_get_only():
         assert "requests." not in t and "httpx" not in t and "urllib" not in t, f"{p} must not reach the network"
 
 
-def test_v18_recorder_is_off_by_default_and_cannot_break_the_journal_recorder(monkeypatch, tmp_path):
+def test_v18_recorder_is_on_by_default_and_cannot_break_the_journal_recorder(monkeypatch, tmp_path):
     from signalmesh_terminal import routes
     from signalmesh_terminal.config import Settings
-    assert Settings().v18_recorder is False
+    assert Settings().v18_recorder is True
     monkeypatch.setenv("SMT_PROVIDER", "fixture")
     monkeypatch.setenv("SMT_JOURNAL_PATH", str(tmp_path / "journal.sqlite"))
     monkeypatch.setenv("SMT_JOURNAL_RECORDER", "false")
@@ -225,3 +225,38 @@ def test_v18_recorder_is_off_by_default_and_cannot_break_the_journal_recorder(mo
     monkeypatch.setattr(routes, "v18_recorder", boom)
     routes.start_recorder()          # must not raise
     routes.reset_for_tests()
+
+
+def test_journal_module_records_live_fires_with_valid_levels(result):
+    from signalmesh_terminal.journal import validate
+    last = result["through_bar"] + 900
+    for kind in ("PULLBACK", "SMART_SCALP"):
+        m = service.V18JournalModule(kind, lambda s, tf: result, live_now=last + 60)
+        rows = m.forecasts("GOLD", "15m", [{"t": f["bar_time"], "c": f["payload"]["entry"]} for f in result["fires"]])
+        assert len(rows) == sum(1 for f in result["fires"] if f["type"] == kind) > 0
+        for r in rows:
+            v = validate({**r, "symbol": "GOLD", "timeframe": "15m", "module": m.name, "method_version": m.method_version})
+            assert v["horizon_bars"] == 48
+            assert v["entry_mode"] == ("at_close" if kind == "SMART_SCALP" else "zone")
+
+
+def test_stale_instrument_records_nothing(result, tmp_path):
+    stale_now = result["through_bar"] + 900 + 3 * 3600          # newest bar closed 3 h ago: market closed / feed stopped
+    m = service.V18JournalModule("PULLBACK", lambda s, tf: result, live_now=stale_now)
+    assert m.forecasts("GOLD", "15m", []) == []
+    st = service.Store(tmp_path / "v18.sqlite")
+    out = service.record_pass(st, lambda s, tf: result, ["GOLD"], ["15m"], now=stale_now)
+    assert out["recorded"] == 0 and out["not_live"] == ["GOLD"]
+
+
+def test_a_series_that_stopped_arriving_reads_na_not_old_value():
+    # US10Y stopped arriving on SignalMesh on 2026-08-27: in November it must read N/A, never August's yield
+    old = [{"t": T0 - 120 * 86400 + k * 86400, "c": 4.0 + k * 0.01} for k in range(40)]
+    h = engine.Htf(old, 86400)
+    assert h.idx(T0) == -1
+    assert h.idx(old[-1]["t"] + 86400 + 2 * 86400) == 39        # a weekend gap is fine
+
+
+def test_signalmesh_stale_word_stops_recording(result):
+    r = {**result, "coverage": {"chart": {"state": "STALE"}}}
+    assert service.is_live(r, result["through_bar"] + 960) is False

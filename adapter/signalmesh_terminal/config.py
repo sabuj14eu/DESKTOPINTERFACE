@@ -73,9 +73,10 @@ class Settings(BaseSettings):
     # Its closed-bar fires are written ONCE to the terminal's own append-only SQLite file and can
     # be collected with GET /api/terminal/v18/signals. Nothing is sent anywhere.
     v18_path: str = ""                    # empty = beside SMT_JOURNAL_PATH as v18_signals.sqlite; no journal path = not recorded
-    # OFF by default: switching it on adds ~8 SignalMesh reads per symbol per pass. Set it on with
-    # SMT_V18_SYMBOLS pinned to the instruments wanted (e.g. GOLD,SILVER,US100). The chart works either way.
-    v18_recorder: bool = False
+    # ON (Shyam, 2026-11-28: "automatic, every asset with live candles"): every instrument whose newest closed
+    # bar is live; stale or closed markets are skipped (Freshness Law). It runs beside the journal recorder and a
+    # failure in it never stops that one. SMT_V18_SYMBOLS pins a list; SMT_V18_RECORDER=false switches it off.
+    v18_recorder: bool = True
     v18_interval_s: float = 60.0
     v18_tfs: str = "15m"                  # chart timeframes the recorder runs the engine on
     v18_symbols: str = ""                 # empty = every Market Watch instrument
