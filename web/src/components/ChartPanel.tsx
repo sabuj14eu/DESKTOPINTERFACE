@@ -8,6 +8,10 @@ import { INDICATORS, INDICATOR_NOTE } from '../indicators';
 import { SMC_FEATURES, SmcPrimitive, buildShapes, smcTfFor, type SmcData, type SmcFeature, type SmcLevel, type SmcSettings } from '../smc';
 import SmcBar from './SmcBar';
 import StudyReport, { ForecastMethod } from './StudyReport';
+import PatternReport, { PatternMethod } from './PatternReport';
+import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
+import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
+import { NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PatternPrimitive, buildPatternShapes, type PatternData, type PatternId } from '../patterns';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import type { Workspace } from '../workspace';
 
@@ -22,6 +26,9 @@ const TF_SEC: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '30m':
 const snap = (t: number, tf: string) => { const s = TF_SEC[tf] ?? 900; return Math.floor(t / s) * s; };
 const utc = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
+// How wide one candle is drawn when a chart opens or "latest" is pressed. It was 7 px: twice as many bars as TradingView shows on the
+// same screen, each too thin to read (Shyam, 2026-11-25, his Pine chart beside the terminal's). The zoom buttons and the wheel change it.
+export const BAR_PX = 12;
 type Hover = { time: number; open: number; high: number; low: number; close: number; volume: number } | null;
 
 export default function ChartPanel({ series, seriesErr, decision, signals, symbol, tf, coverage, live, opts, onOpts, bars, onBars, indicators, onIndicators, smc, onSmc, fc, onFc, onSymbol, full, onFull, onSignal, compact }: Props) {
@@ -51,6 +58,20 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const fcDailyOn = indicators.includes('fc-daily'), fcRankOn = indicators.includes('fc-ranking');
   const [fcDaily, setFcDaily] = useState<DailyForecast | null>(null);
   const [fcRank, setFcRank] = useState<Ranking | null>(null);
+  // pattern studies (display only, not stored): which are on lives in `indicators`, their data comes from /studies
+  const stOn = PATTERN_STUDIES.filter((d) => indicators.includes(d.id)).map((d) => d.id).join(',');
+  const [stData, setStData] = useState<PatternData | null>(null);
+  const [stErr, setStErr] = useState('');
+  const [stMethod, setStMethod] = useState(false);
+  const stPrim = useRef<PatternPrimitive | null>(null);
+  const stCounts = useRef({ ...NO_COUNTS });
+  // chart read (a read of closed bars, not a signal, not stored): on/off lives in `indicators`, its data comes from /chart-read
+  const crOn = indicators.includes(CHART_READ_ID);
+  const [crData, setCrData] = useState<ChartReadData | null>(null);
+  const [crErr, setCrErr] = useState('');
+  const [crMethod, setCrMethod] = useState(false);
+  const crPrim = useRef<PatternPrimitive | null>(null);
+  const crDrawn = useRef({ swings: 0, patterns: 0 });
   const [fcErr, setFcErr] = useState('');
   const [fcMethod, setFcMethod] = useState(false);
   const fcLines = useRef<IPriceLine[]>([]);
@@ -65,7 +86,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: '#475569', labelBackgroundColor: '#1e293b', width: 1, style: LineStyle.Dashed },
         horzLine: { color: '#475569', labelBackgroundColor: '#1e293b', width: 1, style: LineStyle.Dashed } },
       rightPriceScale: { borderColor: '#1e293b', scaleMargins: { top: 0.06, bottom: 0.2 }, autoScale: true, entireTextOnly: true },
-      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false, rightOffset: 8, barSpacing: 7, minBarSpacing: 1 },
+      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false, rightOffset: 8, barSpacing: BAR_PX, minBarSpacing: 1 },
       // every candle time is the bar OPEN in UTC; the crosshair label says so in full
       localization: { timeFormatter: (t: Time) => utc(t as number) },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
@@ -86,11 +107,15 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       paneHeight: () => host.current?.clientHeight ?? 0, paneWidth: () => host.current?.clientWidth ?? 0,
       markers: () => Array.from(markerIds.current.values()).flat(), studies: () => Array.from(studies.current.keys()),
       forecast: () => ({ ...fcDrawn.current }),
+      patterns: () => ({ ...stCounts.current }),
+      chartRead: () => ({ ...crDrawn.current }),
       smc: () => ({ counts: { ...smcCounts.current }, drawMs: smcPrim.current?.lastDrawMs ?? 0, tfs: smcTfsRef.current }),
       liveBars: () => liveDrawn.current, lastValue: () => { const d = cs.data(); const k = d[d.length - 1] as { close?: number; time?: number } | undefined; return k ? { time: k.time, close: k.close } : null; },
     };
     markers.current = createSeriesMarkers(cs, []);
     smcPrim.current = new SmcPrimitive(); cs.attachPrimitive(smcPrim.current);
+    stPrim.current = new PatternPrimitive(); cs.attachPrimitive(stPrim.current);
+    crPrim.current = new PatternPrimitive(); cs.attachPrimitive(crPrim.current);
     const onMove = (p: MouseEventParams<Time>) => {
       const d = p.seriesData.get(cs) as { open?: number; high?: number; low?: number; close?: number } | undefined;
       const v = p.seriesData.get(vs) as { value?: number } | undefined;
@@ -125,7 +150,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     // under ETH's 2240 axis). Every focus re-enables auto-scaling.
     c.priceScale('right').applyOptions({ autoScale: true }); setAuto(true);
     const width = host.current?.clientWidth || 900;
-    const bars = Math.max(40, Math.min(260, Math.floor(width / 7)));   // ~7 px per bar
+    const bars = Math.max(30, Math.min(260, Math.floor(width / BAR_PX)));   // one candle about BAR_PX wide, as TradingView opens a chart
     const right = Math.round(bars * 0.32);
     c.timeScale().applyOptions({ rightOffset: right });
     c.timeScale().setVisibleLogicalRange({ from: n - (bars - right), to: n + right });
@@ -223,6 +248,46 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     return () => window.removeEventListener('keydown', onKey, true);
   }, [menu]);
 
+  // PATTERN STUDIES — loaded only while one is switched on; closed bars only, so a slow poll is enough
+  useEffect(() => {
+    let alive = true; let timer: number | undefined;
+    setStData(null); setStErr('');
+    if (!stOn) return;
+    const load = async () => {
+      try { const d = await api.studies(symbol, tf); if (!alive) return; setStData(d); setStErr(''); }
+      catch (e) { if (alive) setStErr(e instanceof Error ? e.message.slice(0, 140) : String(e)); }
+      if (alive) timer = window.setTimeout(load, 30000);
+    };
+    void load();
+    return () => { alive = false; if (timer) window.clearTimeout(timer); };
+  }, [symbol, tf, stOn]);
+  useEffect(() => {
+    const ok = !!stOn && series && series.symbol === symbol && series.tf === tf && series.candles.length > 0 && stData && stData.symbol === symbol && stData.tf === tf;
+    const { shapes, counts } = ok ? buildPatternShapes((id) => stOn.split(',').includes(id), stData) : { shapes: [], counts: { ...NO_COUNTS } };
+    stCounts.current = counts;
+    stPrim.current?.set(shapes, ok ? series!.candles.map((k) => k.time) : [], TF_SEC[tf] ?? 900);
+  }, [stOn, stData, series, symbol, tf]);
+
+  // CHART READ — loaded only while switched on; closed bars only, so a slow poll is enough
+  useEffect(() => {
+    let alive = true; let timer: number | undefined;
+    setCrData(null); setCrErr('');
+    if (!crOn) return;
+    const load = async () => {
+      try { const d = await api.chartRead(symbol, tf); if (!alive) return; setCrData(d); setCrErr(''); }
+      catch (e) { if (alive) setCrErr(e instanceof Error ? e.message.slice(0, 140) : String(e)); }
+      if (alive) timer = window.setTimeout(load, 30000);
+    };
+    void load();
+    return () => { alive = false; if (timer) window.clearTimeout(timer); };
+  }, [symbol, tf, crOn]);
+  useEffect(() => {
+    const ok = crOn && series && series.symbol === symbol && series.tf === tf && series.candles.length > 0 && crData && crData.symbol === symbol && crData.tf === tf;
+    const { shapes, drawn } = ok ? buildChartReadShapes(crData) : { shapes: [], drawn: { swings: 0, patterns: 0 } };
+    crDrawn.current = drawn;
+    crPrim.current?.set(shapes, ok ? series!.candles.map((k) => k.time) : [], TF_SEC[tf] ?? 900);
+  }, [crOn, crData, series, symbol, tf]);
+
   // FORECASTING STUDIES — loaded only while switched on; closed bars only, so a slow poll is enough
   useEffect(() => {
     let alive = true; let timer: number | undefined;
@@ -245,8 +310,9 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     fcLines.current.forEach((l) => cs.removePriceLine(l)); fcLines.current = [];
     fcHist.current.forEach((s) => c.removeSeries(s)); fcHist.current = [];
     fcDrawn.current = { lines: 0, history: 0 };
-    // the price axis makes room for the two forecast lines while the study is on (and only then)
-    const show = fcDailyOn && fcDaily && fcDaily.symbol === symbol && fcDaily.state === 'OK' && series && series.symbol === symbol && series.tf === tf;
+    // THE PRICE AXIS FITS THE CANDLES, as TradingView's does. It makes room for the two forecast lines only when "fit lines" is ticked:
+    // by default a far forecast line stretched the axis until the candles were a thin band (GOLD in the test build: a flat line).
+    const show = opts.fitLines && fcDailyOn && fcDaily && fcDaily.symbol === symbol && fcDaily.state === 'OK' && series && series.symbol === symbol && series.tf === tf;
     const hi = show && fc.side !== 'bottom' ? fcDaily!.top! : null, lo = show && fc.side !== 'top' ? fcDaily!.bottom! : null;
     cs.applyOptions({ autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } | null; margins?: { above: number; below: number } } | null) => {
       const r = orig(); if (!r || !r.priceRange || (hi == null && lo == null)) return r;
@@ -281,7 +347,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
         s.setData(clean); fcHist.current.push(s); fcDrawn.current.history += 1;
       }
     }
-  }, [fcDaily, fcDailyOn, fc.side, fc.history, series, symbol, tf]);
+  }, [fcDaily, fcDailyOn, fc.side, fc.history, series, symbol, tf, opts.fitLines]);
 
   // indicators (display-only studies from indicators.ts)
   useEffect(() => {
@@ -366,7 +432,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const h = hover;
   const span = TF_SEC[tf] ?? 900;
   const active = INDICATORS.filter((d) => indicators.includes(d.id));
-  const fcActive = FORECAST_STUDIES.filter((d) => indicators.includes(d.id));
+  const fcActive = [...FORECAST_STUDIES, ...PATTERN_STUDIES, CHART_READ].filter((d) => indicators.includes(d.id));
+  const stIs = (id: PatternId) => indicators.includes(id);
   const toggleInd = (id: string, on: boolean) => onIndicators(on ? [...indicators.filter((x) => x !== id), id] : indicators.filter((x) => x !== id));
   return (
     <div className={'chart' + (full ? ' is-full' : '')} data-testid="chart">
@@ -402,6 +469,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
           <label title="expired plans are history; off by default"><input type="checkbox" checked={opts.expired} onChange={(e) => onOpts({ expired: e.target.checked })} /> expired plan</label>
           <label title="draw the bar that is still forming (display only — the engine decides on closed bars)"><input type="checkbox" checked={opts.live} onChange={(e) => onOpts({ live: e.target.checked })} /> live bar</label>
           <label title="MT5 tick volume per bar (not traded size)"><input type="checkbox" checked={opts.volume} onChange={(e) => onOpts({ volume: e.target.checked })} /> volume</label>
+          <label title="OFF (default): the price scale fits the candles, as TradingView does — a forecast line far from price is off the screen until you drag the price axis; its price is in the forecast report. ON: the scale also makes room for the two daily forecast lines, which can squeeze the candles"><input type="checkbox" data-testid="fit-lines" checked={opts.fitLines} onChange={(e) => onOpts({ fitLines: e.target.checked })} /> fit lines</label>
         </span>
         <span className="tool-group menu-host">
           <button className={active.length + fcActive.length ? 'on' : ''} onClick={() => setMenu((v) => !v)} data-testid="chart-indicators" title="indicators and forecasting studies — all display only, all off by default">ƒ indicators{active.length + fcActive.length ? ` (${active.length + fcActive.length})` : ''}</button>
@@ -418,6 +486,14 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
               <button onClick={() => { setFcMethod(true); setMenu(false); }} data-testid="fc-method-menu" title="how it is calculated, from which closed bars, and when">ⓘ method</button>
             </div>
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{FORECAST_NOTE}</div>
+            <div className="menu-title" style={{ marginTop: 8 }}>Chart read</div>
+            <label title={CHART_READ.what}><input type="checkbox" data-testid={`ind-${CHART_READ_ID}`} checked={crOn} onChange={(e) => toggleInd(CHART_READ_ID, e.target.checked)} /> <span style={{ color: CHART_READ.color }}>━</span> {CHART_READ.name}</label>
+            <div className="fc-opts"><button onClick={() => { setCrMethod(true); setMenu(false); }} data-testid="cr-method-menu" title="what it is, and how each row is read">ⓘ method</button></div>
+            <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{CHART_READ_NOTE}</div>
+            <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
+            {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
+            <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, and when">ⓘ method</button></div>
+            <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{PATTERN_NOTE}</div>
           </div>}
         </span>
       </div>
@@ -449,7 +525,12 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
                   {keys.map((k) => <span key={k}>{k} <b className={toneOf(String(w[k]))}>{String(w[k])}</b> </span>)}
                 </div>) : null; })()}
           </div>)}
-        <StudyReport symbol={symbol} daily={fcDaily} ranking={fcRank} showDaily={fcDailyOn} showRanking={fcRankOn} err={fcErr} s={fc} onChange={onFc} onSymbol={onSymbol} />
+        <StudyReport symbol={symbol} daily={fcDaily} ranking={fcRank} showDaily={fcDailyOn} showRanking={fcRankOn} err={fcErr || stErr || crErr} s={fc} onChange={onFc} onSymbol={onSymbol}
+          extraHead={<>{crOn ? <button onClick={() => setCrMethod(true)} data-testid="cr-method" title="what the chart read is and how each row is read">ⓘ chart read</button> : null}
+            {stOn ? <button onClick={() => setStMethod(true)} data-testid="st-method" title="how the pattern studies are calculated">ⓘ patterns</button> : null}</>}
+          extra={crOn || stOn ? <>{crOn ? <ChartReadReport data={crData} symbol={symbol} tf={tf} /> : null}{stOn ? <PatternReport data={stData} on={stIs} symbol={symbol} tf={tf} /> : null}</> : null} />
+        {crMethod && <ChartReadMethod data={crData} onClose={() => setCrMethod(false)} />}
+        {stMethod && <PatternMethod data={stData} onClose={() => setStMethod(false)} />}
         {fcMethod && <ForecastMethod daily={fcDaily} ranking={fcRank} onClose={() => setFcMethod(false)} />}
         {seriesErr && <div className="overlay bad">{symbol} {tfLabel(tf)} candles could not be loaded: {seriesErr}</div>}
         {!seriesErr && series && series.symbol === symbol && series.count === 0 && (
@@ -467,7 +548,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             <span><b className="dim">CONFIRMATION:</b> {decision.lane.confirmation_text} <b className={toneOf(decision.lane.confirmation_status)}>→ {decision.lane.stage}</b></span>
             <span className="dim" title="price-contract-v1: engine_reference — the 15m closed bar the decision, ATR and structure were measured on">engine ref <b className="mono" style={{ color: '#cbd5e1' }}>{px(decision.price.engine_reference?.price, decision.decimals)}</b> (15m bar {fmtHM(decision.price.engine_reference?.bar_open_ts)}–{fmtHM(decision.price.engine_reference?.bar_close_ts)}) · ATR {px(decision.atr, decision.decimals)} · structure {decision.structure ?? 'UNKNOWN'} · bias {decision.bias ?? 'UNKNOWN'}</span>
             {decision.price.drift?.state && <span className={decision.price.drift.state === 'MOVED' ? 'warn' : 'dim'} title={decision.price.drift.reason}>drift {decision.price.drift.state}{decision.price.drift.drift_atr != null ? ` ${decision.price.drift.drift_atr} ATR vs latest ${decision.price.drift.latest_bar_tf} bar` : ''}</span>}
-            {decision.levels.length > 0 ? <span className="dim" title={decision.levels_rule}>levels: {decision.levels[0].origin}</span> : <span className="dim">no current levels{decision.expired_plan ? ` · last plan ${decision.expired_plan.signal.signal_id} expired → Trade History` : ''}</span>}
+            {decision.levels.length > 0 ? <span className="dim" title={decision.levels_rule}>levels: {decision.levels[0].origin}{decision.levels[0].sender ? ` · ${decision.levels[0].sender}` : ''}</span> : <span className="dim">no current levels{decision.expired_plan ? ` · last plan ${decision.expired_plan.signal.signal_id} expired → Trade History` : ''}</span>}
             {decision.levels_ladder.length > 0 && <span className="ladder-list" title="SignalMesh's structural level ladder (brief.level_ladder): named closed-bar highs and lows per timeframe — context, never a plan">
               ladder: {decision.levels_ladder.slice(0, 12).map((l, i) => <span key={i} className={typeof l.value === 'number' && decision.last_close != null && l.value > decision.last_close ? 'bad' : 'good'}>{l.name} {px(l.value, decision.decimals)}</span>)}
             </span>}
