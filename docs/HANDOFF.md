@@ -1,5 +1,24 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
+## 2026-11-28 (late) — END OF DAY: 2.17.0 ON THE BOX, all checks OK. READ THIS FIRST, then the private box findings
+**On the box (witnessed from Shyam's paste):** V2.17.0, commit `fd77297`, branch `claude/vibrant-albattani-kxhfwv`. `update.sh --history`:
+4,354 checks 0 FAIL, all four gates PASS, history check all OK — every study (swing setups, zigzag-v2, the four strategies)
+0 disagreements on recorded Gold / Silver, prefixes and sliding 500-bar windows.
+
+**Built today, in order:** 2.15.0 swing setups (#37) · 2.16.0 ZigZag (#38) → its repaint found by the box's history check →
+2.16.1 zigzag-v2 (#39) · notes (#40) · 2.17.0 the four strategies (#41). Wolfe v1 diagnosed (loses; late entry). Details below
+and in `docs/RELEASES.md`.
+
+**Run every long box job DETACHED** (learned today — an SSH drop on Shyam's side killed a half-done update; nothing was lost):
+`cd /srv/signalmesh-terminal && git pull && setsid nohup scripts/update.sh --history > update-<version>.log 2>&1 < /dev/null &`
+then `tail -f update-<version>.log`; when it says "update finished", ask for `tail -3` of the log and its `FAIL` lines.
+The box's clock and logs are **CET (UTC+1)** — convert before any log query.
+
+**SERVER problems found today are NOT written here (this repository is PUBLIC).** They are in the PRIVATE repository
+**sabuj14eu/brother-developer · `docs/BOX_FINDINGS_2026-11-28.md`** — read it before touching the server. In short: a
+security item, process leaks in programs other than the terminal, and a pending restart; none fixed; each needs Shyam's
+explicit go-ahead. The terminal itself is healthy.
+
 ## 2026-11-28 (night) — 2.17.0 the four strategies BUILT and MERGED at Shyam's request ("make that 4 then marge and sleep"); NOT on the box
 - 2.16.1 is ON THE BOX (Shyam's paste 17:10 UTC: history check all OK, zigzag 0 disagreements on recorded Gold / Silver, 4350 checks 0 FAIL).
 - 2.17.0 adds trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1 (RELEASES 2.17.0). The "approved, not built" list below is therefore BUILT;
