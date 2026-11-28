@@ -1,5 +1,34 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
+## 2026-11-28 (evening) — STATE FOR NEXT WEEK (Fable): what changed today, what is approved, what is open
+**Read this first.** Written at Shyam's request ("keep note so next week Fable can see what was updated").
+
+**Releases today (all merged into `claude/vibrant-albattani-kxhfwv`):**
+| Release | PR | What | On the box? |
+|---|---|---|---|
+| 2.15.0 | #37 | `swing-setups-v1`: candle pattern on a confirmed swing (strength 5), entry / SL / TP1 = 1R / TP2, journalled as `swing-setup` | YES (Shyam: "update finished … V2.15.0") |
+| 2.16.0 | #38 | `zigzag-v1`: HH/HL/LH/LL + with-structure pullback zone, journalled as `zigzag-pullback` | YES, but its `--history` check FAILED → fixed by 2.16.1 |
+| 2.16.1 | #39 | `zigzag-v2`: pivots window-independent (v1 depended on where the 500 loaded bars started = repaint) | **NOT YET — witness the box first (LIVE BEFORE COMMAND), then `git pull && scripts/update.sh --history`; the zigzag line must read OK, 0 disagreements** |
+
+**Verified on the box today:**
+- Swing setups on ICMarkets BTC 15m: the 8 newest re-walked by an independent loop against the stored bars — all 8 statuses equal the screen; levels hand-checked.
+- **Wolfe v1 diagnosis** (`scripts/wolfe_diagnose.py`): 136 rows. LIVE 60 finished: TP1 reached 45%, SL first 52%; BACKFILL 72: 42% / 54%. 71 detections in 2,159 five-pivot windows; 44 of 93 series none in 500 bars; entry ALWAYS 10 bars after point 5. Verdict: **(b) loses more than it wins, mechanism (c) late entry.** Wolfe v1 unchanged. Every per-symbol group < 20 → LUCK.
+- The 2.16.0 history-check FAIL lines themselves were NOT pasted; the cause was reproduced off-box (3 of 96 seeded series). Confirm on the next `--history` run.
+
+**Approved by Shyam 2026-11-28, NOT BUILT — one release each, in this order** (his text: "4 strategies … make name and try to make this"; full rules as he pasted them are in `docs/BACKLOG_INDICATORS_2026-11-28.md` §6):
+1. `trend-pullback-v1` — zigzag-v2 pullback + daily EMA50 > EMA200 filter + 61.8% overlapping a broken level. Smallest step (most of it exists).
+2. `asia-sweep-v1` — Asian range 00-06 UTC, London sweep 07-10 UTC ≥ 0.2 ATR, 1h close back inside, limit at 50% of the sweep candle, 3-bar expiry.
+3. `break-retest-v1` — 4h level tested ≥ 2, breakout body > 60% with RSI filter, limit at the level, 6 x 1h bars.
+4. `range-revert-v1` — 4h ADX < 22, ±2 SD anchored-VWAP band + RSI extreme, limit at the rejection close, 2-bar expiry.
+All four: display + Forecast Journal (as Shyam decided for swing setups), confidence UNKNOWN until 20 finished, judge from ~100 LIVE. Their "close 50% at TP1 and move SL to breakeven" is NOT what score-v1 measures — needs a NEW score version (score-v2-partial), never an edit of score-v1.
+
+**Open, small:**
+- Shyam laughed at "ZigZag SELL vs swing BUY" on BTC: the swing BUY was tagged "against the structure" (BUY at LL). Offered: hide against-structure swing setups on the chart by default (still recorded). Not decided.
+- Wolfe v2 on zigzag-v2 pivots with an EARLY entry (the measured fault is the 10-bar lag). Not approved yet.
+- Swing setups: 1,707 BACKFILL + 5 LIVE rows on the first pass — judge only from LIVE.
+
+**How Shyam trades manually (asked today):** the terminal sends nothing. Plans are read on screen (Decision panel = SignalMesh's plan; study tables = HYPOTHETICAL levels) and typed into MT5 by hand on a DEMO account. The Decision-panel ticket (MANUAL mode, `brokers/manual.py`) prints levels only when the engine says READY — but audit **TM-12** (HIGH, not fixed, needs Shyam's approval): it can print "place manually" for a plan the screen shows INVALIDATED; check the plan's status line before copying.
+
 ## 2026-11-28 — 2.15.0 ON THE BOX (Shyam: "update finished … V2.15.0 … without a failure"); 2.16.0 ZigZag built, not merged
 - Wolfe v1 diagnosis done on the box: verdict (b) loses more than wins (LIVE 60 finished: 45% TP1, 52% SL first), with (c) the
   fixed 10-bar entry lag as the likely mechanism. Numbers in RELEASES 2.16.0. Wolfe unchanged; v2 is to be built on zigzag-v1.

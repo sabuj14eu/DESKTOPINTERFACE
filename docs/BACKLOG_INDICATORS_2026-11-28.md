@@ -92,3 +92,16 @@ Each new line is scored in the journal before it may ever influence the verdict 
 ## 5. Order suggested (each its own release and approval)
 1. Wolfe diagnosis (read-only numbers) → 2. ZigZag (I-1) → 3. Wolfe v2 on the ZigZag → 4. oscillator + divergence
 (I-5, I-6) → 5. MTF panel (I-8) → 6. limit-checklist-v2 lines C-1…C-7 → 7. the rest (I-2, I-3, I-4, I-7, I-9…I-12).
+
+## 6. Four strategies — APPROVED by Shyam 2026-11-28, not built (one release each, order 1 → 4)
+Shyam pasted four rule sets "someone told me are better" and asked to name and build them. The claims in the text
+("high precision", "high win rate") carry no numbers; each strategy earns its place only through the Forecast Journal.
+| Name | Rules as given (summary) | Builds on |
+|---|---|---|
+| `trend-pullback-v1` | Daily EMA50 > EMA200 and HH/HL (mirror for shorts); H4 impulse breaking a prior swing high with a strong body; Fib 61.8% overlapping a broken resistance / demand zone; buy limit just above 61.8% + spread buffer, cancel if TP1 trades first; SL below the swing low − 0.5 ATR; TP1 prior high (close 50%, SL to breakeven), TP2 127.2% / 161.8% | zigzag-v2 plan (2.16.1) |
+| `asia-sweep-v1` | Asian range 00:00-06:00 UTC, skip if > 1.2 x daily ATR; London 07-10 UTC wick beyond the range by ≥ 0.2 ATR; 1h close back inside; buy limit at 50% of the sweep candle, 3-bar expiry; SL 0.3 ATR beyond the wick; TP1 opposite side of the range (1-1.5R), TP2 previous day high / low (2-2.5R) | new |
+| `break-retest-v1` | 4h level tested ≥ 2 with rejections; 4h close beyond it, body > 60% of range, RSI > 55 (< 45 shorts), reject RSI > 72 (< 28); limit at the broken level + spread, valid 6 x 1h; SL 1 ATR beyond the level; TP1 1.5R, TP2 next 4h swing (2.5-3R) | I-7 levels |
+| `range-revert-v1` | 4h ADX(14) < 22; price at ±2 SD of the weekly / major-swing anchored VWAP overlapping 4h S/R; RSI < 30 (> 70) then a 1h close back inside; limit at the rejection close, 2-bar expiry; SL 0.75 ATR beyond the wick; TP1 the VWAP (1.2-1.5R), TP2 the opposite ±1 SD (~2R) | anchored VWAP (pattern-studies-v1) |
+Notes for the builder: the "close 50% + SL to breakeven" management needs a NEW scoring version (score-v1 is frozen); spread
+buffers come from the broker's stored spread or are stated as an assumption; times are broker-day / UTC as the series stores
+them (TM-01: daily bars sit on the broker grid, not the UTC grid).
