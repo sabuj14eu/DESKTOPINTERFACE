@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPatternShapes, type PatternData, type ZigZagData } from '../patterns';
 
-const zz: ZigZagData = { state: 'OK', note: '', method_version: 'zigzag-v1', methodology: {}, recorded_here: true, params: { reversal_atr: 2, depth: 5, zone: [0.5, 0.618] }, structure: 'UP (HH + HL)',
+const zz: ZigZagData = { state: 'OK', note: '', method_version: 'zigzag-v2', methodology: {}, recorded_here: true, params: { reversal_atr: 2, depth: 5, zone: [0.5, 0.618] }, structure: 'UP (HH + HL)',
   pivots: [{ kind: 'L', label: 'HL', price: 100, time: 1000, confirmed_bar: 1000 + 6 * 900, confirmed_at: 1000 + 7 * 900, lag_bars: 6 },
     { kind: 'H', label: 'HH', price: 110, time: 1000 + 12 * 900, confirmed_bar: 1000 + 16 * 900, confirmed_at: 1000 + 17 * 900, lag_bars: 4 }],
   live_leg: { from_time: 1000 + 12 * 900, from_price: 110, to_time: 1000 + 18 * 900, to_price: 106, direction: 'DOWN', status: 'UNCONFIRMED — can move' },

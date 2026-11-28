@@ -138,17 +138,18 @@ def swing_setups_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: i
 
 
 def zigzag_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int = 25) -> dict:
-    """zigzag-v1 on every prefix of `bars`: confirmed pivots and plans of a prefix are exactly those of the whole series confirmed
+    """zigzag-v2 on every prefix of `bars`: confirmed pivots and plans of a prefix are exactly those of the whole series confirmed
     by its last bar; the journal module's forecasts likewise, also on SLIDING 500-bar windows (the recorder's own view)."""
     from . import zigzag as zz
 
-    piv, _ = zz.walk(bars)
-    full_plans = zz.plans(bars, piv)
+    piv, _, log = zz.walk(bars, with_log=True)
+    full_plans = zz.plans(bars, log)
+    key = lambda xs: [(x["kind"], x["i"], x["price"], x["ci"], x["label"]) for x in xs]      # noqa: E731
     checks = bad = 0
     for n in range(ps.MIN_BARS, len(bars), stride):
         checks += 1
-        p, _ = zz.walk(bars[:n])
-        bad += 0 if p == [x for x in piv if x["ci"] <= n - 1] and zz.plans(bars[:n], p) == [x for x in full_plans if x["made_bar"] <= bars[n - 1]["t"]] else 1
+        _, _, lg = zz.walk(bars[:n], with_log=True)
+        bad += 0 if key(lg) == key([x for x in log if x["ci"] <= n - 1]) and zz.plans(bars[:n], lg) == [x for x in full_plans if x["made_bar"] <= bars[n - 1]["t"]] else 1
     m = zz.ZigZagPullbackModule()
     whole = {f["made_bar"]: f for f in m.forecasts(symbol, tf, bars)}
     recorded = refused = 0

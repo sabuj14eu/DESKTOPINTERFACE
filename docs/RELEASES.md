@@ -5,6 +5,16 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.16.1 — 2026-11-28
+
+### Changes
+- ZigZag is now method `zigzag-v2` (window-independent pivots, append-only pivot log). Same labels, same pullback plan rules, same chart.
+
+### Fixed bugs
+- **ZigZag v1 depended on where the loaded bars started — so it could repaint.** Found by the box's recorded-history check after 2.16.0 (`update.sh --history`: FAIL). zigzag-v1 followed legs from the first loaded bar, so two different 500-bar windows of the same instrument could draw different pivots and make different plans; the recorder reads a sliding window, so it could record a plan the chart later no longer showed. A stress run on 96 seeded series found 3 such series; the first test series happened to converge, which is why every check before the box passed. *A check that has only met seeded data proves the seed* — the third time in this repository.
+- **zigzag-v2:** a high is a pivot when it is the highest of the 10 bars before it and price then falls 2 x ATR(14) below it before trading above it (a low is the mirror). Each pivot depends only on the bars around it. Plans come from an append-only pivot log, so a pivot later replaced by a more extreme one keeps the plan it made. 80 seeded series, prefixes and sliding windows: 0 disagreements (40 of them now in the unit tests).
+- New method version: zigzag-v1 rows already in the journal stay under `zigzag-v1` and are never pooled with v2.
+
 ## 2.16.0 — 2026-11-28
 
 ZigZag with HH / HL / LH / LL, and a "best entry" pullback plan with entry zone, SL and TP — on the chart and in the Forecast Journal. Asked by Shyam after 2.15.0 was deployed: "Make ZigZag show HH, HL, LH, LL, every entry sl tp, also display best long entry because market do not respect now long entry" (backlog I-1).
