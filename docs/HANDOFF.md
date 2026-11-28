@@ -1,5 +1,11 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
+## 2026-11-28 (night) — 2.17.0 the four strategies BUILT and MERGED at Shyam's request ("make that 4 then marge and sleep"); NOT on the box
+- 2.16.1 is ON THE BOX (Shyam's paste 17:10 UTC: history check all OK, zigzag 0 disagreements on recorded Gold / Silver, 4350 checks 0 FAIL).
+- 2.17.0 adds trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1 (RELEASES 2.17.0). The "approved, not built" list below is therefore BUILT;
+  what remains of it is the score-v2-partial (order management) and Shyam's go-ahead on the box. Next: witness the box, `git pull && scripts/update.sh --history`;
+  the new "four strategies" lines of the history check must read OK, 0 disagreements.
+
 ## 2026-11-28 (evening) — STATE FOR NEXT WEEK (Fable): what changed today, what is approved, what is open
 **Read this first.** Written at Shyam's request ("keep note so next week Fable can see what was updated").
 

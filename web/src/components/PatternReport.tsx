@@ -1,4 +1,4 @@
-import type { ElliottCount, PatternData, PatternId, Pt } from '../patterns';
+import { STRATEGY_OF, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
 import { fmtTs, px } from '../util';
 
 // THE PATTERN STUDY TABLES — read-only, beside the chart, like an indicator's table. Every value comes
@@ -133,6 +133,20 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
         </>}
         <Record d={d} module="zigzag-pullback" />
       </div>}
+      {(Object.entries(STRATEGY_OF) as [PatternId, string][]).filter(([pid]) => on(pid)).map(([pid, sid]) => { const sd = d.strategies?.[sid]; return sd ? <div key={pid} data-testid={`${pid}-report`}>
+        <h5>{sd.title.toUpperCase()} <span className="dim">· {sd.method_version} · {sd.rule}</span></h5>
+        <div className="dim">differs from the text: {sd.deviations} · {sd.indicators}</div>
+        {sd.state !== 'OK' ? <div className="dim" data-testid={`${pid}-state`}>{sd.state} — {sd.note}</div> : <>
+          <table className="grid sr" data-testid={`${pid}-table`}><thead><tr><th>Made</th><th>Setup</th><th>Entry</th><th>SL</th><th>TP1</th><th>TP2</th><th>Status</th></tr></thead><tbody>
+            {[...sd.plans].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono">
+              <td>{ts(x.made_bar)}</td><td className={x.side === 'LONG' ? 'good' : 'bad'}><b>{x.word}</b></td>
+              <td>{x.zone_low === x.zone_high ? px(x.zone_low, dec) : `${px(x.zone_low, dec)} – ${px(x.zone_high, dec)}`}</td><td className="bad">{px(x.sl, dec)}</td><td>{px(x.tp1, dec)}</td><td>{px(x.tp2, dec)}</td>
+              <td className={x.done ? 'dim' : 'warn'}>{x.status}</td></tr>)}
+          </tbody></table>
+          <div className="dim">status = the journal's scorer on these bars (it scores the levels, not the text's 50% close / breakeven) · {hyp}</div>
+        </>}
+        <Record d={d} module={sd.module} />
+      </div> : null; })}
       {on('st-vp') && vp && <div data-testid="st-vp-report">
         <h5>VOLUME PROFILE <span className="dim">· TICK-VOLUME ACTIVITY, not traded volume</span></h5>
         {vp.state !== 'OK' ? <div className="dim" data-testid="st-vp-state">NOT AVAILABLE — {vp.note}</div> : <>

@@ -5,6 +5,24 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.17.0 — 2026-11-28
+
+The four strategies Shyam pasted and approved ("make name and try to make this"), built overnight at his request ("make that 4 then merge"). One release for four, at his request; each is its OWN study with its own method version, journal module and hit rates — never pooled.
+
+### Changes
+- **Strategy 1 — `trend-pullback-v1`** (indicators menu "S1 Trend pullback"; journal 1h / 4h): zigzag-v2 leg with the structure + daily EMA50 above (below) EMA200 + a level the leg broke within 0.5 ATR of the 61.8% retracement. BUY / SELL LIMIT just beyond 61.8% (+0.1 ATR buffer), SL = the leg's start ∓ 0.5 ATR, TP1 = the leg's end, TP2 = 127.2%.
+- **Strategy 2 — `asia-sweep-v1`** ("S2 Asia sweep"; journal 15m / 1h): Asian range 00:00–06:00 UTC, skipped if wider than 1.2 × daily ATR(14); a 07:00–10:00 UTC bar wicks beyond it by 0.2 ATR and closes back inside; LIMIT at the sweep candle's 50%; SL 0.3 ATR beyond the wick; TP1 = the opposite side of the range; TP2 = previous day high / low (else 2R). One per day.
+- **Strategy 3 — `break-retest-v1`** ("S3 Break-retest"; journal 1h / 4h): a swing level touched at least twice, closed through with a body over 60% and RSI 55–72 (28–45 for shorts); LIMIT at the level; SL 1 ATR beyond; TP1 1.5R; TP2 the next swing beyond (else 2.5R).
+- **Strategy 4 — `range-revert-v1`** ("S4 Range revert"; journal 1h): 4h ADX(14) under 22; a bar pierces the ∓2 SD band of the weekly anchored VWAP with RSI under 30 (over 70); the next bar closes back inside; entry at that close; SL 0.75 ATR beyond the wick; TP1 = the VWAP; TP2 = the opposite 1 SD band.
+- **Window-independent indicators:** ATR, RSI and ADX are simple-mean forms, so a setup never depends on where the loaded bars start (the zigzag-v1 lesson). Every setup uses at most 100 bars of history, fewer than the 150-bar warm-up, so the recorder's sliding window always holds it.
+- Each report prints **what differs from the pasted text** (e.g. "demand zone" not modelled, 4h S/R overlap not checked, spread buffer = 0.1 ATR).
+- The recorder now reads the same bars with MT5 tick volume (`pattern_studies.bars_from`), so the chart and the journal weight range-revert's VWAP identically.
+- Tests: `tests/market.py` — a realistic synthetic market (weekends, UTC sessions, 1h / 4h / 1d aggregated) because the older seeded series have no sessions and no weekends and the strategies never fired on them. Prefix and sliding-window audits: 0 disagreements on every study; `scripts/history_check.py` runs them on recorded Gold / Silver with their 1d / 4h files.
+
+### Outstanding issues
+- **score-v1 scores the LEVELS, not the text's order management:** no pending-order expiry (3 / 6 / 2 bars), no "cancel if TP1 trades first", no 50% close with the stop to breakeven. Those need a new score version (score-v2-partial) — never an edit of score-v1.
+- Performance of all four: UNKNOWN until 20 finished; judge from about 100 LIVE per symbol / timeframe. The first pass records BACKFILL rows for the loaded bars; never judge from BACKFILL alone.
+
 ## 2.16.1 — 2026-11-28
 
 ### Changes
