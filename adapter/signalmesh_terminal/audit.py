@@ -167,3 +167,40 @@ def zigzag_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int = 2
             bad += 0 if whole.get(t) == f else 1
     return {"state": "OK" if len(bars) >= ps.MIN_BARS else "NOT_AVAILABLE", "checks": checks, "disagreements": bad, "pivots": len(piv),
             "plans": sum(1 for x in full_plans if not x["skip"]), "journal_forecasts": recorded, "refused": refused, "window_checks": window}
+
+
+def strategies_audit(symbol: str, bars: list[dict], ctx: dict, tf: str, stride: int = 25) -> dict:
+    """The four strategies on every prefix of `bars` (a prefix reports exactly the setups of the whole series made by its last
+    bar) and on SLIDING 500-bar windows (every recordable setup of a window equals the whole series' setup on that bar);
+    every recordable setup passes the journal's validation. `ctx` holds the other timeframes; each study reads only bars
+    of them that closed before its own bar."""
+    from . import strategies as stg
+
+    step = ps.TF_SEC[tf]
+    out = {}
+    for sid, s in stg.STUDIES.items():
+        if tf not in s["tfs"]:
+            continue
+        full = s["fn"](bars, step, ctx)
+        checks = bad = refused = window = 0
+        for n in range(ps.MIN_BARS, len(bars), stride):
+            checks += 1
+            upto = bars[n - 1]["t"]
+            bad += 0 if s["fn"](bars[:n], step, ctx) == [x for x in full if x["made_bar"] <= upto] else 1
+        whole = {(x["made_bar"], x["side"]): x for x in full}
+        for x in full:
+            try:
+                fj.validate({**stg._forecast(x), "symbol": symbol, "timeframe": tf, "module": s["module"], "method_version": s["version"]})
+            except fj.ForecastRefused:
+                refused += 1
+        for st in range(0, max(1, len(bars) - 500), stride):
+            for x in s["fn"](bars[st:st + 500], step, ctx):
+                if not x["recordable"]:
+                    continue
+                checks += 1
+                window += 1
+                w = whole.get((x["made_bar"], x["side"]))
+                bad += 0 if w is not None and stg._forecast(w) == stg._forecast(x) else 1
+        out[sid] = {"checks": checks, "disagreements": bad, "refused": refused, "setups": len(full), "window_checks": window}
+    return {"state": "OK" if len(bars) >= ps.MIN_BARS else "NOT_AVAILABLE", "studies": out,
+            "disagreements": sum(v["disagreements"] for v in out.values()), "refused": sum(v["refused"] for v in out.values())}

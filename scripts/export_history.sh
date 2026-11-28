@@ -51,7 +51,8 @@ for s in "${SYMBOLS[@]}"; do
 done
 echo "▶ pattern studies (Fibonacci, anchored VWAP, Wolfe, Elliott, volume profile): no-lookahead / no-repaint check on these recorded bars"
 for f in history-export/*.json; do
-  python3 -c 'import json,sys; print(json.dumps({"studies": json.load(open(sys.argv[1]))}))' "$f" \
+  # the same file plus its instrument's 1d and 4h files as context for the four strategies (2.17.0); missing context = those checks are skipped
+  python3 -c 'import json,sys,os; f=sys.argv[1]; b=f.rsplit("_",1)[0]; ctx={t: json.load(open(f"{b}_{t}.json")) for t in ("1d","4h") if os.path.exists(f"{b}_{t}.json")}; print(json.dumps({"studies": json.load(open(f)), "ctx": ctx}))' "$f" \
     | docker compose exec -T terminal python /srv/terminal/scripts/history_check.py | sed 's/^/   /' || BAD=1
 done
 echo

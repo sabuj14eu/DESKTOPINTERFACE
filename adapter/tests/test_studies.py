@@ -220,17 +220,17 @@ def test_route_is_labelled_display_only_and_writes_nothing_itself(monkeypatch, t
     d = client.get("/api/terminal/studies?symbol=GOLD&tf=15m").json()
     assert d["state"] == "OK" and d["method_version"] == st.VERSION and "not SignalMesh engine output" in d["kind"]
     assert d["recorded"] == {"wolfe": True, "elliott": True, "fib": False, "avwap": False, "vp": False}
-    assert set(d) >= {"fib", "avwap", "wolfe", "elliott", "vp", "swing", "zigzag", "methodology", "through_close_utc", "decimals", "journal", "journal_timeframes"}
+    assert set(d) >= {"fib", "avwap", "wolfe", "elliott", "vp", "swing", "zigzag", "strategies", "methodology", "through_close_utc", "decimals", "journal", "journal_timeframes"}
     assert d["swing"]["method_version"] == "swing-setups-v1" and d["swing"]["recorded_here"]
     assert d["vp"]["state"] == "OK" and d["avwap"]["state"] == "OK"
     assert client.get("/api/terminal/studies?symbol=GOLD&tf=1w").status_code == 400
     src = open(routes.__file__).read()
     assert '@router.post("/studies' not in src
     # the recorder, not the route, writes — only the Wolfe, Elliott and swing-setup modules beside the daily forecast
-    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fixture-demo"}
+    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "fixture-demo"}
     routes.recorder().pass_once()                    # one pass on the fixture series, as the background loop would
     j = client.get("/api/terminal/journal?limit=1000").json()
-    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fixture-demo") for r in j["rows"])
+    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "fixture-demo") for r in j["rows"])
     assert all("r_multiple" in r for r in j["rows"]) and all("r_avg" in g for g in j["stats"])
     assert j["rows"] and not any(k in r["pattern"] for r in j["rows"] for k in ("FIB", "VWAP", "PROFILE", "DEVELOPING"))
     routes.reset_for_tests()

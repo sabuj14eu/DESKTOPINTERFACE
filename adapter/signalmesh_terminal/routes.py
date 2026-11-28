@@ -26,6 +26,7 @@ from . import studies as pattern_studies
 from . import chartread
 from . import swingsetups
 from . import zigzag
+from . import strategies
 from . import limitplan
 from . import outlook as ov
 from .brokers.base import GATES, ExecutionRefused, PlanForTicket
@@ -399,9 +400,11 @@ def studies(symbol: str, tf: str = "15m"):
     # swing-setups-v1: a separate versioned study, added as its own key; pattern-studies-v1 is unchanged
     out["swing"] = _cached(f"swing:{key}", lambda: swingsetups.analyse(sym, tf, bars), ttl=600)
     out["zigzag"] = _cached(f"zigzag:{key}", lambda: zigzag.analyse(sym, tf, bars), ttl=600)       # zigzag-v2, its own key
+    out["strategies"] = _cached(f"strategies:{key}", lambda: _strategies(sym, tf, bars), ttl=600)   # the four strategies, each its own version
     out["decimals"] = decimals_for(sym, bars[-1]["c"] if bars else None)
     j = journal()
     current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule, zigzag.ZigZagPullbackModule)}
+    current.update({m.name: m.method_version for m in strategies.modules()})
     out["journal"] = [g for g in (j.stats() if j else []) if current.get(g["module"]) == g["method_version"] and g["symbol"] == sym and g["timeframe"] == tf]
     fr = raw.get("freshness") or {}
     # the studies are made from the newest CLOSED bar; whether that bar is fresh is the engine's own word, copied
@@ -409,6 +412,20 @@ def studies(symbol: str, tf: str = "15m"):
                         "newest_bar": str(fr.get("newest_bar") or "")}
     out["journal_timeframes"] = list(pattern_studies.JOURNAL_TFS)
     return out
+
+
+def _strategies(sym: str, tf: str, bars: list[dict]) -> dict:
+    """The four strategies for the chart: the same functions and the same other-timeframe bars (closed only) the recorder uses."""
+    import time as _t
+    tfs = _stored_tfs(sym)
+    ctx = {}
+    for c in ("1d", "4h"):
+        try:
+            ctx[c] = rec.closed_only(_journal_bars(sym, c), c, _t.time()) if c in tfs else []
+        except ProviderError:
+            ctx[c] = []
+    plain = [{k: v for k, v in x.items()} for x in bars]
+    return {sid: strategies.analyse(sid, sym, tf, plain, ctx) for sid in strategies.STUDIES}
 
 
 @router.get("/chart-read")
@@ -905,9 +922,10 @@ def _journal_bars(sym: str, tf: str) -> list[dict]:
         return _smc_bars(sym, tf)[0]
     p = provider()
     if tf == "1d":
-        return smc_study.bars_from(_cached(f"candles:{sym}:1d:1000", lambda: p.candles(sym, "1d", 1000), ttl=300))
+        return pattern_studies.bars_from(_cached(f"candles:{sym}:1d:1000", lambda: p.candles(sym, "1d", 1000), ttl=300))
     # an hour or four-hour bar closes rarely: the recorder (Wolfe, Elliott) re-reads those series every five minutes, not every minute
-    return smc_study.bars_from(_cached(f"fc:{sym}:{tf}", lambda: p.candles(sym, tf, 500), ttl=55 if tf in ("1m", "5m", "15m", "30m") else 290))
+    # (pattern_studies.bars_from: the same bars plus MT5 tick volume, which range-revert-v1 weights its VWAP with — chart and journal see the same bars)
+    return pattern_studies.bars_from(_cached(f"fc:{sym}:{tf}", lambda: p.candles(sym, tf, 500), ttl=55 if tf in ("1m", "5m", "15m", "30m") else 290))
 
 
 def _stored_tfs(sym: str) -> list[str]:
@@ -986,7 +1004,7 @@ def recorder() -> rec.Recorder | None:
     if _recorder is None and j is not None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
-        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
+        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
         _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
     return _recorder
 
