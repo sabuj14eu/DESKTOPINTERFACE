@@ -20,7 +20,7 @@ if [[ -n "${PLAYWRIGHT_MODULE:-}" ]] || ( cd web && node -e "require.resolve('pl
   ( cd adapter && SMT_JOURNAL_PATH="$JDIR/journal.sqlite" SMT_JOURNAL_INTERVAL_S=5 SMT_PROVIDER=fixture SMT_ENV=test SMT_AUTH=open SMT_WEB_DIST=../web/dist $PY -m uvicorn signalmesh_terminal.main:app --port 8097 >/tmp/smt-e2e.log 2>&1 & echo $! > /tmp/smt-e2e.pid )
   trap 'kill "$(cat /tmp/smt-e2e.pid 2>/dev/null)" 2>/dev/null || true; pkill -f "signalmesh_terminal.main:app --port 8097" 2>/dev/null || true' EXIT   # never leave a stale test adapter on :8097
   sleep 3
-  ( cd web && TERM_URL=http://127.0.0.1:8097 node e2e/switch.mjs && TERM_URL=http://127.0.0.1:8097 node e2e/workspace.mjs ); rc=$?
+  ( cd web && TERM_URL=http://127.0.0.1:8097 node e2e/switch.mjs && TERM_URL=http://127.0.0.1:8097 node e2e/workspace.mjs && TERM_URL=http://127.0.0.1:8097 node e2e/v18.mjs ); rc=$?
   kill "$(cat /tmp/smt-e2e.pid)" 2>/dev/null || true
   [[ $rc -eq 0 ]] || { echo "FAIL: e2e"; exit 1; }
 else

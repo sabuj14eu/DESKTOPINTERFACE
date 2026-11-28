@@ -5,6 +5,30 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.18.0 — 2026-11-28
+
+### Changes
+- **Brother Sniper ULTIMATE v18.12 in the chart's indicators menu** (new "Brother Sniper" section, off by default). The TradingView indicator `BrotherSniperULTIMATE_v18_FINAL_v6.pine`, rule for rule, recalculated by the terminal on SignalMesh's closed bars, so it keeps working when TradingView is closed. Method, data and limits: `docs/V18.md`.
+- On the chart: the Pine's labels (CHoCH, BOS, liquidity sweeps, inducement, order blocks, scalp, MICRO / SWING, PDH / PDL, weekly, NWOG, ORG, midnight, pivots), its lines and boxes (S/R, FVG, order blocks, liquidity zones, swing box, Smart Scalp entry / SL / TP lines), EMA 20 / 50 and the 50 % midline, trend bar colours, session and premium / discount backgrounds, swing and Smart Scalp triangles.
+- **The five tables** — Main dashboard, Structural Brain, Smart Scalp, Manual Monitor, Pivot — where the Pine's position inputs put them, as of the last closed bar. Each can be **folded** to its header or **minimised** into the v18 bar; fold all / open all / hide all; the choice is remembered in the browser. They start folded.
+- **Signals recorded like the Pine's alerts**: every closed-bar PULLBACK and SMART_SCALP fire is written once to the terminal's own append-only file with the Pine's alert string, field for field and in the Pine's order (append-only contract). LIVE and BACKFILL are told apart.
+- **Collect them**: `GET /api/terminal/v18/signals`. Nothing is pushed anywhere.
+- **The v18 recorder ships OFF** (`SMT_V18_RECORDER=false`): this release changes nothing for the forecast-journal recorder the box relies on. Turn it on with `SMT_V18_RECORDER=true` and `SMT_V18_SYMBOLS=GOLD,SILVER,…` (about 8 SignalMesh reads per symbol per minute). A failure in it is logged and can never stop the journal recorder.
+- `ⓘ data & parity` on the chart: where every series comes from, its coverage, and every known place the result can differ from TradingView.
+- `scripts/v18_parity.py`: compares the terminal's fires with the fires the real Pine sent to SignalMesh, field by field.
+- The terminal now writes two files of its own (the forecast journal and the v18 fire record); the read-only test names both and requires both to refuse edits and deletions. `scripts/journal_backup.sh` also copies the v18 file.
+
+### Fixed bugs
+- None (new feature).
+
+### Outstanding issues
+- **Parity with TradingView is NOT proven yet.** Tested on synthetic and fixture data only. `scripts/v18_parity.py` must run on the box against real fires; under 20 compared fires is luck, about 100 to judge.
+- Candles are SignalMesh's MT5 bars, and DXY / US10Y / OIL are SignalMesh's series, not TradingView's — levels and fires can differ at the edge.
+- The DXY squelch is evaluated only over the newest 1000 stored 1m DXY bars; older bars read N/A.
+- `US100` and `OIL` are not names the Pine recognises: without `SMT_V18_TICKERS` (e.g. `US100=NAS100`) they show UNKNOWN and never fire — the Pine's own rule, but it depends on what the real TradingView chart's ticker is.
+- Lot sizes removed on Shyam's instruction (SignalMesh holds them). No payload field changes.
+- SignalMesh does not read the collect route yet; wiring it is a Sniper-System change and Shyam's decision.
+
 ## 2.17.0 — 2026-11-28
 
 The four strategies Shyam pasted and approved ("make name and try to make this"), built overnight at his request ("make that 4 then merge"). One release for four, at his request; each is its OWN study with its own method version, journal module and hit rates — never pooled.

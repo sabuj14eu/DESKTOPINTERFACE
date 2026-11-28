@@ -12,6 +12,8 @@ import PatternReport, { PatternMethod } from './PatternReport';
 import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
 import { NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PatternPrimitive, buildPatternShapes, type PatternData, type PatternId } from '../patterns';
+import V18Panels from './V18Panels';
+import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import type { Workspace } from '../workspace';
 
@@ -77,6 +79,17 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const fcLines = useRef<IPriceLine[]>([]);
   const fcHist = useRef<ISeriesApi<'Line'>[]>([]);
   const fcDrawn = useRef({ lines: 0, history: 0 });
+  // BROTHER SNIPER v18 (the Pine recalculated by the adapter) — display only, off by default
+  const v18On = indicators.includes(V18_ID);
+  const [v18, setV18] = useState<V18Data | null>(null);
+  const [v18Err, setV18Err] = useState('');
+  const v18Prim = useRef<V18Primitive | null>(null);
+  const v18Series = useRef<ISeriesApi<'Line'>[]>([]);
+  const v18Marks = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const v18Ok = v18On && !!v18 && v18.symbol === symbol && v18.tf === tf;
+  const v18Colors = useRef<Map<number, string>>(new Map());
+  v18Colors.current = v18Ok ? new Map(v18!.drawing.barcolor.map((b) => [b.t, b.color])) : new Map();
+  const v18Key = v18Ok ? `${v18!.symbol}:${v18!.tf}:${v18!.through_bar}` : '';
 
   useEffect(() => {
     if (!host.current) return;
@@ -109,6 +122,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       forecast: () => ({ ...fcDrawn.current }),
       patterns: () => ({ ...stCounts.current }),
       chartRead: () => ({ ...crDrawn.current }),
+      v18: () => ({ drawMs: v18Prim.current?.lastDrawMs ?? 0, series: v18Series.current.length, drawn: v18Prim.current?.drawn }),
       smc: () => ({ counts: { ...smcCounts.current }, drawMs: smcPrim.current?.lastDrawMs ?? 0, tfs: smcTfsRef.current }),
       liveBars: () => liveDrawn.current, lastValue: () => { const d = cs.data(); const k = d[d.length - 1] as { close?: number; time?: number } | undefined; return k ? { time: k.time, close: k.close } : null; },
     };
@@ -116,6 +130,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     smcPrim.current = new SmcPrimitive(); cs.attachPrimitive(smcPrim.current);
     stPrim.current = new PatternPrimitive(); cs.attachPrimitive(stPrim.current);
     crPrim.current = new PatternPrimitive(); cs.attachPrimitive(crPrim.current);
+    v18Prim.current = new V18Primitive(); cs.attachPrimitive(v18Prim.current);
+    v18Marks.current = createSeriesMarkers(cs, []);
     const onMove = (p: MouseEventParams<Time>) => {
       const d = p.seriesData.get(cs) as { open?: number; high?: number; low?: number; close?: number } | undefined;
       const v = p.seriesData.get(vs) as { value?: number } | undefined;
@@ -143,6 +159,9 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
 
   // FOCUS THE LATEST BAR, TradingView-style: the newest candle sits about two thirds across the
   // chart with empty space to its right. Used on every symbol/timeframe switch and by "latest".
+  // the Pine's barcolor() for a closed bar, while v18 is on
+  const v18Bar = (t: number) => { const c = v18Colors.current.get(t); return c ? { color: c, borderColor: c, wickColor: c } : {}; };
+
   const focusLatest = (n: number) => {
     const c = chart.current; if (!c || !n) return;
     // A dragged or wheel-zoomed price axis switches the scale to MANUAL and it stays manual, so a new
@@ -173,7 +192,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     const key = `${series.symbol}:${series.tf}`;
     const minMove = Number((10 ** -series.decimals).toFixed(series.decimals));
     cs.applyOptions({ priceFormat: { type: 'price', precision: series.decimals, minMove } });
-    cs.setData(series.candles.map((k) => ({ time: k.time as UTCTimestamp, open: k.open, high: k.high, low: k.low, close: k.close })));
+    cs.setData(series.candles.map((k) => ({ time: k.time as UTCTimestamp, open: k.open, high: k.high, low: k.low, close: k.close, ...v18Bar(k.time) })));
     liveDrawn.current = 0;
     vs.setData(series.candles.map((k) => ({ time: k.time as UTCTimestamp, value: k.volume ?? 0, color: k.close >= k.open ? 'rgba(38,166,154,.3)' : 'rgba(239,83,80,.3)' })));
     const n = series.candles.length;
@@ -182,7 +201,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       // more history arrived on the left (a larger bar count): keep the same bars in view
       const shift = n - prevN; c.timeScale().setVisibleLogicalRange({ from: before.from + shift, to: before.to + shift });
     } else if (wasFollowing && n !== prevN) { c.timeScale().scrollToRealTime(); }
-  }, [series, symbol, tf]);
+  }, [series, symbol, tf, v18Key]);
 
   // THE FORMING BAR (display only): bars newer than the newest closed bar, from /live. They are drawn
   // AFTER the closed series with series.update(), in a lighter colour, and are redrawn whenever the
@@ -195,7 +214,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     const bars = ok ? live!.bars.filter((b) => b.time > lastClosed) : [];
     if (!bars.length) {
       if (liveDrawn.current) {      // the feed went away: take the provisional bars off the chart
-        cs.setData(series.candles.map((k) => ({ time: k.time as UTCTimestamp, open: k.open, high: k.high, low: k.low, close: k.close })));
+        cs.setData(series.candles.map((k) => ({ time: k.time as UTCTimestamp, open: k.open, high: k.high, low: k.low, close: k.close, ...v18Bar(k.time) })));
         liveDrawn.current = 0;
       }
       cs.applyOptions({ title: 'last close' });
@@ -209,7 +228,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       liveDrawn.current = bars.length;
       cs.applyOptions({ title: live!.state === 'LIVE' ? 'live' : 'forming (1m)' });
     } catch { /* an out-of-order bar: the next closed-series reset redraws it */ }
-  }, [live, series, symbol, tf, opts.live]);
+  }, [live, series, symbol, tf, opts.live, v18Key]);
 
   // SMART MONEY CONCEPTS — which analysis timeframes the switched-on studies need, loaded from the adapter
   // (closed bars only; a structure changes only when a bar closes, so a slow poll is enough)
@@ -349,6 +368,43 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     }
   }, [fcDaily, fcDailyOn, fc.side, fc.history, series, symbol, tf, opts.fitLines]);
 
+  // BROTHER SNIPER v18 — loaded only while switched on; it changes when a bar closes, so a slow poll is enough
+  useEffect(() => {
+    let alive = true; let timer: number | undefined;
+    setV18(null); setV18Err('');
+    if (!v18On) return;
+    const load = async () => {
+      try { const d = await api.v18(symbol, tf); if (alive) { setV18(d); setV18Err(''); } }
+      catch (e) { if (alive) setV18Err(e instanceof Error ? e.message.slice(0, 160) : String(e)); }
+      if (alive) timer = window.setTimeout(load, 30000);
+    };
+    void load();
+    return () => { alive = false; if (timer) window.clearTimeout(timer); };
+  }, [symbol, tf, v18On]);
+  useEffect(() => {
+    const c = chart.current; if (!c) return;
+    v18Series.current.forEach((s) => c.removeSeries(s)); v18Series.current = [];
+    const ok = v18Ok && series && series.symbol === symbol && series.tf === tf;
+    v18Prim.current?.set(ok ? v18 : null, ok ? series!.candles.map((k) => k.time) : [], TF_SEC[tf] ?? 900);
+    if (!ok) { v18Marks.current?.setMarkers([]); return; }
+    const d = v18!.drawing;
+    // only points inside the loaded candles: a line series that reaches further left would stretch the
+    // time scale and shift every primitive coordinate (they are resolved by candle index)
+    const first = series!.candles[0].time, inR = (t: number) => t >= first;
+    // plot(): EMA 20 (width 2) and EMA 50 coloured by the 15m trend, the 50% midline
+    for (const [pts, w] of [[d.plots.ema20, 2], [d.plots.ema50, 1]] as const) {
+      const s = c.addSeries(LineSeries, { lineWidth: w, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+      s.setData(pts.filter((q) => inR(q.t)).map((q) => ({ time: q.t as UTCTimestamp, value: q.v, color: q.color }))); v18Series.current.push(s);
+    }
+    const m = c.addSeries(LineSeries, { lineWidth: 1, color: 'rgba(255,152,0,0.5)', lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    m.setData(d.plots.mid.filter((q) => inR(q.t)).map((q) => ({ time: q.t as UTCTimestamp, value: q.v }))); v18Series.current.push(m);
+    // plotshape(): swing high/low triangles at the bar that CONFIRMED the pivot, and the Smart Scalp chart fires
+    v18Marks.current?.setMarkers(d.shapes.filter((x) => inR(x.t)).map((x): SeriesMarker<Time> => ({ time: x.t as UTCTimestamp, position: x.location === 'abovebar' ? 'aboveBar' : 'belowBar',
+      shape: x.shape === 'triangleup' ? 'arrowUp' : 'arrowDown', color: x.color, size: x.title.startsWith('SS') ? 1 : 0 }))
+      .sort((a, b) => (a.time as number) - (b.time as number)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v18Key, series]);
+
   // indicators (display-only studies from indicators.ts)
   useEffect(() => {
     const c = chart.current; if (!c) return;
@@ -434,6 +490,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const active = INDICATORS.filter((d) => indicators.includes(d.id));
   const fcActive = [...FORECAST_STUDIES, ...PATTERN_STUDIES, CHART_READ].filter((d) => indicators.includes(d.id));
   const stIs = (id: PatternId) => indicators.includes(id);
+  const nOn = active.length + fcActive.length + (v18On ? 1 : 0);
   const toggleInd = (id: string, on: boolean) => onIndicators(on ? [...indicators.filter((x) => x !== id), id] : indicators.filter((x) => x !== id));
   return (
     <div className={'chart' + (full ? ' is-full' : '')} data-testid="chart">
@@ -472,7 +529,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
           <label title="OFF (default): the price scale fits the candles, as TradingView does — a forecast line far from price is off the screen until you drag the price axis; its price is in the forecast report. ON: the scale also makes room for the two daily forecast lines, which can squeeze the candles"><input type="checkbox" data-testid="fit-lines" checked={opts.fitLines} onChange={(e) => onOpts({ fitLines: e.target.checked })} /> fit lines</label>
         </span>
         <span className="tool-group menu-host">
-          <button className={active.length + fcActive.length ? 'on' : ''} onClick={() => setMenu((v) => !v)} data-testid="chart-indicators" title="indicators and forecasting studies — all display only, all off by default">ƒ indicators{active.length + fcActive.length ? ` (${active.length + fcActive.length})` : ''}</button>
+          <button className={nOn ? 'on' : ''} onClick={() => setMenu((v) => !v)} data-testid="chart-indicators" title="indicators and forecasting studies — all display only, all off by default">ƒ indicators{nOn ? ` (${nOn})` : ''}</button>
           {menu && <div className="menu ind-menu" onMouseLeave={() => setMenu(false)} data-testid="indicator-menu">
             <div className="menu-title">Indicators</div>
             {INDICATORS.map((d) => <label key={d.id}><input type="checkbox" checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
@@ -494,6 +551,9 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, and when">ⓘ method</button></div>
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{PATTERN_NOTE}</div>
+            <div className="menu-title" style={{ marginTop: 8 }}>Brother Sniper</div>
+            <label title="the TradingView indicator, rule for rule, recalculated here on closed bars"><input type="checkbox" data-testid="ind-v18" checked={v18On} onChange={(e) => toggleInd(V18_ID, e.target.checked)} /> <span style={{ color: '#ffaa00' }}>━</span> {V18_NAME}</label>
+            <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 2 }}>{V18_NOTE}</div>
           </div>}
         </span>
       </div>
@@ -532,6 +592,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
         {crMethod && <ChartReadMethod data={crData} onClose={() => setCrMethod(false)} />}
         {stMethod && <PatternMethod data={stData} onClose={() => setStMethod(false)} />}
         {fcMethod && <ForecastMethod daily={fcDaily} ranking={fcRank} onClose={() => setFcMethod(false)} />}
+        {v18On && <V18Panels data={v18Ok ? v18 : null} err={v18Err} />}
         {seriesErr && <div className="overlay bad">{symbol} {tfLabel(tf)} candles could not be loaded: {seriesErr}</div>}
         {!seriesErr && series && series.symbol === symbol && series.count === 0 && (
           <div className="overlay"><div>

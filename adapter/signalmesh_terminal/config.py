@@ -69,6 +69,25 @@ class Settings(BaseSettings):
     journal_recorder: bool = True
     journal_interval_s: float = 60.0
 
+    # BROTHER SNIPER v18 — the Pine indicator recalculated here on closed bars (v18/engine.py).
+    # Its closed-bar fires are written ONCE to the terminal's own append-only SQLite file and can
+    # be collected with GET /api/terminal/v18/signals. Nothing is sent anywhere.
+    v18_path: str = ""                    # empty = beside SMT_JOURNAL_PATH as v18_signals.sqlite; no journal path = not recorded
+    # OFF by default: switching it on adds ~8 SignalMesh reads per symbol per pass. Set it on with
+    # SMT_V18_SYMBOLS pinned to the instruments wanted (e.g. GOLD,SILVER,US100). The chart works either way.
+    v18_recorder: bool = False
+    v18_interval_s: float = 60.0
+    v18_tfs: str = "15m"                  # chart timeframes the recorder runs the engine on
+    v18_symbols: str = ""                 # empty = every Market Watch instrument
+    # The Pine reads the chart's TradingView ticker to pick the market and the whitelist. Here the
+    # ticker is the SignalMesh name unless mapped, e.g. "US100=NAS100,OIL=USOIL". Unmapped names that
+    # the Pine does not recognise show UNKNOWN and never fire — exactly as the Pine behaves.
+    v18_tickers: str = ""
+    v18_dxy_symbol: str = "DXY"           # SignalMesh names of the macro series the Pine reads from TVC:
+    v18_yield_symbol: str = "US10Y"
+    v18_oil_symbol: str = "OIL"
+    v18_inputs: str = ""                  # JSON object of Pine input overrides, e.g. {"pbEnable": false}
+
     env: str = "development"
     cors_origins: str = ""
 

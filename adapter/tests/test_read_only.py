@@ -24,17 +24,24 @@ def test_no_signalmesh_imports_or_db():
         assert "/webhooks/" not in text, f"{p} references a webhook (write surface)"
 
 
-def test_the_only_store_is_the_terminals_own_journal_file():
-    """The terminal writes exactly one thing: its own forecast journal, a local SQLite FILE
-    (journal.py). No other module opens a database, and the path comes from the terminal's own
-    SMT_JOURNAL_PATH setting — never from anything of SignalMesh's."""
+def test_the_only_stores_are_the_terminals_own_files():
+    """The terminal writes exactly two things, both local SQLite FILES of its own: the forecast
+    journal (journal.py) and the v18 fire record (v18/service.py, added at Shyam's request for the v18 port).
+    No other module opens a database, and both paths come from the terminal's own SMT_* settings —
+    never from anything of SignalMesh's. Both are append-only (UPDATE/DELETE triggers)."""
+    allowed = {SRC / "journal.py", SRC / "v18" / "service.py"}
     for p in SRC.rglob("*.py"):
-        if p.name != "journal.py":
-            assert "sqlite3" not in p.read_text(), f"{p} opens a database; only journal.py may"
-    assert "sqlite3.connect(str(" in (SRC / "journal.py").read_text()
+        if p not in allowed:
+            assert "sqlite3" not in p.read_text(), f"{p} opens a database; only journal.py and v18/service.py may"
+    for p in allowed:
+        t = p.read_text()
+        assert "sqlite3.connect(str(" in t
+        assert "BEFORE UPDATE" in t and "BEFORE DELETE" in t, f"{p} must refuse UPDATE and DELETE"
     routes = (SRC / "routes.py").read_text()
     assert "fj.Journal(get_settings().journal_path)" in routes and routes.count("fj.Journal(") == 1
-    assert '@router.post("/journal' not in routes and '@router.put(' not in routes and '@router.delete(' not in routes
+    assert routes.count("v18_svc.Store(") == 1 and "s.v18_path or" in routes
+    assert '@router.post("/journal' not in routes and '@router.post("/v18' not in routes
+    assert '@router.put(' not in routes and '@router.delete(' not in routes
 
 
 def test_broker_place_always_refuses():

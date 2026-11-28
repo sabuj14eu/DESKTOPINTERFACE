@@ -32,5 +32,14 @@ else
   fi
 fi
 [[ -s "backups/$NAME" ]] || { echo "✖ backup file backups/$NAME is empty"; exit 1; }
+# the v18 fire record lives on the same volume; copied the same way when it exists (never fatal: it can be rebuilt as BACKFILL)
+if docker compose exec -T terminal test -f /data/v18_signals.sqlite 2>/dev/null; then
+  V18="v18-$(date -u +%Y%m%dT%H%M%SZ)-v${VER:-unknown}.sqlite"
+  if docker compose exec -T terminal python -c "import sqlite3; s=sqlite3.connect('/data/v18_signals.sqlite'); d=sqlite3.connect('/tmp/v18-backup.sqlite'); s.backup(d); d.close()" \
+     && docker compose cp terminal:/tmp/v18-backup.sqlite "backups/$V18" >/dev/null; then
+    docker compose exec -T terminal rm -f /tmp/v18-backup.sqlite; echo "   ✔ v18 fire record backed up: backups/$V18"
+  else echo "   ⚠ the v18 fire record could not be copied (not fatal)"; fi
+  ls -1t backups/v18-*.sqlite 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f
+fi
 ls -1t backups/journal-*.sqlite 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r old; do rm -f "$old" "$old-wal" "$old-shm"; done
 echo "   backups kept: $(ls -1 backups/journal-*.sqlite | wc -l) (newest $KEEP) in $PWD/backups — copy them off the box if you want a second place"
