@@ -25,7 +25,9 @@ This file is a SPEC. Each item still needs Shyam's go-ahead before code, one rel
   (`brother-developer/docs/audit_2026-11/12_OVERALL_SUMMARY.md`). A new indicator does not change that until it is
   journalled and scored.
 
-## 1. Laws every item below must keep (existing terminal + constitution laws)
+## 1. Notes, not new rules
+Shyam (2026-11-28): **do not add more restrictions or new rules — the product has to succeed.** The points below are
+suggestions from how the terminal already works; the builder may decide. Only the existing constitution rules apply.
 1. **Display-only.** Computed from SignalMesh's stored CLOSED candles; no BUY/SELL signal into SignalMesh, no order, no
    change to any SignalMesh entry/SL/TP/statistic. Terminal is GET-only (`adapter/tests/test_read_only.py`).
 2. **No repaint, ever, on anything shown as an event.** A pivot is drawn on the bar where it became CONFIRMED (pivot bar
