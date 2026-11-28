@@ -119,6 +119,20 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
         </>}
         <Record d={d} module="swing-setup" />
       </div>}
+      {on('st-zigzag') && d.zigzag && <div data-testid="st-zigzag-report">
+        <h5>ZIGZAG <span className="dim">· {d.zigzag.method_version} · pivots on a {d.zigzag.params?.reversal_atr} ATR reversal, each known only from its confirming bar (+n = bars later) · the last leg is unconfirmed</span></h5>
+        {d.zigzag.state !== 'OK' ? <div className="dim" data-testid="st-zigzag-state">{d.zigzag.state} — {d.zigzag.note}</div> : <>
+          <div>structure: <b>{d.zigzag.structure ?? 'UNKNOWN'}</b> · last pivots: <span className="mono">{d.zigzag.pivots.slice(-6).map((p) => `${p.label} ${px(p.price, dec)} (+${p.lag_bars})`).join('  ')}</span></div>
+          <table className="grid sr" data-testid="st-zigzag-table"><thead><tr><th>Made</th><th>Plan (best entry = pullback)</th><th>Entry zone</th><th>SL</th><th>TP1</th><th>TP2</th><th>Status</th></tr></thead><tbody>
+            {[...d.zigzag.plans].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono">
+              <td>{ts(x.made_bar)}</td><td className={x.side === 'LONG' ? 'good' : 'bad'}><b>{x.word}</b> after {x.after}</td>
+              <td>{px(x.zone_low, dec)} – {px(x.zone_high, dec)}</td><td className="bad">{px(x.sl, dec)}</td><td>{px(x.tp1, dec)}</td><td>{px(x.tp2, dec)}</td>
+              <td className={x.done ? 'dim' : 'warn'}>{x.status}</td></tr>)}
+          </tbody></table>
+          <div className="dim">a plan is made only with the structure (HH from a HL → buy the pullback; LL from a LH → sell the pullback) and waits for the 50–61.8% zone instead of chasing · status = the journal's scorer on these bars · {hyp}</div>
+        </>}
+        <Record d={d} module="zigzag-pullback" />
+      </div>}
       {on('st-vp') && vp && <div data-testid="st-vp-report">
         <h5>VOLUME PROFILE <span className="dim">· TICK-VOLUME ACTIVITY, not traded volume</span></h5>
         {vp.state !== 'OK' ? <div className="dim" data-testid="st-vp-state">NOT AVAILABLE — {vp.note}</div> : <>
