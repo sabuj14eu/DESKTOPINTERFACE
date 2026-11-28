@@ -826,7 +826,7 @@ _rk = term("/api/terminal/forecast/ranking")
 check("the ranking lists every instrument in the market watch, once", sorted(term("/api/terminal/instruments")["watch"]), sorted(r["symbol"] for r in _rk["rows"]))
 check("an instrument without enough history is NOT AVAILABLE, never ranked on a guess", True, all((r["rank"] is None) == (r["used_pct"] is None) for r in _rk["rows"]))
 print(f"  NOTE asset ranking: {sum(1 for r in _rk['rows'] if r['rank'])} ranked, {sum(1 for r in _rk['rows'] if not r['rank'])} not available · {_rk['go_trade']}")
-check("only the daily-forecast, Wolfe and Elliott modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "fixture-demo"})
+check("only the daily-forecast, Wolfe, Elliott and swing-setup modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "fixture-demo"})
 
 # 10. pattern studies — Fibonacci extension, anchored VWAP, Wolfe, Elliott, volume profile: display only; Wolfe and Elliott are journalled.
 #     Every price they are built on is looked up in the ENGINE's own closed candles, and the sums are redone here.
@@ -904,8 +904,8 @@ for _s in [x for x in (SYMBOLS or ["GOLD", "SILVER"]) if x in ("GOLD", "SILVER")
               f"Wolfe {_ww['state']} ({len(_ww['log'])} in the loaded bars) · Elliott {_el['state']}{' — ' + _el['count']['text'] if _el['count'] else ' — ' + str(_el.get('note'))} · "
               f"volume profile {_vp['state']}{' POC ' + format(_vp['poc'], '.' + str(_p['decimals']) + 'f') if _vp['state'] == 'OK' else ''}")
 _jr = term("/api/terminal/journal", limit=1000)
-_pat = [r for r in _jr["rows"] if r["module"] in ("wolfe-wave", "elliott-wave")]
-check("Fibonacci, anchored VWAP and the volume profile record nothing: only Wolfe and Elliott rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "fixture-demo") for r in _jr["rows"]))
+_pat = [r for r in _jr["rows"] if r["module"] in ("wolfe-wave", "elliott-wave", "swing-setup")]
+check("Fibonacci, anchored VWAP and the volume profile record nothing: only Wolfe, Elliott and swing-setup rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "fixture-demo") for r in _jr["rows"]))
 check("no developing Wolfe, wave-4 or unclear Elliott count is in the journal", True, all(r["status"] == "confirmed" and "DEVELOPING" not in r["pattern"] and "WAVE 4" not in r["pattern"] and "alt" not in r["pattern"].lower() for r in _pat))
 check("every Wolfe / Elliott journal row has its levels in order and a result in R only from recorded events", True,
       all(((r["sl"] < r["entry_low"] <= r["entry_high"] < r["tp1"] <= r["tp2"]) if r["direction"] == "LONG" else (r["sl"] > r["entry_high"] >= r["entry_low"] > r["tp1"] >= r["tp2"]))
@@ -917,7 +917,7 @@ check("Elliott rows of the current method are triggered wave-3 setups or finishe
 _old = [r for r in _pat if r["module"] == "elliott-wave" and r["method_version"] != "elliott-setups-v2"]
 if _old:
     print(f"  NOTE {len(_old)} Elliott rows were recorded by 2.7.0's first method (pattern-studies-v1: stages, not triggered setups). They are kept — the journal is append-only — and their hit rate is shown apart, under that method name")
-print(f"  NOTE Wolfe / Elliott in the journal: {len(_pat)} rows shown · " + (" · ".join(f"{g['module']} {g['symbol']} {g['timeframe']} {g['origin']}: {g['finished']} finished, avg R {g['r_avg']}" for g in _jr["stats"] if g["module"] in ("wolfe-wave", "elliott-wave"))[:300] or "none yet"))
+print(f"  NOTE Wolfe / Elliott / swing setups in the journal: {len(_pat)} rows shown · " + (" · ".join(f"{g['module']} {g['symbol']} {g['timeframe']} {g['origin']}: {g['finished']} finished, avg R {g['r_avg']}" for g in _jr["stats"] if g["module"] in ("wolfe-wave", "elliott-wave", "swing-setup"))[:300] or "none yet"))
 check("execution stays disabled", False, term("/api/terminal/execution/modes")["can_place"])
 
 # chart read (chart-read-v1) — a read of closed bars: every swing label and candle pattern is looked up in the ENGINE's own bars,

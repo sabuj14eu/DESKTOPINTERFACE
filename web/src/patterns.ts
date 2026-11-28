@@ -5,9 +5,10 @@
 // engine output and feed nothing. Confirmed Wolfe and valid Elliott setups are recorded server-side in
 // the terminal's own Forecast Journal; the other three are kept nowhere. Every entry / stop / target is a
 // HYPOTHETICAL ANALYSIS LEVEL. All are OFF by default and remembered in the workspace.
+// Swing setups (swing-setups-v1) come in the same payload under `swing` and are journalled too.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
 
-export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp';
+export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing';
 export interface PatternStudy { id: PatternId; name: string; short: string; color: string; what: string }
 export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-fib', name: 'Fibonacci extension — targets from the last swing', short: 'Fib ext', color: '#fbbf24', what: 'levels C + ratio × (B − A) from the last three confirmed swing pivots, with which are reached' },
@@ -15,6 +16,7 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-wolfe', name: 'Wolfe wave — 5-point wedge, EPA target', short: 'Wolfe', color: '#c084fc', what: 'five alternating pivots in a converging wedge: points 1-5, lines 1-3 / 2-4 / 1-4, entry, SL, TP1, TP2; a four-point wedge reads DEVELOPING' },
   { id: 'st-elliott', name: 'Elliott wave — impulse count and alternative', short: 'Elliott', color: '#34d399', what: 'impulse count 1-5 on confirmed pivots with invalidation and targets, an alternative count, A-B-C after a finished five' },
   { id: 'st-vp', name: 'Volume profile — tick-volume activity by price', short: 'Vol profile', color: '#fb923c', what: 'tick volume by price over the loaded bars: POC, value area high / low, high and low activity nodes' },
+  { id: 'st-swing', name: 'Swing setups — candle pattern on a confirmed swing, entry / SL / TP', short: 'Swing setups', color: '#f472b6', what: 'BUY / SELL on the bar that CONFIRMS a swing (5 bars after it) when the swing bar is a hammer, star or engulfing; entry, SL, TP1 = 1R, TP2; recorded in the Forecast Journal (swing-setups-v1)' },
 ];
 export const PATTERN_IDS = PATTERN_STUDIES.map((s) => s.id) as string[];
 export const PATTERN_NOTE = 'terminal studies · display only · from stored CLOSED candles of the chart timeframe · not SignalMesh engine output · confirmed Wolfe and valid Elliott setups are recorded in the Forecast Journal; the other three are context only · levels are HYPOTHETICAL ANALYSIS LEVELS · volume = MT5 tick volume';
@@ -34,10 +36,14 @@ export interface ElliottCount { direction: string; dir: number; wave: number; te
 export interface ElliottData { state: string; note?: string; count: ElliottCount | null; alternative: ElliottCount | null; abc: Pt[]; log: { event: string; bar: number; text: string }[] }
 export interface VpData { state: string; note?: string; rows: { low: number; high: number; volume: number; pct_of_max: number; in_value_area: boolean; poc: boolean }[]; poc?: number; vah?: number; val?: number;
   value_area_pct?: number; total_tick_volume?: number; hvn?: number[]; lvn?: number[]; from_time?: number; to_time?: number; bars?: number; last?: number; position?: string; reading?: string; volume_kind?: string }
+export interface SwingSetup { side: 'LONG' | 'SHORT'; signal_word: 'BUY' | 'SELL'; swing: string; pattern: string; name: string; with_structure: boolean; swing_price: number; swing_time: number;
+  made_bar: number; confirmed_at: number; lag_bars: number; entry: number; sl: number; tp1: number; tp2: number; tp2_rule: string; rr2: number; expires_time: number; recordable: boolean;
+  status: string; done: boolean; events: { event: string; bar: number; price: number }[] }
+export interface SwingData { state: string; note: string; method_version: string; methodology: Record<string, string>; recorded_here: boolean; recorded_on: string[]; setups: SwingSetup[]; skipped: number }
 export interface PatternData {
   symbol: string; tf: string; state: string; note: string; kind: string; method_version: string; methodology: Record<string, string>; level_label: string; recorded: Record<string, boolean>; recorded_note: string; journal?: { module: string; method_version?: string; timeframe: string; origin: string; recorded: number; open: number; finished: number; tp1: number; tp2: number; tp1_rate_pct: number | null; tp2_rate_pct: number | null; r_avg: number | null; r_n: number; sample: string }[]; journal_timeframes?: string[]; freshness?: { state: string; age_min: number | null; limit_min: number | null; note: string; newest_bar: string };
   source: string; bars_used: number; calculated_at: string; through_close_utc: string | null; atr: number | null; last_close?: number; decimals: number;
-  fib: FibData | null; avwap: AvwapData | null; wolfe: WolfeData | null; elliott: ElliottData | null; vp: VpData | null;
+  fib: FibData | null; avwap: AvwapData | null; wolfe: WolfeData | null; elliott: ElliottData | null; vp: VpData | null; swing?: SwingData | null;
 }
 
 // ---- what gets painted
@@ -50,7 +56,7 @@ const C = { fib: '251,191,36', grey: '148,163,184', red: '248,113,113', green: '
 const AV_COL: Record<string, string> = { 'swing-high': C.red, 'swing-low': C.green, day: C.blue };
 const f = (v: number, d: number) => v.toFixed(d);
 export type PatternCounts = Record<PatternId, number>;
-export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0 };
+export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0 };
 
 export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternData | null): { shapes: PShape[]; counts: PatternCounts } {
   const shapes: PShape[] = []; const counts = { ...NO_COUNTS };
@@ -113,6 +119,22 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: c.invalidation, t1: null, p1: c.invalidation, color: C.red, dash: [2, 3], label: `Elliott ${c.wave === 6 ? 'wave-5 end' : 'invalid beyond'} ${f(c.invalidation, dp)}` });
     add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: c.target_1, t1: null, p1: c.target_1, color: C.em, dash: [5, 3], label: `Elliott ${c.target_1_name} ${f(c.target_1, dp)}` });
     add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: c.target_2, t1: null, p1: c.target_2, color: C.em, dash: [5, 3], label: `Elliott ${c.target_2_name} ${f(c.target_2, dp)}` });
+  }
+  const sw = d.swing;
+  if (on('st-swing') && sw && sw.state === 'OK') {
+    // every setup in the loaded bars is marked on the bar that CONFIRMED it (never on the swing bar: that would be hindsight);
+    // the newest still-open one also gets its entry / SL / TP lines up to its expiry
+    const open = [...sw.setups].reverse().find((x) => !x.done) ?? null;
+    for (const x of sw.setups) {
+      const buy = x.side === 'LONG'; const col = buy ? C.green : C.red;
+      add({ k: 'mark', study: 'st-swing', t: x.made_bar, p: x.swing_price, text: `${x.signal_word} ${x.swing}${x.done ? ` · ${x.status}` : ''}`, color: col, above: !buy, faded: x.done });
+    }
+    if (open) {
+      const buy = open.side === 'LONG'; const col = buy ? C.green : C.red;
+      for (const [name, v, c2] of [['entry', open.entry, C.white], ['SL', open.sl, C.red], ['TP1', open.tp1, col], ['TP2', open.tp2, col]] as const)
+        add({ k: 'seg', study: 'st-swing', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: c2, dash: [3, 3],
+          label: `Swing ${open.signal_word} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${open.status}` : ''}` });
+    }
   }
   return { shapes, counts };
 }

@@ -1,5 +1,12 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
+## 2026-11-28 — 2.15.0 built (swing-setups-v1), NOT on the box; Wolfe diagnosis waiting for Shyam's paste
+- Swing setups (candle pattern on a confirmed swing, entry / SL / TP, journalled as `swing-setup`) — Shyam approved "display and
+  journal". See RELEASES 2.15.0 and DATA_CONTRACT swing-setups-v1. Next approved item: ZigZag (I-1), its own release.
+- Wolfe v1 is NOT changed. `scripts/wolfe_diagnose.py` (read-only: journal opened mode=ro, candles GET-only) has to be run on the box
+  first; the verdict (a)/(b)/(c)/(d) comes from its output. From the code: entry is always 10 bars after point 5, only one pattern is
+  drawn at a time, only 15m/1h/4h are journalled, ~380 of 500 bars are eligible.
+
 ## 2026-11-28 — Indicator backlog for Fable (spec only, nothing built)
 - `docs/BACKLOG_INDICATORS_2026-11-28.md`: features seen on a third-party terminal, written as display-only studies
   for the **indicator list** and new **Limit Checklist** lines (as `limit-checklist-v2`), plus **ZigZag** and a
