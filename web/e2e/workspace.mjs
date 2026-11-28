@@ -202,7 +202,9 @@ check('2. several overlays operate at once', Object.values(allOn.counts).filter(
 check('7. the chart stays responsive (overlay paint time)', allOn.drawMs < 25, `${allOn.drawMs.toFixed(1)} ms`);
 await pg.getByTestId('smc-tf-ob').selectOption('1h'); await settle(() => window.__smtChart.smc().tfs.includes('1h'));
 check('3a. a higher-timeframe study loads its own timeframe beside the chart\'s', (await smc()).tfs === '15m,1h', (await smc()).tfs);
-await pg.getByRole('button', { name: 'H1', exact: true }).click(); await ready(pg); await settle(() => window.__smtChart.smc().tfs === '1h');
+await pg.getByRole('button', { name: 'H1', exact: true }).click(); await ready(pg);
+// the timeframe word changes on the click, the 1h study arrives from the adapter after it: wait for what the check asserts, not only for the word
+await settle(() => window.__smtChart.smc().tfs === '1h' && Object.values(window.__smtChart.smc().counts).some((n) => n > 0));
 check('3b. switching the chart timeframe re-analyses on the new timeframe', (await smc()).tfs === '1h' && Object.values((await smc()).counts).some((n) => n > 0));
 await pg.getByRole('button', { name: 'M15', exact: true }).click(); await ready(pg);
 const bull = await (async () => { await pg.getByTestId('smc-side').selectOption('bull'); await pg.waitForTimeout(300); return (await smc()).counts; })();
