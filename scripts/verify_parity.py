@@ -826,7 +826,7 @@ _rk = term("/api/terminal/forecast/ranking")
 check("the ranking lists every instrument in the market watch, once", sorted(term("/api/terminal/instruments")["watch"]), sorted(r["symbol"] for r in _rk["rows"]))
 check("an instrument without enough history is NOT AVAILABLE, never ranked on a guess", True, all((r["rank"] is None) == (r["used_pct"] is None) for r in _rk["rows"]))
 print(f"  NOTE asset ranking: {sum(1 for r in _rk['rows'] if r['rank'])} ranked, {sum(1 for r in _rk['rows'] if not r['rank'])} not available · {_rk['go_trade']}")
-check("only the daily-forecast, Wolfe, Elliott, swing-setup and zigzag-pullback modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "fixture-demo"})
+check("only the daily-forecast, Wolfe, Elliott, swing-setup, zigzag-pullback, the four strategies and the two v18 modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "fixture-demo"})
 
 # 10. pattern studies — Fibonacci extension, anchored VWAP, Wolfe, Elliott, volume profile: display only; Wolfe and Elliott are journalled.
 #     Every price they are built on is looked up in the ENGINE's own closed candles, and the sums are redone here.
@@ -905,7 +905,7 @@ for _s in [x for x in (SYMBOLS or ["GOLD", "SILVER"]) if x in ("GOLD", "SILVER")
               f"volume profile {_vp['state']}{' POC ' + format(_vp['poc'], '.' + str(_p['decimals']) + 'f') if _vp['state'] == 'OK' else ''}")
 _jr = term("/api/terminal/journal", limit=1000)
 _pat = [r for r in _jr["rows"] if r["module"] in ("wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert")]
-check("Fibonacci, anchored VWAP and the volume profile record nothing: only Wolfe, Elliott, swing-setup and zigzag-pullback rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "fixture-demo") for r in _jr["rows"]))
+check("Fibonacci, anchored VWAP and the volume profile record nothing: only Wolfe, Elliott, swing-setup and zigzag-pullback rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "fixture-demo") for r in _jr["rows"]))
 check("no developing Wolfe, wave-4 or unclear Elliott count is in the journal", True, all(r["status"] == "confirmed" and "DEVELOPING" not in r["pattern"] and "WAVE 4" not in r["pattern"] and "alt" not in r["pattern"].lower() for r in _pat))
 check("every Wolfe / Elliott journal row has its levels in order and a result in R only from recorded events", True,
       all(((r["sl"] < r["entry_low"] <= r["entry_high"] < r["tp1"] <= r["tp2"]) if r["direction"] == "LONG" else (r["sl"] > r["entry_high"] >= r["entry_low"] > r["tp1"] >= r["tp2"]))
