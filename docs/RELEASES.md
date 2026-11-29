@@ -30,7 +30,8 @@ in `README.md`. The same history is shown inside the terminal: click the version
 - The first week's journal rows: fires already in the stored bars at the first pass are BACKFILL; judge on LIVE rows only.
 - `US100` and `OIL` are not names the Pine recognises: without `SMT_V18_TICKERS` (e.g. `US100=NAS100`) they show UNKNOWN and never fire — the Pine's own rule, but it depends on what the real TradingView chart's ticker is.
 - Lot sizes removed on Shyam's instruction (SignalMesh holds them). No payload field changes.
-- SignalMesh does not read the collect route yet; wiring it is a Sniper-System change and Shyam's decision.
+- SignalMesh 5.235 copies the fires with the new read-only collect key (`SMT_V18_COLLECT_KEY`, opens only `GET /api/terminal/v18/signals`). The key must be generated once on the box and written to both `.env` files.
+- Independent audit before release (two reviewers, no blocker): warm-up fires never stored; a stopped 1h/4h/1d feed reads N/A (the chart is the second witness); the Pine's dead NY-trap branch copied as dead; reads once per bar close and failed reads remembered; bad `SMT_V18_INPUTS` refused with a reason; `na` written as the Pine writes it. Details in `docs/V18.md`.
 
 ## 2.17.0 — 2026-11-28
 

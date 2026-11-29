@@ -1024,7 +1024,7 @@ def start_recorder() -> None:
     r = recorder()
     if r is not None and get_settings().journal_recorder:
         r.start()
-    # the v18 recorder is separate and OFF by default (SMT_V18_RECORDER); whatever happens to it can never
+    # the v18 recorder is separate (SMT_V18_RECORDER, on by default); whatever happens to it can never
     # stop or delay the forecast journal's recorder above, which the box relies on
     if get_settings().v18_recorder:
         try:
@@ -1117,18 +1117,33 @@ def execution_place(req: PlaceRequest):
 
 
 # ------------------------------------------------------------------ BROTHER SNIPER v18 (the Pine, recalculated here)
+class V18ConfigError(RuntimeError):
+    """SMT_V18_INPUTS is not a valid set of the Pine's inputs. Reported as INVALID_CONFIG, never a 500."""
+
+
 def _v18_inputs() -> dict:
+    """SMT_V18_INPUTS: a JSON object of the Pine's own input names with values of the Pine's types."""
     raw = get_settings().v18_inputs.strip()
     if not raw:
         return {}
     try:
         d = json.loads(raw)
     except ValueError as exc:
-        raise RuntimeError(f"SMT_V18_INPUTS is not JSON: {exc}") from exc
+        raise V18ConfigError(f"SMT_V18_INPUTS is not JSON: {exc}") from exc
+    if not isinstance(d, dict):
+        raise V18ConfigError("SMT_V18_INPUTS must be a JSON object of Pine input names")
     unknown = sorted(set(d) - set(v18_engine.DEFAULTS))
     if unknown:
-        raise RuntimeError(f"SMT_V18_INPUTS names inputs the Pine does not have: {', '.join(unknown)}")
+        raise V18ConfigError(f"SMT_V18_INPUTS names inputs the Pine does not have: {', '.join(unknown)}")
+    for k, v in d.items():
+        want = type(v18_engine.DEFAULTS[k])
+        ok = isinstance(v, want) and not (want is not bool and isinstance(v, bool)) or (want is float and isinstance(v, int) and not isinstance(v, bool))
+        if not ok:
+            raise V18ConfigError(f"SMT_V18_INPUTS {k}: expected {want.__name__}, got {type(v).__name__}")
     return d
+
+
+_v18_fail: dict = {}          # failed upstream reads, remembered 5 minutes (a missing series is not re-asked every pass)
 
 
 def _v18_ticker(sym: str) -> str:
@@ -1145,11 +1160,21 @@ def _v18_compute(sym: str, tf: str) -> dict:
     p = provider()
     names = {"dxy": s.v18_dxy_symbol.upper(), "yield": s.v18_yield_symbol.upper(), "oil": s.v18_oil_symbol.upper()}
 
+    span = v18_engine.TF_SECONDS[tf]
+    period = int((time.time() - 90) // span)          # changes once per chart bar close (+90 s reporter lag)
+
     def get(symbol, stf, n):
-        # chart bars and DXY 1m change every minute; 1h / 4h / 1d / macro series are re-read every 5 minutes —
-        # a bar is evaluated >= 15 min after any higher-timeframe close it needs, so it always sees that bar
-        ttl = 30 if stf in ("1m", tf) else 300
-        return _cached(f"v18c:{symbol}:{stf}:{n}", lambda: p.candles(symbol, stf, n), ttl=ttl)
+        # The chart's bars and the 1m DXY matter only when a chart bar closes: read once per close (+ a catch-up
+        # 2 minutes later); 1h / 4h / 1d / macro every 5 minutes. A failed read is remembered for 5 minutes.
+        key = f"v18c:{symbol}:{stf}:{n}" + (f":{period}" if stf in ("1m", tf) else "")
+        until = _v18_fail.get(key)
+        if until and until[0] > time.time():
+            raise until[1]
+        try:
+            return _cached(key, lambda: p.candles(symbol, stf, n), ttl=120 if stf in ("1m", tf) else 300)
+        except ProviderError as exc:
+            _v18_fail[key] = (time.time() + 300, exc)
+            raise
 
     def fn():
         bars, ctx, cov = v18_svc.load(get, sym, tf, names)
@@ -1161,7 +1186,8 @@ def _v18_compute(sym: str, tf: str) -> dict:
                    source=f"SignalMesh closed {tf} bars · per-candle source {bars[-1]['src'] or 'unstated'}",
                    through_bar_utc=v18_svc._iso(out["through_bar"]), calculated_at=_now())
         return out
-    return _cached(f"v18:{sym}:{tf}", fn, ttl=45)
+    # one engine run per instrument per chart bar (+ one catch-up), shared by the chart, the journal and the recorder
+    return _cached(f"v18:{sym}:{tf}:{period}", fn, ttl=120)
 
 
 def v18_store() -> v18_svc.Store | None:
@@ -1179,7 +1205,7 @@ def v18_recorder() -> v18_svc.Recorder | None:
     st = v18_store()
     if _v18_recorder is None and st is not None:
         s = get_settings()
-        tfs = [t.strip() for t in s.v18_tfs.split(",") if t.strip() in v18_engine.TF_SECONDS]
+        tfs = [t.strip().lower() for t in s.v18_tfs.split(",") if t.strip().lower() in v18_engine.TF_SECONDS]
         pins = [x.strip().upper() for x in s.v18_symbols.split(",") if x.strip()]
         _v18_recorder = v18_svc.Recorder(st, _v18_compute, lambda: pins or watch_symbols(), tfs, s.v18_interval_s)
     return _v18_recorder
@@ -1198,6 +1224,8 @@ def v18(symbol: str, tf: str = "15m", layers: str = "all"):
         raise HTTPException(400, f"tf must be one of {', '.join(v18_engine.TF_SECONDS)}")
     try:
         out = dict(_v18_compute(sym, tf))
+    except V18ConfigError as exc:
+        raise HTTPException(503, {"state": "INVALID_CONFIG", "error": str(exc)})
     except ProviderError as exc:
         raise _err(exc) if exc.status != 404 else HTTPException(404, {"state": exc.state, "error": str(exc)})
     out["wall"] = _V18_WALL

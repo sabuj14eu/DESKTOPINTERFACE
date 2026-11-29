@@ -60,7 +60,7 @@ export default function V18Panels({ data, err }: { data: V18Data | null; err: st
       {info && data && <div className="v18-info" data-testid="v18-info-panel">
         <div className="menu-title">Where every series comes from</div>
         <table><tbody>{Object.entries(data.coverage).map(([role, c]) => (
-          <tr key={role}><td className="mono">{c.symbol} {c.tf}</td><td className={c.state === 'OK' ? 'good' : 'bad'}>{c.state} · {c.bars} bars</td>
+          <tr key={role}><td className="mono">{c.symbol} {c.tf}</td><td className={c.state === 'OK' || c.state === 'LIVE' ? 'good' : /STALE|INVALID|NOT AVAILABLE/.test(c.state) ? 'bad' : 'warn'}>{c.state} · {c.bars} bars</td>
             <td className="dim">{c.pine}{c.note ? ` — ${c.note}` : ''}{c.error ? ` — ${c.error}` : ''}</td></tr>))}</tbody></table>
         <div className="menu-title" style={{ marginTop: 6 }}>Where this can differ from TradingView</div>
         <ul>{data.parity.map((p, i) => <li key={i}>{p}</li>)}</ul>

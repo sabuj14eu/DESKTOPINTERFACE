@@ -193,10 +193,11 @@ def test_record_pass_marks_live_and_backfill(tmp_path, result):
     last = result["fires"][-1]
     now = last["bar_time"] + 900 + 60
     out = service.record_pass(st, lambda s, tf: result, ["GOLD"], ["15m"], now=now)
-    assert out["recorded"] == len(result["fires"]) and not out["errors"]
+    kept = [f for f in result["fires"] if f["bar"] >= service.WARMUP_BARS]
+    assert out["recorded"] == len(kept) and not out["errors"]
     modes = {r["payload"]["signal_id"]: r["mode"] for r in st.rows()}
     assert modes[last["payload"]["signal_id"]] == "LIVE"
-    if len(result["fires"]) > 1:
+    if len(kept) > 1:
         assert "BACKFILL" in modes.values()
     assert service.record_pass(st, lambda s, tf: result, ["GOLD"], ["15m"], now=now)["recorded"] == 0
 
@@ -260,3 +261,60 @@ def test_a_series_that_stopped_arriving_reads_na_not_old_value():
 def test_signalmesh_stale_word_stops_recording(result):
     r = {**result, "coverage": {"chart": {"state": "STALE"}}}
     assert service.is_live(r, result["through_bar"] + 960) is False
+
+
+def test_collect_key_opens_only_the_signals_route(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from signalmesh_terminal import routes
+    from signalmesh_terminal.main import create_app
+    monkeypatch.setenv("SMT_PROVIDER", "fixture")
+    monkeypatch.setenv("SMT_AUTH", "token")
+    monkeypatch.setenv("SMT_ACCESS_TOKEN", "human-token")
+    monkeypatch.setenv("SMT_V18_COLLECT_KEY", "collect-123")
+    monkeypatch.setenv("SMT_JOURNAL_PATH", str(tmp_path / "j.sqlite"))
+    monkeypatch.setenv("SMT_V18_RECORDER", "false")
+    monkeypatch.setenv("SMT_JOURNAL_RECORDER", "false")
+    routes.reset_for_tests()
+    c = TestClient(create_app())
+    h = {"X-Terminal-Collect-Key": "collect-123"}
+    assert c.get("/api/terminal/v18/signals", headers=h).status_code == 200
+    assert c.get("/api/terminal/v18/signals", headers={"X-Terminal-Collect-Key": "wrong"}).status_code == 401
+    for path in ("/api/terminal/v18?symbol=GOLD", "/api/terminal/journal", "/api/terminal/accounts", "/api/terminal/execution/modes"):
+        assert c.get(path, headers=h).status_code == 401, path
+    assert c.post("/api/terminal/execution/place", headers=h, json={}).status_code == 401
+    routes.reset_for_tests()
+
+
+def test_bad_inputs_are_refused_with_a_reason(monkeypatch):
+    from signalmesh_terminal import routes
+    for raw in ("{bad", "[1]", "5", '{"pbCoolBars": "20"}', '{"nope": 1}', '{"pbEnable": 1}'):
+        monkeypatch.setenv("SMT_V18_INPUTS", raw)
+        routes.reset_for_tests()
+        with pytest.raises(routes.V18ConfigError):
+            routes._v18_inputs()
+    monkeypatch.setenv("SMT_V18_INPUTS", '{"pbEnable": false, "pbFront": 1, "lgEntryMode": "Zone touch only"}')
+    routes.reset_for_tests()
+    assert routes._v18_inputs()["pbFront"] == 1
+    routes.reset_for_tests()
+
+
+def test_warmup_fires_are_never_stored(tmp_path, result):
+    st = service.Store(tmp_path / "v18.sqlite")
+    now = result["through_bar"] + 900 + 60
+    out = service.record_pass(st, lambda s, tf: result, ["GOLD"], ["15m"], now=now)
+    early = [f for f in result["fires"] if f["bar"] < service.WARMUP_BARS]
+    assert out["warmup_skipped"] == len(early) and out["recorded"] == len(result["fires"]) - len(early)
+
+
+def test_a_stopped_higher_timeframe_feed_reads_na_while_the_chart_trades():
+    h1 = engine.Htf([{"t": T0 + k * 3600, "c": 1.0} for k in range(10)], 3600)      # stops after 10 hours
+    chart = [T0 + k * 900 for k in range(100)]                                      # the chart keeps trading 25 hours
+    assert h1.idx_witnessed(T0 + 10 * 3600 + 900, chart) == 9                       # the next H1 has not closed yet
+    assert h1.idx_witnessed(T0 + 12 * 3600, chart) == -1                            # it should have: frozen feed -> na
+    quiet = [t for t in chart if t < T0 + 10 * 3600]                                # the chart did not trade either: a break
+    assert h1.idx_witnessed(T0 + 12 * 3600, quiet + [T0 + 12 * 3600]) == 9
+
+
+def test_nan_never_reaches_json():
+    raw, payload = engine._render([("adx", float("nan")), ("rsi", 50)])
+    assert raw == '{"adx":NaN,"rsi":50}' and payload["adx"] is None

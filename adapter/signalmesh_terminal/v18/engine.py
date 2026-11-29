@@ -155,6 +155,21 @@ class Htf:
     def __bool__(self):
         return bool(self.bars)
 
+    def idx_witnessed(self, t_open: int, chart_t: list[int]) -> int:
+        """idx(), with the CHART as the second witness (a clock needs two): when the chart traded inside the next
+        higher-timeframe period and that period has closed by t_open, its bar must exist. If it is not stored, the
+        higher-timeframe feed stopped — the last bar is a frozen reading, so it reads na. Used for the chart
+        instrument's own 1h / 4h / 1d only (another market's sessions cannot witness this one's)."""
+        k = self.idx(t_open)
+        if k < 0 or not self.span:
+            return k
+        nxt_end = self.ends[k] + self.span
+        if nxt_end <= t_open:
+            a = bisect.bisect_left(chart_t, self.ends[k])
+            if a < len(chart_t) and chart_t[a] < nxt_end:
+                return -1
+        return k
+
 
 def weekly_from_daily(daily: list[dict]) -> tuple[list[dict], list[int]]:
     """Broker weeks from broker daily bars. A daily bar stamped e.g. 21:00/22:00 UTC is the NEXT
@@ -284,7 +299,7 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
         vwapS.append(pv / vv if vv > 0 else NA)
 
     def htf_trio(s: Htf, key: str, t_open: int):
-        k = s.idx(t_open)
+        k = s.idx_witnessed(t_open, T)
         if k < 0:
             return NA, NA, NA
         return s.c[k], e[key][0][k], e[key][1][k]
@@ -411,7 +426,7 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
         dxySqTxt = f"ACTIVE — {dxySqRemain}s left" if dxySquelched else "armed" if cfg["useDXYSquelch"] else "OFF"
 
         # SECTION 5b — PDH/PDL, weekly H/L
-        kd = d.idx(t)
+        kd = d.idx_witnessed(t, T)
         pdHigh = d.bars[kd]["h"] if kd >= 0 else NA
         pdLow = d.bars[kd]["l"] if kd >= 0 else NA
         kw = w.idx(t)
@@ -1023,7 +1038,6 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                 st[hk], st[lk] = h, l
             elif rec:
                 st[hk], st[lk] = max(nz(st[hk], h), h), min(nz(st[lk], l), l)
-        prvLonBefore = st["prvLon"]
         st["prvAsia"], st["prvLon"], st["prvNY"] = recAsia, recLon, inNewYork
         asiaH, asiaL, lonH, lonL, nyH, nyL = (st[k] for k in ("asiaH", "asiaL", "lonH", "lonL", "nyH", "nyL"))
         nyCloseY = dClose2
@@ -1058,7 +1072,10 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                     "TRAP" if inAnyNYKz and isCrypto else "NEUTRAL")
         barRange = h - l
         isBigCandle = not na(rngAvg20S[i]) and rngAvg20S[i] > 0 and barRange >= rngAvg20S[i] * cfg["trapVolMult"]
-        if not inLondon and prvLonBefore:
+        # FIDELITY: the Pine updates prvLon (line 1881) BEFORE this test (line 1953), so `not inLondon and prvLon`
+        # can only be true when recLon is true while inLondon is false — never. lonRngLast stays na and the trap
+        # detector never fires in the Pine. Copied as written (a port that is "more alive" than the Pine is not a copy).
+        if not inLondon and st["prvLon"]:
             st["lonRngLast"] = nz(lonH, h) - nz(lonL, l)
         hist["lonRngLast"].append(st["lonRngLast"])
         lr = hist["lonRngLast"][-5:]
@@ -1297,6 +1314,9 @@ def _render(fields: list) -> tuple[str, dict]:
         elif isinstance(v, bool):
             parts.append(f'"{k}":{"true" if v else "false"}')
             out[k] = v
+        elif isinstance(v, float) and na(v):
+            parts.append(f'"{k}":NaN')               # Pine's str.tostring(na) — the payload keeps None (JSON has no NaN)
+            out[k] = None
         elif isinstance(v, int):
             parts.append(f'"{k}":{v}')
             out[k] = v

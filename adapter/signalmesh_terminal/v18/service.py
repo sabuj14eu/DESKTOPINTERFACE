@@ -28,6 +28,10 @@ from . import engine
 
 log = logging.getLogger("signalmesh_terminal.v18")
 LIVE_WINDOW_BARS = 2          # a fire first seen within 2 bars of its bar's close is LIVE, else BACKFILL
+# The engine starts cold at the oldest of the 1000 bars it reads; its swing / trend / armed-level state needs about
+# 150 bars to settle (measured by the audit: every fire that differs from a longer-history run sits at index < 150).
+# Fires before WARMUP_BARS are never stored — they are artefacts of where the window starts, not of the Pine.
+WARMUP_BARS = 300
 
 SERIES = {   # role -> (symbol key, tf, n)
     "h1": ("self", "1h", 1000), "h4": ("self", "4h", 1000), "d": ("self", "1d", 1000),
@@ -66,22 +70,27 @@ def load(get, symbol: str, tf: str, names: dict, n: int = 1000, now: float | Non
     ctx, cov = {}, {}
     for role, (who, stf, sn) in SERIES.items():
         sym = symbol if who == "self" else names[who]
+        word = ""
         try:
-            b = closed(bars_of(get(sym, stf, sn)), stf, now)
+            payload = get(sym, stf, sn)
+            word = str(((payload or {}).get("freshness") or {}).get("state") or "")
+            b = closed(bars_of(payload), stf, now)
             err = ""
         except ProviderError as exc:
             b, err = [], f"{exc.state}: {exc}"
-        ctx[role] = b
+        stale = word in ("STALE", "INVALID") and role != "dxy_1m"     # SignalMesh's own word: a stale series is not used
         cov[role] = {"symbol": sym, "tf": stf, "bars": len(b), "pine": PINE_SOURCE[role],
                      "first": _iso(b[0]["t"]) if b else None, "last": _iso(b[-1]["t"]) if b else None,
-                     "source": b[-1]["src"] if b else None, "state": "OK" if b else "NOT AVAILABLE", "error": err}
+                     "source": b[-1]["src"] if b else None,
+                     "state": f"{word} — not used (reads N/A)" if stale else ("OK" if b else "NOT AVAILABLE"), "error": err}
+        ctx[role] = [] if stale else b
     cov["chart"] = {"symbol": symbol, "tf": tf, "bars": len(bars), "pine": "the chart's own bars",
                     "first": _iso(bars[0]["t"]) if bars else None, "last": _iso(bars[-1]["t"]) if bars else None,
                     "source": bars[-1]["src"] if bars else None,
                     "state": str(((chart or {}).get("freshness") or {}).get("state") or "UNSTATED"), "error": ""}
     if bars and ctx["dxy_1m"]:
         cov["dxy_1m"]["note"] = (f"the DXY squelch is evaluated only on chart bars from {cov['dxy_1m']['first']} on "
-                                 "(older bars have no stored 1m DXY; there it reads N/A, never 'calm')")
+                                 "(older bars have no stored 1m DXY: there, as in the Pine when its 1m request returns nothing, the squelch reads N/A and does not block — so the payload's dxy_squelch is false; no 1m DXY = no squelch evidence)")
     return bars, ctx, cov
 
 
@@ -175,6 +184,9 @@ def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: 
                 out.setdefault("not_live", []).append(sym)
                 continue
             for f in r["fires"]:
+                if f["bar"] < WARMUP_BARS:
+                    out["warmup_skipped"] = out.get("warmup_skipped", 0) + 1
+                    continue
                 lag = (now - (f["bar_time"] + span)) / span
                 mode = "LIVE" if lag <= LIVE_WINDOW_BARS else "BACKFILL"
                 if store.record(sym, tf, f, mode, r["engine"]):

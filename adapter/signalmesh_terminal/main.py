@@ -51,7 +51,12 @@ def create_app() -> FastAPI:
             # operator bypass for scripts: whoever holds the SignalMesh read key may read the terminal
             opkey = request.headers.get("x-terminal-key", "")
             operator = bool(opkey) and bool(settings.signalmesh_api_key) and hmac.compare_digest(opkey, settings.signalmesh_api_key)
-            if operator:
+            # the COLLECT key (SMT_V18_COLLECT_KEY): opens exactly one door, GET /api/terminal/v18/signals — what
+            # SignalMesh needs to copy the v18 fires; never any other route, never a write
+            ckey = request.headers.get("x-terminal-collect-key", "")
+            collector = (bool(ckey) and bool(settings.v18_collect_key) and request.method == "GET"
+                         and path == "/api/terminal/v18/signals" and hmac.compare_digest(ckey, settings.v18_collect_key))
+            if operator or collector:
                 pass
             elif settings.auth == "token":
                 got = request.headers.get("x-terminal-token") or request.cookies.get("smt_token") or ""

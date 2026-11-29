@@ -384,13 +384,14 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   useEffect(() => {
     const c = chart.current; if (!c) return;
     v18Series.current.forEach((s) => c.removeSeries(s)); v18Series.current = [];
-    const ok = v18Ok && series && series.symbol === symbol && series.tf === tf;
+    const ok = v18Ok && series && series.symbol === symbol && series.tf === tf && series.candles.length > 0;
     v18Prim.current?.set(ok ? v18 : null, ok ? series!.candles.map((k) => k.time) : [], TF_SEC[tf] ?? 900);
     if (!ok) { v18Marks.current?.setMarkers([]); return; }
     const d = v18!.drawing;
     // only points inside the loaded candles: a line series that reaches further left would stretch the
     // time scale and shift every primitive coordinate (they are resolved by candle index)
-    const first = series!.candles[0].time, inR = (t: number) => t >= first;
+    // and only at candle times: a point between candles would add a time-scale slot and shift everything after it
+    const times = new Set(series!.candles.map((k) => k.time)), inR = (t: number) => times.has(t);
     // plot(): EMA 20 (width 2) and EMA 50 coloured by the 15m trend, the 50% midline
     for (const [pts, w] of [[d.plots.ema20, 2], [d.plots.ema50, 1]] as const) {
       const s = c.addSeries(LineSeries, { lineWidth: w, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });

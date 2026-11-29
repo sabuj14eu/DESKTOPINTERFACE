@@ -1,5 +1,16 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
+
+> **2026-11-28 (late) — 2.18.0, Brother Sniper v18 (read first if you open this repo now).** Shyam asked for the
+> TradingView v18.12 Pine as a terminal indicator that records by itself, so the Pine alerts can be retired if it
+> proves itself ("cost minimise"). Built on the deployed branch `claude/vibrant-albattani-kxhfwv` (2.17.0) in PR #43.
+> What it is, the data, the limits and the audit fixes: **`docs/V18.md`**. Two new local stores of the terminal's
+> own (journal modules `v18-pullback` / `v18-smart-scalp`, and `v18_signals.sqlite`); recorder on by default, live
+> instruments only. SignalMesh 5.235 (Sniper-System branch `claude/magical-gates-o058sk`) copies the fires with the
+> read-only collect key and measures them on `/terminal-signals`. **Parity with TradingView is NOT proven** —
+> `scripts/v18_parity.py` on the box, judge LIVE rows only, ~100 to judge. Box setup: one generated key written to
+> `SMT_V18_COLLECT_KEY` (terminal .env) and `BB_TERMINAL_KEY` (platform .env), never printed.
+
 ## 2026-11-28 (late) — END OF DAY: 2.17.0 ON THE BOX, all checks OK. READ THIS FIRST, then the private box findings
 **On the box (witnessed from Shyam's paste):** V2.17.0, commit `fd77297`, branch `claude/vibrant-albattani-kxhfwv`. `update.sh --history`:
 4,354 checks 0 FAIL, all four gates PASS, history check all OK — every study (swing setups, zigzag-v2, the four strategies)

@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     v18_dxy_symbol: str = "DXY"           # SignalMesh names of the macro series the Pine reads from TVC:
     v18_yield_symbol: str = "US10Y"
     v18_oil_symbol: str = "OIL"
+    # The key SignalMesh sends (as X-Terminal-Collect-Key) to copy the v18 fires. It opens GET /api/terminal/v18/signals
+    # and nothing else. Generated on the box, written to both .env files, never printed. Empty = that door is closed.
+    v18_collect_key: str = ""
     v18_inputs: str = ""                  # JSON object of Pine input overrides, e.g. {"pbEnable": false}
 
     env: str = "development"
