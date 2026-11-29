@@ -69,6 +69,29 @@ class Settings(BaseSettings):
     journal_recorder: bool = True
     journal_interval_s: float = 60.0
 
+    # BROTHER SNIPER v18 — the Pine indicator recalculated here on closed bars (v18/engine.py).
+    # Its closed-bar fires are written ONCE to the terminal's own append-only SQLite file and can
+    # be collected with GET /api/terminal/v18/signals. Nothing is sent anywhere.
+    v18_path: str = ""                    # empty = beside SMT_JOURNAL_PATH as v18_signals.sqlite; no journal path = not recorded
+    # ON (Shyam, 2026-11-28: "automatic, every asset with live candles"): every instrument whose newest closed
+    # bar is live; stale or closed markets are skipped (Freshness Law). It runs beside the journal recorder and a
+    # failure in it never stops that one. SMT_V18_SYMBOLS pins a list; SMT_V18_RECORDER=false switches it off.
+    v18_recorder: bool = True
+    v18_interval_s: float = 60.0
+    v18_tfs: str = "15m"                  # chart timeframes the recorder runs the engine on
+    v18_symbols: str = ""                 # empty = every Market Watch instrument
+    # The Pine reads the chart's TradingView ticker to pick the market and the whitelist. Here the
+    # ticker is the SignalMesh name unless mapped, e.g. "US100=NAS100,OIL=USOIL". Unmapped names that
+    # the Pine does not recognise show UNKNOWN and never fire — exactly as the Pine behaves.
+    v18_tickers: str = ""
+    v18_dxy_symbol: str = "DXY"           # SignalMesh names of the macro series the Pine reads from TVC:
+    v18_yield_symbol: str = "US10Y"
+    v18_oil_symbol: str = "OIL"
+    # The key SignalMesh sends (as X-Terminal-Collect-Key) to copy the v18 fires. It opens GET /api/terminal/v18/signals
+    # and nothing else. Generated on the box, written to both .env files, never printed. Empty = that door is closed.
+    v18_collect_key: str = ""
+    v18_inputs: str = ""                  # JSON object of Pine input overrides, e.g. {"pbEnable": false}
+
     env: str = "development"
     cors_origins: str = ""
 

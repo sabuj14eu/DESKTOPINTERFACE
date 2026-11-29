@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import logging
 import time
+import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -42,6 +44,8 @@ from .providers.base import ProviderError
 from .providers.fixture import FixtureProvider
 from .providers.signalmesh import SignalMeshProvider
 from .transparency import signal_detail
+from .v18 import engine as v18_engine
+from .v18 import service as v18_svc
 
 log = logging.getLogger("signalmesh_terminal.routes")
 
@@ -53,6 +57,8 @@ _provider = None
 _cache: TTLCache | None = None
 _journal: fj.Journal | None = None
 _recorder: rec.Recorder | None = None
+_v18_store: v18_svc.Store | None = None
+_v18_recorder: v18_svc.Recorder | None = None
 
 
 def provider():
@@ -76,12 +82,16 @@ def cache() -> TTLCache:
 
 
 def reset_for_tests():
-    global _provider, _cache, _journal, _recorder
+    global _provider, _cache, _journal, _recorder, _v18_store, _v18_recorder
     if _recorder is not None:
         _recorder.stop()
+    if _v18_recorder is not None:
+        _v18_recorder.stop()
     if _journal is not None:
         _journal.close()
-    _provider, _cache, _journal, _recorder = None, None, None, None
+    if _v18_store is not None:
+        _v18_store.close()
+    _provider, _cache, _journal, _recorder, _v18_store, _v18_recorder = None, None, None, None, None, None
     get_settings.cache_clear()
 
 
@@ -1004,7 +1014,7 @@ def recorder() -> rec.Recorder | None:
     if _recorder is None and j is not None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
-        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
+        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
         _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
     return _recorder
 
@@ -1014,6 +1024,15 @@ def start_recorder() -> None:
     r = recorder()
     if r is not None and get_settings().journal_recorder:
         r.start()
+    # the v18 recorder is separate (SMT_V18_RECORDER, on by default); whatever happens to it can never
+    # stop or delay the forecast journal's recorder above, which the box relies on
+    if get_settings().v18_recorder:
+        try:
+            v = v18_recorder()
+            if v is not None:
+                v.start()
+        except Exception:  # noqa: BLE001
+            logging.getLogger("signalmesh_terminal.v18").exception("v18 recorder not started (the journal recorder is unaffected)")
 
 
 _JOURNAL_WALL = ("TERMINAL STUDIES — forecast journal. Display-only analysis recorded by the terminal in its own store. "
@@ -1095,3 +1114,135 @@ def execution_place(req: PlaceRequest):
     except ExecutionRefused as exc:
         raise HTTPException(403, str(exc))
     raise HTTPException(403, "execution is disabled in this phase")   # unreachable by design
+
+
+# ------------------------------------------------------------------ BROTHER SNIPER v18 (the Pine, recalculated here)
+class V18ConfigError(RuntimeError):
+    """SMT_V18_INPUTS is not a valid set of the Pine's inputs. Reported as INVALID_CONFIG, never a 500."""
+
+
+def _v18_inputs() -> dict:
+    """SMT_V18_INPUTS: a JSON object of the Pine's own input names with values of the Pine's types."""
+    raw = get_settings().v18_inputs.strip()
+    if not raw:
+        return {}
+    try:
+        d = json.loads(raw)
+    except ValueError as exc:
+        raise V18ConfigError(f"SMT_V18_INPUTS is not JSON: {exc}") from exc
+    if not isinstance(d, dict):
+        raise V18ConfigError("SMT_V18_INPUTS must be a JSON object of Pine input names")
+    unknown = sorted(set(d) - set(v18_engine.DEFAULTS))
+    if unknown:
+        raise V18ConfigError(f"SMT_V18_INPUTS names inputs the Pine does not have: {', '.join(unknown)}")
+    for k, v in d.items():
+        want = type(v18_engine.DEFAULTS[k])
+        ok = isinstance(v, want) and not (want is not bool and isinstance(v, bool)) or (want is float and isinstance(v, int) and not isinstance(v, bool))
+        if not ok:
+            raise V18ConfigError(f"SMT_V18_INPUTS {k}: expected {want.__name__}, got {type(v).__name__}")
+    return d
+
+
+_v18_fail: dict = {}          # failed upstream reads, remembered 5 minutes (a missing series is not re-asked every pass)
+
+
+def _v18_ticker(sym: str) -> str:
+    for pair in get_settings().v18_tickers.split(","):
+        if "=" in pair:
+            k, v = pair.split("=", 1)
+            if k.strip().upper() == sym:
+                return v.strip().upper()
+    return sym
+
+
+def _v18_compute(sym: str, tf: str) -> dict:
+    s = get_settings()
+    p = provider()
+    names = {"dxy": s.v18_dxy_symbol.upper(), "yield": s.v18_yield_symbol.upper(), "oil": s.v18_oil_symbol.upper()}
+
+    span = v18_engine.TF_SECONDS[tf]
+    period = int((time.time() - 90) // span)          # changes once per chart bar close (+90 s reporter lag)
+
+    def get(symbol, stf, n):
+        # The chart's bars and the 1m DXY matter only when a chart bar closes: read once per close (+ a catch-up
+        # 2 minutes later); 1h / 4h / 1d / macro every 5 minutes. A failed read is remembered for 5 minutes.
+        key = f"v18c:{symbol}:{stf}:{n}" + (f":{period}" if stf in ("1m", tf) else "")
+        until = _v18_fail.get(key)
+        if until and until[0] > time.time():
+            raise until[1]
+        try:
+            return _cached(key, lambda: p.candles(symbol, stf, n), ttl=120 if stf in ("1m", tf) else 300)
+        except ProviderError as exc:
+            _v18_fail[key] = (time.time() + 300, exc)
+            raise
+
+    def fn():
+        bars, ctx, cov = v18_svc.load(get, sym, tf, names)
+        if not bars:
+            raise ProviderError(f"no closed {tf} bars stored for {sym}", state="NOT_AVAILABLE", status=404)
+        dec = decimals_for(sym, bars[-1]["c"])
+        out = v18_engine.run(sym, tf, bars, ctx, _v18_inputs(), ticker=_v18_ticker(sym), mintick=10 ** -dec)
+        out.update(coverage=cov, decimals=dec, parity=v18_svc.PARITY, mintick=10 ** -dec,
+                   source=f"SignalMesh closed {tf} bars · per-candle source {bars[-1]['src'] or 'unstated'}",
+                   through_bar_utc=v18_svc._iso(out["through_bar"]), calculated_at=_now())
+        return out
+    # one engine run per instrument per chart bar (+ one catch-up), shared by the chart, the journal and the recorder
+    return _cached(f"v18:{sym}:{tf}:{period}", fn, ttl=120)
+
+
+def v18_store() -> v18_svc.Store | None:
+    global _v18_store
+    s = get_settings()
+    if _v18_store is None:
+        path = s.v18_path or (str(Path(s.journal_path).parent / "v18_signals.sqlite") if s.journal_path else "")
+        if path:
+            _v18_store = v18_svc.Store(path)
+    return _v18_store
+
+
+def v18_recorder() -> v18_svc.Recorder | None:
+    global _v18_recorder
+    st = v18_store()
+    if _v18_recorder is None and st is not None:
+        s = get_settings()
+        tfs = [t.strip().lower() for t in s.v18_tfs.split(",") if t.strip().lower() in v18_engine.TF_SECONDS]
+        pins = [x.strip().upper() for x in s.v18_symbols.split(",") if x.strip()]
+        _v18_recorder = v18_svc.Recorder(st, _v18_compute, lambda: pins or watch_symbols(), tfs, s.v18_interval_s)
+    return _v18_recorder
+
+
+_V18_WALL = ("BROTHER SNIPER v18.12 — the TradingView indicator recalculated by the terminal on SignalMesh's closed bars. "
+             "A fire is a record of what the Pine's alert() would have sent; this terminal sends it nowhere.")
+
+
+@router.get("/v18")
+def v18(symbol: str, tf: str = "15m", layers: str = "all"):
+    """The v18 indicator on one chart: fires, drawings and the five tables as of the last CLOSED bar,
+    with the data coverage and the parity notes. Display only; reading this route writes nothing."""
+    sym, tf = symbol.strip().upper(), tf.strip().lower()
+    if tf not in v18_engine.TF_SECONDS:
+        raise HTTPException(400, f"tf must be one of {', '.join(v18_engine.TF_SECONDS)}")
+    try:
+        out = dict(_v18_compute(sym, tf))
+    except V18ConfigError as exc:
+        raise HTTPException(503, {"state": "INVALID_CONFIG", "error": str(exc)})
+    except ProviderError as exc:
+        raise _err(exc) if exc.status != 404 else HTTPException(404, {"state": exc.state, "error": str(exc)})
+    out["wall"] = _V18_WALL
+    if layers != "all":
+        out.pop("drawing", None)
+    return out
+
+
+@router.get("/v18/signals")
+def v18_signals(symbol: str = "", tf: str = "", since: int = 0, limit: int = Query(500, ge=1, le=5000)):
+    """COLLECT: the stored v18 fires (append-only), newest first, each with the Pine's alert string verbatim.
+    `since` = bar open epoch seconds. This is how SignalMesh or anyone else reads them — nothing is pushed."""
+    st = v18_store()
+    base = {"as_of": _now(), "wall": _V18_WALL, "engine": v18_engine.ENGINE_VERSION, "pine_ver": v18_engine.PINE_VER,
+            "live_rule": f"LIVE = first recorded within {v18_svc.LIVE_WINDOW_BARS} bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled."}
+    if st is None:
+        return {**base, "state": "NOT_CONFIGURED", "note": "no store file (SMT_V18_PATH or SMT_JOURNAL_PATH) — nothing is recorded", "rows": []}
+    r = v18_recorder()
+    return {**base, "state": "OK", "counts": st.counts(), "recorder": r.status() if r else None,
+            "rows": st.rows(symbol.strip().upper(), tf.strip().lower(), since, limit)}

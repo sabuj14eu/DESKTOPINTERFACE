@@ -59,6 +59,7 @@ export const api = {
   studies: (symbol: string, tf: string) => call<import('../patterns').PatternData>(`/api/terminal/studies?symbol=${encodeURIComponent(symbol)}&tf=${tf}`),
   forecastDaily: (symbol: string) => call<import('../forecast').DailyForecast>(`/api/terminal/forecast/daily?symbol=${encodeURIComponent(symbol)}`),
   forecastRanking: (symbol: string) => call<import('../forecast').Ranking>(`/api/terminal/forecast/ranking?symbol=${encodeURIComponent(symbol)}`),
+  v18: (symbol: string, tf: string) => call<import('../v18').V18Data>(`/api/terminal/v18?symbol=${encodeURIComponent(symbol)}&tf=${tf}`),
   journal: () => call<import('../components/JournalTab').JournalView>('/api/terminal/journal?limit=300'),
   system: () => call<Record<string, unknown>>('/api/terminal/system'),
   limitChecklist: (symbol: string) => call<import('../components/LimitChecklistTab').LimitChecklist>(`/api/terminal/limit-checklist?symbol=${encodeURIComponent(symbol)}`),

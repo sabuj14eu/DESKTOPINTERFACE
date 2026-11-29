@@ -282,3 +282,20 @@ table.grid tr.unavail td { opacity: .55; }
 table.grid td.ov-wrap, .ov-wrap { white-space: normal; max-width: 420px; }
 @media (max-width: 900px) { .ov-grid, .ov-grid.two { grid-template-columns: 1fr; } }
 .vboard .vrow-p { font-size: 10.5px; margin: 1px 0 2px; white-space: normal; }
+
+/* BROTHER SNIPER v18 — the Pine's tables over the chart (fold / minimise per table) */
+.chart-body > .v18-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.v18-layer > * { pointer-events: auto; }
+.v18-dock { position: absolute; top: 0; left: 0; right: 64px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 2px 6px;
+  font-size: 10px; background: rgba(10,14,39,.72); border-bottom: 1px solid rgba(255,170,0,.25); color: #ffaa00; }
+.v18-dock button { font-size: 10px; padding: 0 5px; }
+.v18-stack { position: absolute; display: flex; flex-direction: column; gap: 4px; max-height: calc(100% - 40px); overflow: auto; margin-top: 18px; }
+.v18-table { background: rgba(10,14,39,.95); border: 2px solid rgba(255,170,0,.7); font-size: 10px; line-height: 1.25; max-height: 62vh; overflow: auto; }
+.v18-table.folded { max-height: none; overflow: visible; }
+.v18-thead { display: flex; gap: 4px; align-items: center; padding: 1px 4px; background: #1a1f3a; color: #ffaa00; font-weight: 700; }
+.v18-thead span { flex: 1; } .v18-thead button { font-size: 10px; padding: 0 5px; line-height: 14px; }
+.v18-table table { border-collapse: collapse; } .v18-table td { border: 1px solid rgba(255,170,0,.25); padding: 1px 5px; white-space: nowrap; }
+.v18-info { position: absolute; top: 22px; left: 8px; max-width: min(720px, calc(100% - 80px)); max-height: calc(100% - 40px); overflow: auto; z-index: 5;
+  background: #0b1220; border: 1px solid #334155; padding: 8px; font-size: 11px; }
+.v18-info td { padding: 1px 6px; vertical-align: top; } .v18-info ul { margin: 2px 0 6px 16px; padding: 0; }
+@media (max-width: 860px) { .v18-stack { position: static; transform: none !important; margin: 20px 4px 0; max-height: none; } .v18-layer { overflow: auto; pointer-events: auto; } }
