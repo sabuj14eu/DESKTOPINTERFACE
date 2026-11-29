@@ -1,6 +1,8 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
 
+> **2026-11-29 ~01:00 UTC — 2.18.0 IS ON THE BOX** (history check all OK; acceptance 2 FAIL = the module list, fixed in 2.18.1, needs `git pull && scripts/update.sh` to land). SignalMesh 5.235 is ON THE BOX and copying (13 of 13). **Read `docs/V18.md` § "Next window" first** — Shyam's open asks (per-asset settings, US100=NAS100) and the Pine logic findings.
+>
 > **2026-11-28 (late) — 2.18.0, Brother Sniper v18 (read first if you open this repo now).** Shyam asked for the
 > TradingView v18.12 Pine as a terminal indicator that records by itself, so the Pine alerts can be retired if it
 > proves itself ("cost minimise"). Built on the deployed branch `claude/vibrant-albattani-kxhfwv` (2.17.0) in PR #43.

@@ -5,6 +5,17 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.18.1 — 2026-11-29
+
+### Changes
+- None in the terminal itself.
+
+### Fixed bugs
+- Acceptance on the box (2.18.0) reported 2 FAIL: `verify_parity.py` keeps its own list of the journal modules allowed to record, and 2.18.0 added `v18-pullback` and `v18-smart-scalp` to the recorder without adding them to that list (the tests and the e2e list were updated; this script was missed). Data and engine were fine: GATE 1 2,410 checks 0 FAIL, engine parity 1,575 checks 0 FAIL, GATE 3 0 FAIL, history check all OK. Both lists now name the two v18 modules.
+
+### Outstanding issues
+- Unchanged from 2.18.0. The next-window list is in `docs/V18.md` § "Next window".
+
 ## 2.18.0 — 2026-11-28
 
 ### Changes
