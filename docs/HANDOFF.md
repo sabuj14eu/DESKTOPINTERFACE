@@ -1,6 +1,8 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
 
+> **2026-11-29 ~01:30 UTC — CLOSED FOR THE WEEK: 2.18.1 IS ON THE BOX, acceptance 4,355 checks 0 FAIL, all four gates PASS, history check all OK** (Shyam's paste). SignalMesh 5.235 on the box copies the v18 fires (13 of 13 at 00:56 UTC). Nothing open in this window. The week's job: let v18 record; then judge LIVE rows only (Forecast Journal, SignalMesh `/terminal-signals`, `scripts/v18_parity.py`); Pine alerts stay ON until that comparison is good. Open asks + Pine logic findings: `docs/V18.md` § "Next window" (none approved).
+>
 > **2026-11-29 ~01:00 UTC — 2.18.0 IS ON THE BOX** (history check all OK; acceptance 2 FAIL = the module list, fixed in 2.18.1, needs `git pull && scripts/update.sh` to land). SignalMesh 5.235 is ON THE BOX and copying (13 of 13). **Read `docs/V18.md` § "Next window" first** — Shyam's open asks (per-asset settings, US100=NAS100) and the Pine logic findings.
 >
 > **2026-11-28 (late) — 2.18.0, Brother Sniper v18 (read first if you open this repo now).** Shyam asked for the
