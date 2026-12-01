@@ -408,6 +408,14 @@ class AccountView(BaseModel):
     connection: Literal["ONLINE", "OFFLINE", "UNKNOWN"] = "UNKNOWN"
     last_heartbeat: str | None = None
     last_update: str | None = None
+    # account-snapshot-v1 — TWO times, never one word for both: `last_heartbeat` is when the reporter last
+    # reached SignalMesh; `snapshot_at` is when the balance / equity shown were stored. `snapshot_basis` says
+    # how that time is known: FIELD (the row names it) · SAME_HEARTBEAT (SignalMesh writes the figures and the
+    # heartbeat time in one request, so the heartbeat time is their time) · NOT_SENT (nothing says; no time shown).
+    connection_basis: str = ""               # what ONLINE / OFFLINE is: a heartbeat inside SignalMesh's window, not a broker test
+    snapshot_at: str | None = None
+    snapshot_basis: Literal["FIELD", "SAME_HEARTBEAT", "NOT_SENT"] = "NOT_SENT"
+    snapshot_note: str = ""
     balance: float | None = None
     equity: float | None = None
     floating_pnl: float | None = None

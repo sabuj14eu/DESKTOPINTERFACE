@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BrainPlan, DecisionView, DeskRead, Health, LaneCard, SideState, VerdictBoard } from '../api/types';
 import { fmtAge, fmtHM, fmtTs, px, toneOf } from '../util';
+import { ExecutionLine, PLAN_STATE_NOTE, PLAN_STATE_TITLE } from './Readiness';
 
 function SideCard({ s, d }: { s: SideState | undefined; d: DecisionView }) {
   if (!s) return null;
@@ -8,7 +9,7 @@ function SideCard({ s, d }: { s: SideState | undefined; d: DecisionView }) {
   const mine = s.state === 'READY';
   return (
     <div className="side" style={{ borderColor: s.side === 'BUY' ? 'rgba(38,166,154,.5)' : 'rgba(239,83,80,.5)' }}>
-      <div className="side-head"><b className={s.side === 'BUY' ? 'good' : 'bad'}>{s.side}</b><span className={`pill ${tone}`}>{s.state}</span></div>
+      <div className="side-head"><b className={s.side === 'BUY' ? 'good' : 'bad'}>{s.side}</b><span className={`pill ${tone}`} title="SignalMesh plan state for this side — not execution readiness">plan {s.state}</span></div>
       {mine && d.order_type && <div className="mono" style={{ fontSize: 11 }}>{d.order_type} · entry {px(d.entry, d.decimals)} · SL {px(d.sl, d.decimals)}</div>}
       <div className="muted" style={{ fontSize: 11 }}>{s.reason || '—'}</div>
       {s.lane && <div className="dim" style={{ fontSize: 10 }}>{s.lane}</div>}
@@ -112,8 +113,10 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
       {err && <div className="note bad">stale panel — {err}</div>}
 
       <div className="card" style={{ borderColor: d.summary === 'READY' ? 'var(--good)' : d.summary === 'INVALIDATED' ? 'var(--bad)' : 'var(--warn)' }}>
-        <h4>Final decision</h4>
-        <div className={`big ${toneOf(d.summary)}`}>{d.summary}</div>
+        <h4 title={PLAN_STATE_TITLE}>SignalMesh plan state <span className="dim" style={{ fontWeight: 400 }}>· not execution readiness</span></h4>
+        <div className={`big ${toneOf(d.summary)}`} data-testid="plan-state" title={PLAN_STATE_TITLE}><span className="dim" style={{ fontSize: 11, fontWeight: 400 }}>PLAN </span>{d.summary}</div>
+        <div className="dim" style={{ fontSize: 10 }} data-testid="plan-state-note">{PLAN_STATE_NOTE}</div>
+        <div style={{ fontSize: 11, margin: '2px 0' }}><ExecutionLine r={health?.execution.readiness} testid="plan-execution-line" /></div>
         <div className="muted">engine: <b>{d.engine_status}</b>{d.lifecycle ? ` · ${d.lifecycle}` : ''}</div>
         <div style={{ marginTop: 4 }}>{d.reason || '—'}</div>
         <div className="dim" style={{ fontSize: 10, marginTop: 4 }} title="price-contract-v1: engine_reference">measured on 15m bar {fmtHM(ref?.bar_open_ts)}–{fmtHM(ref?.bar_close_ts)} UTC · close {px(ref?.price, dec)} · engine {fmtTs(d.provenance.engine_as_of)}</div>
@@ -210,12 +213,13 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
         <h4>Invalidation</h4>
         {d.invalidation.length ? <ul className="plain">{d.invalidation.map((s, i) => <li key={i} className="warn">{s}</li>)}</ul> : <div className="dim">none stated by the engine</div>}
         {d.why.length > 0 && <div className="dim" style={{ marginTop: 6 }}>why: {d.why.join(' · ')}</div>}
-        {d.gates.length > 0 && <div style={{ marginTop: 6 }}>{d.gates.map((g) => <span key={g.gate} className={`pill ${g.ok ? 'good' : 'bad'}`} style={{ marginRight: 4, marginBottom: 3 }} title={g.detail}>{g.gate}</span>)}</div>}
+        {d.gates.length > 0 && <div style={{ marginTop: 6 }} data-testid="plan-conditions"><div className="dim" style={{ fontSize: 10, marginBottom: 2 }}>SignalMesh plan conditions (the planner&apos;s own checks on this plan — <b>not</b> the execution gates, which are all NOT BUILT):</div>{d.gates.map((g) => <span key={g.gate} className={`pill ${g.ok ? 'good' : 'bad'}`} style={{ marginRight: 4, marginBottom: 3 }} title={g.detail}>{g.gate}</span>)}</div>}
       </div>
 
       <div className="card">
         <h4>Execution (Phase 6 — disabled)</h4>
-        <button className="on" onClick={onTicket} disabled={d.summary !== 'READY'} title={d.summary !== 'READY' ? 'a ticket exists only when the engine says READY' : 'show the pending order to place by hand'}>Manual order ticket</button>
+        <div style={{ fontSize: 11, marginBottom: 4 }}><ExecutionLine r={health?.execution.readiness} testid="exec-card-line" /></div>
+        <button className="on" onClick={onTicket} disabled={d.summary !== 'READY'} title={d.summary !== 'READY' ? "a ticket exists only when SignalMesh's plan state is READY" : 'show the pending order to place by hand — text only; the terminal sends nothing'}>Manual order ticket</button>
         {modes.filter((m) => m.mode !== 'MANUAL').map((m) => <button key={m.mode} disabled title={m.note} style={{ marginLeft: 4 }}>{m.mode}: {m.state}</button>)}
         <div className="dim" style={{ marginTop: 6, fontSize: 11 }}>No order can be sent from this terminal in this phase. The levels above are a SignalMesh recommendation, not a broker order.</div>
       </div>

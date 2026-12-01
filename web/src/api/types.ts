@@ -98,13 +98,20 @@ export interface AccountView {
   last_heartbeat: string | null; last_update: string | null; balance: number | null; equity: number | null; floating_pnl: number | null;
   used_margin: number | null; free_margin: number | null; margin_level: number | null; combined: boolean; accounts_in_total: number;
   online_in_total: number | null; source: string; field_sources: Record<string, string>; notes: string[];
+  // account-snapshot-v1: the reporter's heartbeat and the balance / equity snapshot are two times with two labels
+  connection_basis?: string; snapshot_at?: string | null; snapshot_basis?: 'FIELD' | 'SAME_HEARTBEAT' | 'NOT_SENT'; snapshot_note?: string;
 }
-export interface Accounts { as_of: string; read_at?: string; mode: 'PER_ACCOUNT' | 'PORTFOLIO_TOTAL'; note: string; rule: string; accounts: AccountView[]; disconnected: AccountView[]; supported_types: string[]; default: string | null }
+export interface Accounts { as_of: string; read_at?: string; mode: 'PER_ACCOUNT' | 'PORTFOLIO_TOTAL'; note: string; rule: string; snapshot_rule?: string; accounts: AccountView[]; disconnected: AccountView[]; supported_types: string[]; default: string | null }
 // who sent a trade, in SignalMesh's own words (its ticket join); null = the trade row names no sender
 export interface TradeSender { sensor_system?: string; route?: string; engine?: string; rule?: string }
 export interface BrokerRow { sender?: TradeSender | null; ticket: string | number | null; symbol: string | null; direction: string | null; order_type: string | null; lots: number | null; entry: number | null; sl: number | null; tp: number | null; profit: number | null; time: string | null; signal_id: string | null }
+// position-source-v1 — one of the FOUR kinds (broker-confirmed positions / orders, SignalMesh journal positions / orders).
+// `count` is null whenever the kind is not known: a missing broker figure is NOT AVAILABLE, never 0.
+export interface PositionSet { state: 'REPORTED' | 'NOT_AVAILABLE' | 'OK' | 'NOT_ATTRIBUTABLE' | 'ERROR'; count: number | null; rows: BrokerRow[]; source: string; note: string; as_of?: string | null; proof?: string }
 export interface AccountDetail {
   as_of: string; read_at?: string; mode: string; note: string; rule: string; account: AccountView | null;
+  position_rule?: string; broker_positions?: PositionSet; broker_orders?: PositionSet; journal_positions?: PositionSet; journal_orders?: PositionSet;
+  positions_kind?: 'BROKER_REPORTED' | 'SIGNALMESH_JOURNAL'; orders_kind?: 'BROKER_REPORTED' | 'SIGNALMESH_JOURNAL';
   positions: BrokerRow[]; positions_source?: string; orders: BrokerRow[]; orders_source?: string; closed: TradeRow[]; closed_source?: string;
   counts?: { positions: number; orders: number; closed: number }; journal_error?: string; kind?: string; disconnected?: AccountView[];
 }
@@ -133,7 +140,7 @@ export interface Health {
   adapter: { version: string; as_of: string; env: string; poll_s: number; cache: Record<string, number>; auth: string; login_url?: string };
   provider: { name: string; is_fixture: boolean; configured: boolean; url: string | null };
   upstream: { reachable: boolean; ok?: boolean; http?: number; schema?: string; error?: string; state?: string };
-  execution: { enabled: boolean; phase: string; can_place: boolean; modes: ExecutionMode[] };
+  execution: { enabled: boolean; phase: string; can_place: boolean; modes: ExecutionMode[]; gates?: import('../components/Readiness').Gate[]; readiness?: import('../components/Readiness').ExecReadiness };
   symbols: string[]; default_symbol: string; timeframes: string[];
 }
 

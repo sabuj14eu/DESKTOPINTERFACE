@@ -161,9 +161,9 @@ export default function App() {
         {showRight && <><Splitter dir="x" label="Decision panel width" onDrag={(x) => resize('right', (work.current?.getBoundingClientRect().right ?? window.innerWidth) - x)} onReset={() => resize('right', DEFAULT.right.w)} />
           <aside className="panel-wrap" style={{ width: ws.right.w }} data-testid="panel-right">{rightEl}</aside></>}
       </div>
-      {showBottom && <><Splitter dir="y" label="Toolbox height" onDrag={(y) => resize('bottom', (shell.current?.getBoundingClientRect().bottom ?? window.innerHeight) - 24 - y)} onReset={() => resize('bottom', DEFAULT.bottom.h)} />
+      {showBottom && <><Splitter dir="y" label="Toolbox height" onDrag={(y) => resize('bottom', (shell.current?.getBoundingClientRect().bottom ?? window.innerHeight) - (shell.current?.querySelector('.statusbar')?.getBoundingClientRect().height ?? 24) - y)} onReset={() => resize('bottom', DEFAULT.bottom.h)} />
         <div className="bottom-wrap" style={{ height: ws.bottom.h }} data-testid="panel-bottom">{toolbox(ws.tab, () => toggle('bottom'))}</div></>}
-      <StatusBar account={account} health={health.data} healthErr={health.error} counts={acctDetail.data?.account?.id === accountId && acctDetail.data.counts ? acctDetail.data.counts : null} />
+      <StatusBar account={account} health={health.data} healthErr={health.error} detail={acctDetail.data?.account?.id === accountId ? acctDetail.data : null} />
       {overlays}
     </div>
   );

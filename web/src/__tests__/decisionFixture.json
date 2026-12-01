@@ -1,0 +1,365 @@
+{
+ "symbol": "GOLD",
+ "decimals": 2,
+ "provenance": {
+  "provider": "fixture",
+  "source": "MT5 via mt5_reporter (broker feed), stored as closed candles",
+  "engine_as_of": "2026-11-06T18:23:15.683376+00:00",
+  "adapter_as_of": "2026-12-01T20:43:29.857308+00:00",
+  "read_only": true
+ },
+ "session": "NEW YORK",
+ "exchanges": [
+  {
+   "name": "TOKYO",
+   "state": "CLOSED"
+  },
+  {
+   "name": "LONDON",
+   "state": "CLOSED"
+  },
+  {
+   "name": "NEW YORK",
+   "state": "ACTIVE"
+  }
+ ],
+ "engine_status": "WAIT",
+ "summary": "WAIT",
+ "color": "yellow",
+ "order_type": null,
+ "entry": null,
+ "sl": null,
+ "tp1": null,
+ "tp2": null,
+ "rr1": null,
+ "rr2": null,
+ "grade": null,
+ "score": null,
+ "reason": "last approved plan is 41h old \u2014 EXPIRED, wait for a fresh one",
+ "why": [
+  "bias neutral",
+  "regime RANGE",
+  "VWAP dist 27.82 ATR",
+  "news LOW"
+ ],
+ "conflicts": [],
+ "lifecycle": null,
+ "distance_atr": null,
+ "gates": [
+  {
+   "gate": "DATA",
+   "ok": true,
+   "detail": "newest closed candle 23min old",
+   "first_block": false
+  },
+  {
+   "gate": "NEWS",
+   "ok": true,
+   "detail": "symbol news LOW (HIGH = within 60min of a high-impact event affecting this symbol)",
+   "first_block": false
+  },
+  {
+   "gate": "BRAIN_PLAN",
+   "ok": true,
+   "detail": "v18 approved, 41.7h old",
+   "first_block": false
+  },
+  {
+   "gate": "APPROVED",
+   "ok": true,
+   "detail": "approved",
+   "first_block": false
+  },
+  {
+   "gate": "LEVELS",
+   "ok": true,
+   "detail": "entry/SL/TP present",
+   "first_block": false
+  },
+  {
+   "gate": "PLAN_FRESH",
+   "ok": false,
+   "detail": "41.7h old vs 12h TTL",
+   "first_block": true
+  },
+  {
+   "gate": "BIAS_CONFLICT",
+   "ok": true,
+   "detail": "bias neutral vs plan SELL",
+   "first_block": false
+  }
+ ],
+ "bias": "neutral",
+ "structure": null,
+ "regime": "RANGE",
+ "atr": 3.6527,
+ "last_close": 4248.14963,
+ "last_bar_ts": "2026-11-06T18:00:00+00:00",
+ "tradeability": 70.0,
+ "session_change_pct": 5.21,
+ "levels_ladder": [],
+ "recent_high": 4250.14,
+ "recent_low": 4109.02,
+ "session_high": 4250.14,
+ "session_low": 4032.14,
+ "news_risk": "LOW",
+ "news_events": [],
+ "news_state": {
+  "rule": "news-state-v1",
+  "symbol": "GOLD",
+  "state": "UNKNOWN",
+  "reason": "no calendar post has ever been logged \u2014 the fetch clock is unknown, so the rows may be leftovers",
+  "as_of": "2026-11-06T18:23:15.828309+00:00",
+  "expires_at": "2026-11-06T18:28:15.828309+00:00",
+  "expires_min": 5,
+  "event": null,
+  "next_high": null,
+  "window_rule": "30 min either side of a HIGH event mapped to the symbol; 45 min for USD, EUR, GBP, JPY, CHF events",
+  "authority": "sensor \u2014 the platform's calendar read; the bot's own gate decides and may only ever use this to be MORE cautious; never a dispatch",
+  "calendar": {
+   "last_post_at": null,
+   "age_min": null,
+   "max_age_min": 180,
+   "events_24h_ahead": 0,
+   "high_24h_ahead": 0,
+   "rows_total": 4,
+   "fetched_at": null,
+   "source": "POST /webhooks/brain/news (bot-side hourly fetch)"
+  },
+  "fault": ""
+ },
+ "macro": {
+  "DXY": {
+   "trend": "bearish",
+   "state": "LIVE"
+  }
+ },
+ "freshness": {
+  "candles": {
+   "state": "LIVE",
+   "age_min": 23.0,
+   "limit_min": 45.0,
+   "detail": ""
+  },
+  "bias": {
+   "state": "LIVE",
+   "age_min": 1.0,
+   "limit_min": 1440.0,
+   "detail": ""
+  },
+  "news": {
+   "state": "LIVE",
+   "age_min": 0.0,
+   "limit_min": null,
+   "detail": "calendar loaded, risk LOW"
+  },
+  "plan": {
+   "state": "STALE",
+   "age_min": 2502.4,
+   "limit_min": 720.0,
+   "detail": "plan older than 12.0h \u2014 INVALID for decisions"
+  }
+ },
+ "exposure": {
+  "state": "OK",
+  "open": 0,
+  "pending": 0,
+  "net_lots": 0
+ },
+ "drift": {
+  "rule": "ref-drift-v1",
+  "threshold_atr": 1.0,
+  "snapshot_price": 4248.14963,
+  "clears_at": "2026-11-06T18:30:00+00:00",
+  "event_in_window": null,
+  "state": "MOVED",
+  "current_price": 4228.68136,
+  "delta": -19.46827,
+  "delta_pct": -0.458,
+  "drift_atr": 5.33,
+  "latest_bar_ts": "2026-11-06T18:22:00+00:00",
+  "latest_bar_tf": "1m",
+  "reason": "price moved 5.33 ATR(15m) since this reference was computed \u2014 operational threshold 1.0 ATR (BB_REFRESH_DRIFT_ATR), not a trading rule"
+ },
+ "signal": null,
+ "levels": [],
+ "levels_rule": "current levels only: the READY plan's levels, else the newest signal with status in (pending, approved, executed) that is INSIDE the engine's 12h lifecycle (planner.SIGNAL_FRESH_H). An expired signal is history (expired_plan), never a level",
+ "expired_plan": null,
+ "lane": {
+  "engine": "auto-v1",
+  "decision": "WAIT",
+  "reasons": [
+   "STRUCTURE_UNKNOWN"
+  ],
+  "structure": null,
+  "confirmation_text": "wait for structure to be MEASURED \u2014 not enough confirmed 15m swing points yet; this is UNKNOWN, not mixed: nothing was measured.",
+  "confirmation_status": "NOT CONFIRMED",
+  "stage": "NO SETUP",
+  "entry": null,
+  "sl": null,
+  "tp1": null,
+  "tp2": null,
+  "rr1": null,
+  "validity": "NO SETUP"
+ },
+ "desk_read": {
+  "state": "OK",
+  "provider_state": "",
+  "error": "",
+  "timeout_s": null,
+  "note": ""
+ },
+ "lanes": [],
+ "verdict_board": {
+  "state": "OK",
+  "note": "",
+  "rule": "verdict-board-v1",
+  "terminal_rule": "desk-evidence-v1: reshape of GET /api/v1/market/desk only \u2014 the lane-history rule (named in each payload), evidence-verdict-v1 / v2, stale-context-v1 and verdict-board-v1 are the platform's rules and every number and word is the platform's; the terminal computes no interval, verdict, expectancy, break word, cell state or cell age; an absent key is NOT AVAILABLE, never a default and never a value from another key; PAPER research evidence, never a signal",
+  "symbol": "GOLD",
+  "rows": [],
+  "summary": {
+   "cells": 8,
+   "measured": 6,
+   "under_floor": 2,
+   "backed_off": 1,
+   "v1_positive": 4,
+   "v1_negative": 2,
+   "v2_positive": 2,
+   "v2_negative": 1,
+   "v2_cannot_separate": 3,
+   "ticks_withdrawn": 2,
+   "crosses_withdrawn": 1
+  },
+  "rules": {
+   "v1": "evidence-verdict-v1 \u2014 n \u2265 20 and the sign of the mean",
+   "v2": "evidence-verdict-v2 \u2014 n \u2265 20 and the 90% interval of the mean excludes zero",
+   "cell": "lane-history-v2 \u2014 each engine's own resolved paper fills, never pooled across engines"
+  },
+  "cells_ready": true,
+  "cells_note": "history cells computed 4 min ago off the page (lane-cells-v1), refreshed about every 10 minutes",
+  "plans": null,
+  "is_not": "a comparison of two WORDS on the same numbers \u2014 not of which rule performs better; that needs the outcomes that followed each word, scored out of sample, and nothing has collected them yet",
+  "authority": "PAPER \u2014 a hypothesis generator, never a gate authority; nothing reads this board, and no lane decision, level or gate depends on it",
+  "fault": "",
+  "paper": true
+ },
+ "brain_plan": {
+  "state": "STALE",
+  "signal": {
+   "signal_id": "SIG-20261105-0071",
+   "system": "v18",
+   "symbol": "GOLD",
+   "tf": "H4",
+   "direction": "SELL",
+   "entry": 1302.81,
+   "sl": 1309.32,
+   "tp1": 1297.6,
+   "tp2": 1292.39,
+   "rr": 1.5,
+   "grade": "A",
+   "status": "approved",
+   "confidence": 66.0,
+   "council_approve": 6,
+   "council_total": 6,
+   "created_at": "2026-11-05T00:40:50.356285+00:00",
+   "age_h": 644.0,
+   "stale": true,
+   "bucket": "EXPIRED",
+   "reason": "Pullback trigger confirmed; structure aligned",
+   "market_structure": "LH/LL",
+   "pine": {},
+   "sender": {
+    "system": "v18",
+    "name": "Pine v18 \u00b7 council",
+    "brain": true,
+    "note": "Pine v18's signal, judged by the brain council"
+   },
+   "rr_tp1": 0.8
+  },
+  "note": "EXPIRED \u2014 644.0h old against a 12h lifecycle; shown as history, never as a current plan",
+  "rule": "latest plan: the newest signal for the symbol with status pending / approved / executed, of ANY sender, named by its sender (signal-sender-v1) \u2014 it is called the BRAIN's only when its `system` is v18; LIVE inside the 12h lifecycle, STALE after it",
+  "sender": {
+   "system": "v18",
+   "name": "Pine v18 \u00b7 council",
+   "brain": true,
+   "note": "Pine v18's signal, judged by the brain council"
+  },
+  "brain": true
+ },
+ "invalidation": [
+  "plan STALE \u2014 plan older than 12.0h \u2014 INVALID for decisions",
+  "plan SIG-20261105-0071 is 644.0h old \u2014 past the engine's 12h lifecycle; HISTORY, not a level. See Trade History."
+ ],
+ "price": {
+  "rule": "price-contract-v1",
+  "tick": {
+   "state": "UNAVAILABLE",
+   "price": null,
+   "note": "SignalMesh stores no bid/ask/tick; nothing here is a live quote"
+  },
+  "last_closed_1m": {
+   "price": 4248.14963,
+   "tf": "1m",
+   "bar_open_ts": "2026-12-01T20:42:00+00:00",
+   "bar_close_ts": "2026-12-01T20:43:00+00:00",
+   "since_open_min": 1.5,
+   "since_close_min": 0.5,
+   "freshness": {
+    "state": "LIVE",
+    "age_min": 1.0,
+    "limit_min": 3.0,
+    "detail": "fixture"
+   },
+   "source": "FIXTURE \u2014 not a market",
+   "source_kind": "fixture",
+   "source_warning": "candle source is 'FIXTURE \u2014 not a market' \u2014 FIXTURE/SYNTHETIC, not broker data"
+  },
+  "engine_reference": {
+   "price": 4248.14963,
+   "tf": "15m",
+   "bar_open_ts": "2026-11-06T18:00:00+00:00",
+   "bar_close_ts": "2026-11-06T18:15:00+00:00",
+   "since_open_min": 36163.5,
+   "since_close_min": 36148.5,
+   "freshness": {
+    "state": "LIVE",
+    "age_min": 23.0,
+    "limit_min": 45.0,
+    "detail": ""
+   },
+   "source": "engine snapshot (scanner.build_snapshot, 15m closed bars)",
+   "source_kind": "other",
+   "source_warning": ""
+  },
+  "drift": {
+   "rule": "ref-drift-v1",
+   "threshold_atr": 1.0,
+   "snapshot_price": 4248.14963,
+   "clears_at": "2026-11-06T18:30:00+00:00",
+   "event_in_window": null,
+   "state": "MOVED",
+   "current_price": 4228.68136,
+   "delta": -19.46827,
+   "delta_pct": -0.458,
+   "drift_atr": 5.33,
+   "latest_bar_ts": "2026-11-06T18:22:00+00:00",
+   "latest_bar_tf": "1m",
+   "reason": "price moved 5.33 ATR(15m) since this reference was computed \u2014 operational threshold 1.0 ATR (BB_REFRESH_DRIFT_ATR), not a trading rule"
+  }
+ },
+ "sides": {
+  "BUY": {
+   "side": "BUY",
+   "state": "WAIT",
+   "reason": "no BUY plan \u2014 last approved plan is 41h old \u2014 EXPIRED, wait for a fresh one",
+   "lane": ""
+  },
+  "SELL": {
+   "side": "SELL",
+   "state": "INVALID",
+   "reason": "last approved plan is 41h old \u2014 EXPIRED, wait for a fresh one",
+   "lane": ""
+  }
+ },
+ "side_rule": "per side, from the engine plan only: READY = plan READY and its order type is this side; INVALID = plan NO TRADE (both sides), or plan WAIT because this side's own plan expired or conflicts with bias; WAIT = otherwise. The reason is the engine's reason verbatim"
+}

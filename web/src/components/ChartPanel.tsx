@@ -11,7 +11,7 @@ import StudyReport, { ForecastMethod } from './StudyReport';
 import PatternReport, { PatternMethod } from './PatternReport';
 import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
-import { NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PatternPrimitive, buildPatternShapes, type PatternData, type PatternId } from '../patterns';
+import { NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PLAN_LEVELS, PatternPrimitive, buildPatternShapes, type PatternData, type PatternId } from '../patterns';
 import V18Panels from './V18Panels';
 import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
@@ -551,7 +551,9 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
             {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, and when">ⓘ method</button></div>
-            <div className="muted" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }} data-testid="plan-legend">{PLAN_LEGEND}</div>
+            <div className="muted" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }} data-testid="plan-legend" title={PLAN_LEGEND}>study plans (hypothetical) — the same in every study:{' '}
+              {PLAN_LEVELS.map((l) => <b key={l.name} style={{ color: l.hex, marginRight: 6 }} data-testid={`plan-level-${l.name.replace(/ /g, '-')}`}>┅ {l.name}</b>)}
+              · the tag before a label names the study, in its own colour · dashed and thinner than SignalMesh's own Entry / SL / TP</div>
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{PATTERN_NOTE}</div>
             <div className="menu-title" style={{ marginTop: 8 }}>Brother Sniper</div>
             <label title="the TradingView indicator, rule for rule, recalculated here on closed bars"><input type="checkbox" data-testid="ind-v18" checked={v18On} onChange={(e) => toggleInd(V18_ID, e.target.checked)} /> <span style={{ color: '#ffaa00' }}>━</span> {V18_NAME}</label>

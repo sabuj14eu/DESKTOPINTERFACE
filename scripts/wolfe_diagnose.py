@@ -37,7 +37,7 @@ if rows:
 
 print("\n== 2. REPLAY of wolfe() v1 on the recorder's current series (GET-only, nothing written) ==")
 from signalmesh_terminal import routes, studies as S, recorder as rec
-fun = collections.Counter(); per = []
+fun = collections.Counter(); per = []; fracs = []
 def funnel(b, atr):
     conf = S._by_confirmation(b, S.WW_L); piv = []; last = None; c = collections.Counter(); lags = []
     for j in range(len(b)):
@@ -61,6 +61,7 @@ def funnel(b, atr):
         c["DETECTED"] += 1; lags.append(j - x[4])
         entry = b[j]["c"]; sl = q[4]-sg*atr[j]*S.WW_SL_ATR; tp1 = min(q[3],epa) if bl else max(q[3],epa); tp2 = max(q[3],epa) if bl else min(q[3],epa)
         if not S._in_order("LONG" if bl else "SHORT", entry, sl, tp1, tp2): c["  of which refused: entry already past TP1 or SL at detection"] += 1
+        if tp1 != q[4]: fracs.append((entry - q[4]) / (tp1 - q[4]))
         if j < S.JOURNAL_WARMUP: c["  of which inside the 120-bar warm-up (never recorded)"] += 1
     return c, lags
 now = time.time(); alllags = []
@@ -77,4 +78,8 @@ for r in per: print(f"{r[0]:10} {r[1]:4} {r[2]:>5} {r[3]:>16} {r[4]:>9}  {r[5]}"
 print("\nFUNNEL over all series (first rule that rejected each five-pivot window):")
 for k, v in sorted(fun.items(), key=lambda kv: -kv[1]): print(f"  {v:>6}  {k}")
 if alllags: print(f"detection lag, bars after point 5: min {min(alllags)} median {sorted(alllags)[len(alllags)//2]} max {max(alllags)} (pivot strength {S.WW_L})")
+if fracs:
+    fs = sorted(fracs)
+    print(f"entry at detection, as a share of the way from point 5 to TP1 (0 = at point 5, 1 = TP1 already reached): "
+          f"p25 {fs[len(fs)//4]:.2f} median {fs[len(fs)//2]:.2f} p75 {fs[3*len(fs)//4]:.2f} · at or past TP1: {sum(1 for v in fs if v >= 1)} of {len(fs)}")
 print("series with zero detections:", sum(1 for r in per if r[4] == 0), "of", len(per), "· bars scanned in them:", sum(r[2] for r in per if r[4] == 0))
