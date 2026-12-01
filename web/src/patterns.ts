@@ -24,16 +24,24 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-s-range', name: 'Strategy 4 — Range mean reversion (VWAP ±2 SD, RSI, 4h ADX)', short: 'S4 Range revert', color: '#f97316', what: 'quiet 4h market, rejection of the weekly anchored VWAP ±2 SD band with RSI extreme: entry at close, SL, TP1 the VWAP, TP2 the opposite 1 SD; recorded (range-revert-v1, 1h)' },
 ];
 export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert' };
-// PLAN LINES — every study that draws an entry / SL / TP draws all of them in ITS OWN colour (the one in the menu and the
-// legend), so two studies on one chart can be told apart at a glance (Shyam, 2026-12-01). The line STYLE says which level:
-// entry solid and thicker, TP long dashes, SL dots. Display only; the levels themselves are not changed.
+// PLAN LINES — the line's COLOUR says the LEVEL and is the same in every study (Shyam, 2026-12-01: "the same colour
+// combination"): entry white, stop loss red, take profit green. WHICH STUDY drew the line is said by the small tag its label
+// starts with — the study's short name on the study's own colour, the colour beside its name in the menu and the legend.
+// They stay apart from SignalMesh's own Entry / SL / TP (ChartPanel COLORS: sky-blue / rose / violet, full-width price lines of
+// width 2 with a label on the price axis): a study's line is dashed, thinner, ends at the plan's expiry, carries the tag and
+// the word "hypothetical", and neither its white entry nor its green target is a SignalMesh colour. Display only.
 // The painter writes every colour as `rgba(${color},alpha)`, so a shape's colour is an "r,g,b" triplet, never a hex string: a hex
 // there is not a colour at all, the canvas silently keeps the colour of whatever was drawn before, and the label's text keeps the
 // label's own background (dark on dark). That is what the plan lines did when they were first given the studies' hex colours.
 export const rgbOf = (hex: string) => { const m = /^#([0-9a-f]{6})$/i.exec(hex); const n = m ? parseInt(m[1], 16) : 0xe2e8f0; return `${n >> 16},${(n >> 8) & 255},${n & 255}`; };
-export const planColor = (id: string) => rgbOf(PATTERN_STUDIES.find((x) => x.id === id)?.color ?? '#e2e8f0');
-export const PLAN_STYLE: Record<'entry' | 'SL' | 'TP1' | 'TP2', { dash?: number[]; width: number }> = { entry: { width: 2 }, SL: { dash: [2, 3], width: 1.4 }, TP1: { dash: [8, 4], width: 1.4 }, TP2: { dash: [8, 4], width: 1.4 } };
-export const PLAN_LEGEND = 'study plans: each study in its own colour · entry solid · TP long dashes · SL dots';
+export type PlanLevel = 'entry' | 'SL' | 'TP1' | 'TP2';
+export const PLAN_HEX = { entry: '#f1f5f9', sl: '#f87171', tp: '#4ade80' };
+export const PLAN_COLOR: Record<PlanLevel, string> = { entry: rgbOf(PLAN_HEX.entry), SL: rgbOf(PLAN_HEX.sl), TP1: rgbOf(PLAN_HEX.tp), TP2: rgbOf(PLAN_HEX.tp) };
+export const PLAN_STYLE: Record<PlanLevel, { dash: number[]; width: number }> = { entry: { dash: [6, 3], width: 1.6 }, SL: { dash: [2, 3], width: 1.4 }, TP1: { dash: [10, 4], width: 1.4 }, TP2: { dash: [10, 4], width: 1.4 } };
+export const PLAN_LEVELS = [{ name: 'entry', hex: PLAN_HEX.entry }, { name: 'stop loss', hex: PLAN_HEX.sl }, { name: 'take profit', hex: PLAN_HEX.tp }];
+export const PLAN_LEGEND = 'study plans (hypothetical): entry white · stop loss red · take profit green — the same in every study · the tag in front of a label names the study, in its own colour · dashed and thinner than SignalMesh\'s own Entry / SL / TP';
+/** The tag a study's label starts with: its short name, on its own colour. */
+export const studyTag = (id: string) => { const st = PATTERN_STUDIES.find((x) => x.id === id); return { tag: st?.short ?? id, tagColor: rgbOf(st?.color ?? '#e2e8f0') }; };
 // A Wolfe wave is known only when point 5 is a confirmed pivot, ten bars after it. By then price can already be beyond the first
 // target (or the stop): the journal refuses such an entry, and the chart says so instead of showing it as a plan like any other.
 export const WOLFE_GONE = 'price was already past the target or the stop when point 5 was confirmed — not recorded';
@@ -76,7 +84,7 @@ export interface PatternData {
 
 // ---- what gets painted
 export type PShape =
-  | { k: 'seg'; study: string; t0: number; p0: number; t1: number | null; p1: number; color: string; width?: number; dash?: number[]; label?: string; faded?: boolean }   // t1 null = to the right edge
+  | { k: 'seg'; study: string; t0: number; p0: number; t1: number | null; p1: number; color: string; width?: number; dash?: number[]; label?: string; faded?: boolean; tag?: string; tagColor?: string; level?: PlanLevel | 'target' | 'invalid' }   // t1 null = to the right edge; tag = the study's name on its own colour, before the label
   | { k: 'path'; study: string; pts: { t: number; p: number }[]; color: string; width?: number; dash?: number[]; label?: string; faded?: boolean }
   | { k: 'mark'; study: string; t: number; p: number; text: string; color: string; above: boolean; faded?: boolean }
   | { k: 'hbar'; study: string; lo: number; hi: number; frac: number; color: string; alpha: number };
@@ -96,6 +104,9 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     for (const p of pts) add({ k: 'mark', study, t: p.time, p: p.price, text: o.wrap ? o.wrap(p.name) : p.name, color, above: p.kind === 'H', faded: o.faded });
   };
 
+  // one entry / SL / TP line of a study's plan: the level's colour and dash, the study's tag
+  const plan = (study: PatternId, level: PlanLevel, t0: number, t1: number | null, v: number, label: string | undefined, faded?: boolean) =>
+    add({ k: 'seg', study, t0, p0: v, t1, p1: v, color: PLAN_COLOR[level], ...PLAN_STYLE[level], faded, label, level, ...(label ? studyTag(study) : {}) });
   const vp = d.vp;
   if (on('st-vp') && vp && vp.state === 'OK') {
     for (const r of vp.rows) if (r.volume > 0) add({ k: 'hbar', study: 'st-vp', lo: r.low, hi: r.high, frac: r.pct_of_max / 100, color: r.poc ? C.orange : r.in_value_area ? C.blue : C.grey, alpha: r.poc ? 0.55 : r.in_value_area ? 0.26 : 0.14 });
@@ -115,22 +126,24 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
   if (on('st-fib') && fb && fb.state === 'OK' && fb.a && fb.b && fb.c) {
     const dead = fb.status === 'INVALIDATED';
     poly('st-fib', [fb.a, fb.b, fb.c], C.grey, { dash: [4, 3], faded: dead, width: 1.2 });
-    for (const lv of fb.levels ?? []) add({ k: 'seg', study: 'st-fib', t0: fb.c.time, p0: lv.price, t1: null, p1: lv.price, color: C.fib, width: lv.ratio === 1 || lv.ratio === 1.618 ? 1.5 : 1, dash: lv.reached ? [2, 4] : undefined, faded: lv.reached || dead,
-      label: `FIB ${lv.ratio} · ${f(lv.price, dp)}${lv.reached ? ' ✓ reached' : ''}` });
-    add({ k: 'seg', study: 'st-fib', t0: fb.c.time, p0: fb.invalidation!, t1: null, p1: fb.invalidation!, color: C.red, dash: [2, 3], faded: dead, label: `fib ${dead ? 'INVALIDATED' : 'invalid on a close beyond'} C ${f(fb.invalidation!, dp)}` });
+    // a Fibonacci extension level is a TARGET: take-profit green in every study; reached = dotted and faded. C is where the set dies: stop red
+    for (const lv of fb.levels ?? []) add({ k: 'seg', study: 'st-fib', t0: fb.c.time, p0: lv.price, t1: null, p1: lv.price, color: PLAN_COLOR.TP1, width: lv.ratio === 1 || lv.ratio === 1.618 ? 1.5 : 1, dash: lv.reached ? [2, 4] : undefined, faded: lv.reached || dead,
+      level: 'target', ...studyTag('st-fib'), label: `FIB ${lv.ratio} · ${f(lv.price, dp)}${lv.reached ? ' ✓ reached' : ''}` });
+    add({ k: 'seg', study: 'st-fib', t0: fb.c.time, p0: fb.invalidation!, t1: null, p1: fb.invalidation!, color: PLAN_COLOR.SL, dash: PLAN_STYLE.SL.dash, faded: dead, level: 'invalid', ...studyTag('st-fib'),
+      label: `${dead ? 'INVALIDATED' : 'invalid on a close beyond'} C ${f(fb.invalidation!, dp)}` });
   }
   const w = d.wolfe;
   if (on('st-wolfe') && w) {
     const p = w.pattern ?? (w.developing ? null : w.last_finished);
     if (p) {
-      const faded = p.done; const q = p.points; const bull = p.direction === 'BULLISH'; const col = bull ? C.green : C.red;
+      const faded = p.done; const q = p.points; const bull = p.direction === 'BULLISH';
       const at = (a: Pt, b: Pt, t: number) => a.price + (b.price - a.price) * (t - a.time) / (b.time - a.time);
       poly('st-wolfe', q, C.purple, { faded, width: 1.8 });
       add({ k: 'seg', study: 'st-wolfe', t0: q[0].time, p0: q[0].price, t1: p.apex_time, p1: p.line_13_at_apex ?? at(q[0], q[2], p.apex_time), color: C.purple, dash: [5, 3], faded, label: 'line 1-3' });
       add({ k: 'seg', study: 'st-wolfe', t0: q[1].time, p0: q[1].price, t1: p.apex_time, p1: p.line_24_at_apex ?? at(q[1], q[3], p.apex_time), color: C.purple, dash: [5, 3], faded, label: 'line 2-4' });
-      add({ k: 'seg', study: 'st-wolfe', t0: q[0].time, p0: q[0].price, t1: p.apex_time, p1: p.epa, color: col, dash: [2, 3], faded, label: `target line 1-4 → EPA ${f(p.epa, dp)}` });
+      add({ k: 'seg', study: 'st-wolfe', t0: q[0].time, p0: q[0].price, t1: p.apex_time, p1: p.epa, color: PLAN_COLOR.TP2, dash: [2, 3], faded, level: 'target', label: `target line 1-4 → EPA ${f(p.epa, dp)}` });
       for (const [name, v] of [['entry', p.entry], ['SL', p.sl], ['TP1', p.tp1], ['TP2', p.tp2]] as const)
-        add({ k: 'seg', study: 'st-wolfe', t0: p.made_bar, p0: v, t1: p.expires_time, p1: v, color: planColor('st-wolfe'), ...PLAN_STYLE[name], faded, label: `Wolfe ${bull ? 'BUY' : 'SELL'} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}${p.entry_in_order === false ? ` · ${WOLFE_GONE}` : ''}` : ''}` });
+        plan('st-wolfe', name, p.made_bar, p.expires_time, v, `${bull ? 'BUY' : 'SELL'} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}${p.entry_in_order === false ? ` · ${WOLFE_GONE}` : ''}` : ''}`, faded);
     } else if (w.developing) {
       const q = w.developing.points;
       poly('st-wolfe', q, C.purple, { dash: [3, 4], faded: true, width: 1.4, wrap: (n) => `${n}?` });
@@ -144,9 +157,11 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     if (e.alternative) poly('st-elliott', e.alternative.points, C.grey, { dash: [3, 4], faded: true, width: 1.2, wrap: (n) => `alt ${n}` });
     poly('st-elliott', c.points, C.em, { width: 1.8, wrap: (n) => (n === '0' ? '0' : `(${n})`) });
     if (e.abc.length) poly('st-elliott', [c.points[c.points.length - 1], ...e.abc].map((p, i) => (i === 0 ? { ...p, name: '' } : p)), C.orange, { dash: [4, 3], width: 1.4 });
-    add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: c.invalidation, t1: null, p1: c.invalidation, color: C.red, dash: [2, 3], label: `Elliott ${c.wave === 6 ? 'wave-5 end' : 'invalid beyond'} ${f(c.invalidation, dp)}` });
-    add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: c.target_1, t1: null, p1: c.target_1, color: C.em, dash: [5, 3], label: `Elliott ${c.target_1_name} ${f(c.target_1, dp)}` });
-    add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: c.target_2, t1: null, p1: c.target_2, color: C.em, dash: [5, 3], label: `Elliott ${c.target_2_name} ${f(c.target_2, dp)}` });
+    // the invalidation is stop-like and the two targets are targets: the same red and green as every study's SL and TP, with the Elliott tag
+    add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: c.invalidation, t1: null, p1: c.invalidation, color: PLAN_COLOR.SL, dash: PLAN_STYLE.SL.dash, level: 'invalid', ...studyTag('st-elliott'),
+      label: `${c.wave === 6 ? 'wave-5 end' : 'invalid beyond'} ${f(c.invalidation, dp)} · hypothetical` });
+    for (const [name, v] of [[c.target_1_name, c.target_1], [c.target_2_name, c.target_2]] as const)
+      add({ k: 'seg', study: 'st-elliott', t0: lastT, p0: v, t1: null, p1: v, color: PLAN_COLOR.TP1, dash: PLAN_STYLE.TP1.dash, level: 'target', ...studyTag('st-elliott'), label: `target ${name} ${f(v, dp)} · hypothetical` });
   }
   const sw = d.swing;
   if (on('st-swing') && sw && sw.state === 'OK') {
@@ -159,8 +174,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     }
     if (open) {
       for (const [name, v] of [['entry', open.entry], ['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
-        add({ k: 'seg', study: 'st-swing', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: planColor('st-swing'), ...PLAN_STYLE[name],
-          label: `Swing ${open.signal_word} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${open.status}` : ''}` });
+        plan('st-swing', name, open.made_bar, open.expires_time, v, `${open.signal_word} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${open.status}` : ''}`);
     }
   }
   const zz = d.zigzag;
@@ -175,11 +189,10 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     const open = [...zz.plans].reverse().find((x) => !x.done) ?? null;
     for (const x of zz.plans) if (x !== open) add({ k: 'mark', study: 'st-zigzag', t: x.made_bar, p: x.side === 'LONG' ? x.zone_high : x.zone_low, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
     if (open) {
-      const col = planColor('st-zigzag');
-      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_high, t1: open.expires_time, p1: open.zone_high, color: col, width: 2, label: `BEST ${open.side === 'LONG' ? 'BUY' : 'SELL'} ZONE ${f(open.zone_low, dp)}–${f(open.zone_high, dp)} · ${open.status} · hypothetical` });
-      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_low, t1: open.expires_time, p1: open.zone_low, color: col, width: 2 });
+      plan('st-zigzag', 'entry', open.made_bar, open.expires_time, open.zone_high, `BEST ${open.side === 'LONG' ? 'BUY' : 'SELL'} ZONE ${f(open.zone_low, dp)}–${f(open.zone_high, dp)} · ${open.status} · hypothetical`);
+      plan('st-zigzag', 'entry', open.made_bar, open.expires_time, open.zone_low, undefined);
       for (const [name, v] of [['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
-        add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: col, ...PLAN_STYLE[name], label: `ZigZag ${name} ${f(v, dp)} · hypothetical` });
+        plan('st-zigzag', name, open.made_bar, open.expires_time, v, `${name} ${f(v, dp)} · hypothetical`);
     }
   }
   for (const [pid, sid] of Object.entries(STRATEGY_OF) as [PatternId, string][]) {
@@ -189,12 +202,10 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     const open = [...sd.plans].reverse().find((x) => !x.done) ?? null;
     for (const x of sd.plans) if (x !== open) add({ k: 'mark', study: pid, t: x.made_bar, p: x.side === 'LONG' ? x.zone_low : x.zone_high, text: `${x.side === 'LONG' ? 'BUY' : 'SELL'} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
     if (open) {
-      const col = planColor(pid); const short = PATTERN_STUDIES.find((s) => s.id === pid)?.short ?? sid;
-      add({ k: 'seg', study: pid, t0: open.made_bar, p0: open.zone_high, t1: open.expires_time, p1: open.zone_high, color: col, width: 2,
-        label: `${short} ${open.word} ${open.zone_low === open.zone_high ? f(open.zone_low, dp) : `${f(open.zone_low, dp)}–${f(open.zone_high, dp)}`} · ${open.status} · hypothetical` });
-      if (open.zone_low !== open.zone_high) add({ k: 'seg', study: pid, t0: open.made_bar, p0: open.zone_low, t1: open.expires_time, p1: open.zone_low, color: col, width: 2 });
+      plan(pid, 'entry', open.made_bar, open.expires_time, open.zone_high, `${open.word} ${open.zone_low === open.zone_high ? f(open.zone_low, dp) : `${f(open.zone_low, dp)}–${f(open.zone_high, dp)}`} · ${open.status} · hypothetical`);
+      if (open.zone_low !== open.zone_high) plan(pid, 'entry', open.made_bar, open.expires_time, open.zone_low, undefined);
       for (const [name, v] of [['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
-        add({ k: 'seg', study: pid, t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: col, ...PLAN_STYLE[name], label: `${short} ${name} ${f(v, dp)} · hypothetical` });
+        plan(pid, name, open.made_bar, open.expires_time, v, `${name} ${f(v, dp)} · hypothetical`);
     }
   }
   return { shapes, counts };
@@ -231,13 +242,17 @@ export class PatternPrimitive implements ISeriesPrimitive<Time> {
       const W = mediaSize.width, H = mediaSize.height;
       const y = (v: number) => p.series.priceToCoordinate(v);
       const placed: [number, number, number, number][] = [];
-      const text = (label: string, x: number, yy: number, color: string, faded?: boolean, force?: boolean) => {
+      // a label; with `tag`, it starts with the study's name on the study's own colour (dark text), then the label in the line's colour
+      const text = (label: string, x: number, yy: number, color: string, faded?: boolean, force?: boolean, tag?: string, tagColor?: string) => {
         ctx.font = '10px ui-monospace, Menlo, monospace';
-        const w = ctx.measureText(label).width + 8; const bx = Math.max(2, Math.min(W - w - 2, x)); const by = Math.max(2, Math.min(H - 14, yy - 7));
+        const tw = tag ? ctx.measureText(tag).width + 8 : 0;
+        const w = ctx.measureText(label).width + 8 + tw; const bx = Math.max(2, Math.min(W - w - 2, x)); const by = Math.max(2, Math.min(H - 14, yy - 7));
         if (!force && placed.some(([a, b, c, d]) => bx < a + c && bx + w > a && by < b + d && by + 13 > b)) return;
         placed.push([bx, by, w, 13]);
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(11,18,32,.85)'; ctx.fillRect(bx, by, w, 13);
-        ctx.fillStyle = `rgba(${color},${faded ? 0.6 : 1})`; ctx.textBaseline = 'middle'; ctx.fillText(label, bx + 4, by + 7);
+        if (tag) { ctx.fillStyle = `rgba(${tagColor ?? color},${faded ? 0.55 : 0.95})`; ctx.fillRect(bx, by, tw, 13); ctx.fillStyle = 'rgba(11,18,32,1)'; ctx.fillText(tag, bx + 4, by + 7); }
+        ctx.fillStyle = `rgba(${color},${faded ? 0.6 : 1})`; ctx.fillText(label, bx + tw + 4, by + 7);
       };
       ctx.save();
       for (const s of this.shapes) {
@@ -255,7 +270,7 @@ export class PatternPrimitive implements ISeriesPrimitive<Time> {
           if (xa == null || xb == null || ya == null || yb == null) continue;
           if (Math.max(xa, xb) < 0 || Math.min(xa, xb) > W) continue;
           ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xb, yb); ctx.stroke();
-          if (s.label) { const lw = ctx.measureText(s.label).width; text(s.label, Math.min(xb, W) - lw - 14 - (s.t1 == null ? W * 0.27 : 0), yb - 8, s.color, s.faded); }
+          if (s.label) { ctx.font = '10px ui-monospace, Menlo, monospace'; const lw = ctx.measureText(s.label).width + (s.tag ? ctx.measureText(s.tag).width + 8 : 0); text(s.label, Math.min(xb, W) - lw - 14 - (s.t1 == null ? W * 0.27 : 0), yb - 8, s.color, s.faded, false, s.tag, s.tagColor); }
         } else if (s.k === 'path') {
           let started = false, lx = 0, ly = 0;
           ctx.beginPath();

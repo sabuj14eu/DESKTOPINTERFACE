@@ -19,6 +19,6 @@ describe('zigzag on the chart', () => {
     expect(live && live.k === 'seg' && live.dash).toBeTruthy();
     const labels = shapes.map((s) => ('label' in s ? s.label ?? '' : ''));
     expect(labels.some((l) => l.startsWith('BEST BUY ZONE 103.82–105.00'))).toBe(true);
-    expect(['SL', 'TP1', 'TP2'].every((n) => labels.some((l) => l.startsWith(`ZigZag ${n}`) && l.includes('hypothetical')))).toBe(true);
+    expect(['SL', 'TP1', 'TP2'].every((n) => labels.some((l) => l.startsWith(`${n} `) && l.includes('hypothetical')))).toBe(true);
   });
 });
