@@ -24,14 +24,14 @@ limit_min, detail} exactly as the engine reported them.
 | `GET /signals/{signal_id}` | **signal information**: `origin` (each value with the field it was read from, `UNKNOWN` otherwise), `validation`, `invalidation`, `lifecycle` (six stage rows), `execution`, `is_broker_execution` | signals, trades |
 | `GET /trades?status=all\|open\|closed` | `TradeRow[]` (+ `signal_id`, `account_masked`, `ticket` when the journal row carries them) | trades |
 | `GET /accounts` | **account-contract-v1**: `accounts` (connected, selectable), `disconnected`, `mode` (`PER_ACCOUNT` \| `PORTFOLIO_TOTAL`), `note`, `default` | `SMT_ACCOUNTS_PATH` (default `/api/v1/accounts`), else portfolio |
-| `GET /account?id` | one account: `account`, `positions`, `orders`, `closed`, each with its `*_source` | accounts row, trades |
+| `GET /account?id` | one account: `account`, and the FOUR position kinds each with `state`, `count` (null = not known, never 0), `rows`, `source`: `broker_positions`, `broker_orders`, `journal_positions`, `journal_orders` (**position-source-v1**); `closed`; the older `positions`, `orders`, `counts` keep their meaning (the rows on screen) with `positions_kind` / `orders_kind` naming which kind they are | accounts row, trades |
 | `GET /performance` | stats, portfolio, ea_performance (verbatim) | stats, portfolio, ea/performance |
 | `GET /news?symbol` | news-state board, facts, macro scorecard summary, events next 12 h | news/state, news/facts, macro/scorecard, snapshot |
 | `GET /outlook?symbol` | **outlook-views-v1** — SignalMesh's Market Outlook, reshaped only: `state` (`OK` \| `NOT_BUILT`), `plain`, `read` (the three answers and every level), `overview[]`, `track`, `decimals` | market/outlook |
 | `GET /call-ledger` | **outlook-views-v1** — the system's own calls: `state`, `plain`, `definition`, `board`, `rows[]` | ledger/system |
 | `GET /turning-points` | **outlook-views-v1** — the Turning Point test record: `state`, `plain`, `overall`, `gate`, `question`, `cells[]` (stored rows never asked for) | turning-points |
 | `GET /sources` | per symbol × tf feed freshness, evidence sources, price_source words | candles, sources/evidence |
-| `GET /system` | adapter, upstream readiness, portfolio, macro engine state, execution flags | readyz, portfolio, macro/engine |
+| `GET /system` | adapter, upstream readiness, portfolio, macro engine state, `macro_reading` (the macro words with what they are ready for), `execution` (+ `gates`, `readiness`), `readiness` (five rows, **readiness-v1**) | readyz, portfolio, macro/engine, accounts, trades, signals?system=v18 |
 | `GET /execution/modes` | Manual AVAILABLE · MT5 DISABLED · cTrader NOT_CONFIGURED, each with its account types; the gates (all NOT BUILT); the Phase 6 rules | — |
 | `POST /execution/ticket {symbol, mode}` | Mode A: pending-order text when the engine says READY, else `available:false` with the engine's word | snapshot |
 | `POST /execution/place` | **always 403** in this phase | — |
@@ -125,6 +125,44 @@ Broker truth only. Two sources, in this order:
 2. **Fallback** — the route answers 404: SignalMesh's `/api/v1/portfolio`, which is ONE total over every reporting account (`balance, equity, free_margin, floating_pnl, accounts, online`). With one account it is that account. With several it is a single entry marked `combined: true`, attributed to no account.
 
 Rules: a key the row does not carry is `null` and the UI prints **NOT AVAILABLE**; nothing is derived (used margin is *not* equity − free margin); DEMO / LIVE only from the broker's word (`trade_mode` 0 demo, 2 real), else UNKNOWN; the full account number never reaches the browser (masked `••••1234`, opaque `id`); `field_sources` names the upstream field per value. Only `connection == ONLINE` accounts are selectable. Journal rows are shown under an account only when they carry that account's number, or when there is exactly one account; otherwise nothing is shown rather than mixed.
+
+## account-snapshot-v1 — the reporter's heartbeat and the balance / equity snapshot are two times
+
+`AccountView.last_heartbeat` = when the MT5 reporter last reached SignalMesh. `snapshot_at` = when the balance / equity shown were stored, with `snapshot_basis`:
+
+* `FIELD` — the row names a snapshot time of its own (`account_snapshot_at`, `snapshot_at`, `balance_updated_at`, `updated_at` …). SignalMesh sends none today.
+* `SAME_HEARTBEAT` — only on SignalMesh's own `/api/v1/accounts`: its `POST /api/v1/heartbeat/account` writes balance, equity, free margin, floating P/L and the heartbeat time in one request, no other route writes either, and its reporter sends that request only after the broker terminal answered `account_info()`. The heartbeat time is therefore shown as the snapshot time **and named as its source**. It is SignalMesh's receive clock, not the broker's.
+* `NOT_SENT` — anything else (the portfolio fallback, another accounts route, no heartbeat time, a row with no figure). The UI prints **NOT SENT BY SIGNALMESH**; no time is guessed.
+
+`connection` ONLINE / OFFLINE is SignalMesh's `online`: the reporter's heartbeat inside SignalMesh's own window. `connection_basis` says so; the UI prints REPORTER HEARTBEAT ONLINE, never a bare ONLINE. It is not a broker connection test.
+
+## position-source-v1 — four kinds, never merged
+
+| Kind | Exists when | Otherwise |
+|---|---|---|
+| broker-confirmed open positions | the account row itself carries a `positions` list (the reporter's whole set from the broker terminal) → `state REPORTED`, `count` = its length (0 allowed: a reported empty set is the only broker zero) | `state NOT_AVAILABLE`, `count null`, "NOT AVAILABLE — SignalMesh sends no broker-confirmed positions" |
+| broker-confirmed pending orders | the same, `orders` list | the same, "… pending orders" |
+| SignalMesh journal positions | `/api/v1/trades` rows with status `open` attributed to this account → `state OK`, `count` | `NOT_ATTRIBUTABLE` or `ERROR`, `count null` |
+| SignalMesh journal orders | the same, status `pending` | the same |
+
+A journal row is the last status the reporter posted for one ticket. The journal is SignalMesh's record, not the broker's current set: a ticket the broker dropped stays `open` there until something retires it, and an empty list is not a broker statement of "none". So a journal count is never printed under a broker heading, and a missing broker figure is never 0.
+
+## readiness-v1 — READY is always said of something
+
+* **Macro engine** (`macro_reading`): SignalMesh's `/api/v1/macro/engine` `snap_ready` / `snap_state`, printed as "Macro engine: READY (analysis data only — not an execution state) · snapshot FRESH". Never an execution state.
+* **Plan state**: `DecisionView.summary` READY / WAIT / INVALIDATED is headed "SignalMesh plan state · not execution readiness".
+* **Execution** (`execution.readiness` on `/health`, `/system`, `/execution/modes`): counted from the gate list and `can_place`. `NOT READY` while any gate is NOT BUILT; the best word that exists is `NOT VERIFIED` — there is no execution READY in the code.
+* **Readiness summary** (`/system` `readiness.rows`, each with `state`, `detail`, `fact`):
+
+| Row | Words | Driven by |
+|---|---|---|
+| Account heartbeat | NOT AVAILABLE · WARNING (no account inside the window) · PARTIAL · OK (every account inside the window AND every row names its own snapshot time) | `/api/v1/accounts` `online`, `last_heartbeat`, a snapshot field |
+| Broker position reconciliation | NOT VERIFIED (always: no broker set is sent, and the reconciliation gate is NOT BUILT) | a `positions` / `orders` list on the account row; the gate |
+| V18 account connectivity | HEARTBEAT ONLINE · WARNING (its account outside the window, or not identifiable while some account is) · UNKNOWN | the account whose `/api/v1/trades` rows are linked to a v18 signal (`/api/v1/signals?system=v18`), then its `online` |
+| Execution safety gates | NOT READY while any gate is NOT BUILT | `brokers/base.GATES`, `can_place` |
+| Live trading readiness | NOT READY while any row above blocks; never READY | the four rows above |
+
+`tests/test_execution_pins.py` pins the gate names, NOT BUILT everywhere, and the exact `place()` refusal.
 
 ## Signal information — the five stages
 

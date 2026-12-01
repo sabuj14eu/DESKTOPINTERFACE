@@ -52,7 +52,7 @@
 | Performance | `/api/v1/stats`, `/api/v1/portfolio`, `/api/v1/ea/performance` | verbatim |
 | News & events | `/api/v1/news/state`, `/api/v1/news/facts`, `/api/v1/macro/scorecard` | verbatim |
 | Data sources | candles freshness per tf, `/api/v1/sources/evidence` | verbatim |
-| System health | `/readyz`, `/api/v1/portfolio`, `/api/v1/macro/engine` | verbatim |
+| System health | `/readyz`, `/api/v1/portfolio`, `/api/v1/macro/engine`, `/api/v1/accounts`, `/api/v1/trades`, `/api/v1/signals?system=v18` | verbatim, plus the readiness rows (readiness-v1: each computed from those reads, none can read READY) |
 
 ## Why not fork OpenCharts / Superior Trade / OpenTerminal
 

@@ -149,3 +149,13 @@ decision, with Shyam — it is a change to what the engine sees, so it is not a 
 **How to confirm afterwards, on the box:** `scripts/acceptance.sh`, section "candle coverage (GOLD, SILVER)". During a
 break it must read "The 15m series reaches as far as the closed 1m bars cover", not "is OVER but NOT stored".
 
+## Appendix — what the terminal labels NOT SENT / NOT AVAILABLE, and the append-only field that would lift each
+
+Read from the platform's code (`app/routers/api_v1.py`, `app/models/trading.py`, `agents/mt5_reporter/mt5_reporter.py`). Nothing was changed there; these are proposals for the platform window, each append-only.
+
+| Terminal line today | Why | What the platform would add |
+|---|---|---|
+| Balance / equity snapshot: shown as the heartbeat time, "same heartbeat" (row reads PARTIAL) | `POST /api/v1/heartbeat/account` writes the figures and `last_heartbeat_at` together, but no field says so, and the body's `balance` / `equity` default to 0.0 | `GET /api/v1/accounts` → `account_snapshot_at` (ISO time of the last heartbeat that carried `account_info()` figures; null if never). Optionally the reporter's own `broker_time` |
+| Broker-confirmed open positions / pending orders: NOT AVAILABLE | `/api/v1/accounts` sends no position set; `/api/v1/trades` is a per-ticket journal (`mt5.positions_get() or []` cannot tell "none" from "the call failed") | reporter: send the whole set with the account heartbeat (`positions`, `orders`, or at least `positions_total`, `orders_total`, null when the call failed). `GET /api/v1/accounts` → `positions`, `orders` (lists), `positions_as_of` |
+| A journal row's own freshness is not shown | `Trade.updated_at` (last re-post by the reporter) exists but is not on the read route | `GET /api/v1/trades` → `updated_at` |
+| V18 account connectivity: identified only through journal rows linked to a v18 signal | the account rows name no role | `GET /api/v1/accounts` → `account_name` (already a column) or `role` |
