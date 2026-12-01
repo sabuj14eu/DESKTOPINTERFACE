@@ -91,6 +91,10 @@ class Settings(BaseSettings):
     # and nothing else. Generated on the box, written to both .env files, never printed. Empty = that door is closed.
     v18_collect_key: str = ""
     v18_inputs: str = ""                  # JSON object of Pine input overrides, e.g. {"pbEnable": false}
+    # The CORRECTED engines that run and record beside the v18.12 port, each as its own population (docs/V18.md):
+    # "v18.13" (five named corrections) is on; "v18.13+pb_fill" (the PULLBACK resting-limit design change) is added only
+    # by naming it: "v18.13,v18.13+pb_fill". Empty = only the Pine port runs. They reuse the bars the port loaded.
+    v18_variants: str = "v18.13"
 
     env: str = "development"
     cors_origins: str = ""

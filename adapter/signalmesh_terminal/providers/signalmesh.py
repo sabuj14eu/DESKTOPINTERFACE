@@ -80,6 +80,11 @@ class SignalMeshProvider:
     def news_facts(self, symbol: str) -> dict:
         return self._get("/api/v1/news/facts", {"symbol": symbol})
 
+    def news_calendar(self, hours_back: int, hours_ahead: int) -> dict:
+        """The economic calendar as the platform stores it (news-calendar-v1, platform 5.236; a 404 = an older build).
+        No impact filter is sent: the terminal shows every row and filters on screen."""
+        return self._get("/api/v1/news/calendar", {"hours_back": hours_back, "hours_ahead": hours_ahead})
+
     def macro_scorecard(self) -> dict:
         return self._get("/api/v1/macro/scorecard")
 

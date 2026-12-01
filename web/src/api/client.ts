@@ -49,6 +49,7 @@ export const api = {
   trades: (status: string) => call<{ as_of: string; source: string; kind?: string; scope?: string; rows: TradeRow[] }>(`/api/terminal/trades?status=${status}`),
   performance: () => call<{ as_of: string; stats: Record<string, unknown>; portfolio: Record<string, unknown>; ea_performance: Record<string, unknown>; evidence_law: string; senders?: import('../components/SenderCards').SenderCards }>('/api/terminal/performance'),
   news: (symbol: string) => call<Record<string, unknown>>(`/api/terminal/news?symbol=${encodeURIComponent(symbol)}`),
+  calendar: (symbol: string) => call<import('../events').CalendarData>(`/api/terminal/calendar?symbol=${encodeURIComponent(symbol)}`),
   sources: () => call<Record<string, unknown>>('/api/terminal/sources'),
   signal: (id: string) => call<SignalDetail>(`/api/terminal/signals/${encodeURIComponent(id)}`),
   accounts: () => call<Accounts>('/api/terminal/accounts'),
@@ -60,6 +61,12 @@ export const api = {
   forecastDaily: (symbol: string) => call<import('../forecast').DailyForecast>(`/api/terminal/forecast/daily?symbol=${encodeURIComponent(symbol)}`),
   forecastRanking: (symbol: string) => call<import('../forecast').Ranking>(`/api/terminal/forecast/ranking?symbol=${encodeURIComponent(symbol)}`),
   v18: (symbol: string, tf: string) => call<import('../v18').V18Data>(`/api/terminal/v18?symbol=${encodeURIComponent(symbol)}&tf=${tf}`),
+  // a CORRECTED engine's fires and tables for the same bars (v18.13): its own population, no drawing, no TradingView twin
+  v18Engine: (symbol: string, tf: string, engine: string) => call<import('../v18').V18EngineData>(`/api/terminal/v18?symbol=${encodeURIComponent(symbol)}&tf=${tf}&engine=${encodeURIComponent(engine)}`),
+  // the Decision panel's card: the newest recorded fire of each kind, per engine — read from the record, not from the chart
+  v18Latest: (symbol: string) => call<import('../v18').V18Latest>(`/api/terminal/v18/latest?symbol=${encodeURIComponent(symbol)}`),
+  // the fire RECORD (what the server-side recorder wrote, LIVE or BACKFILL) of one engine — never two engines in one answer
+  v18Signals: (symbol: string, engine = '', limit = 50) => call<import('../v18').V18Record>(`/api/terminal/v18/signals?symbol=${encodeURIComponent(symbol)}&limit=${limit}${engine ? `&engine=${encodeURIComponent(engine)}` : ''}`),
   journal: () => call<import('../components/JournalTab').JournalView>('/api/terminal/journal?limit=300'),
   system: () => call<Record<string, unknown>>('/api/terminal/system'),
   limitChecklist: (symbol: string) => call<import('../components/LimitChecklistTab').LimitChecklist>(`/api/terminal/limit-checklist?symbol=${encodeURIComponent(symbol)}`),

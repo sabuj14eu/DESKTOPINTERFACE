@@ -30,6 +30,32 @@ await p.reload(); await p.waitForSelector('[data-testid=v18-table-main]', { time
 ok(await p.$eval('[data-testid=v18-table-main]', (e) => !e.classList.contains('folded')), 'table state is remembered after a reload');
 await p.click('[data-testid=v18-info]');
 ok(/PARITY IS NOT PROVEN/.test(await p.textContent('[data-testid=v18-info-panel]')), 'the data & parity panel states what is not proven');
+// v18.12 (the Pine as it is) beside v18.13 (corrected): each list under its own name; what is not proven is stated
+const truth = await p.textContent('[data-testid=v18-truth]');
+ok(/v18\.12 — the Pine as it is: parity with TradingView is NOT proven/.test(truth) && /v18\.13 — corrected: it has NO TradingView twin/.test(truth) && /Nothing is sent anywhere/.test(truth),
+  'data & parity states: v18.12 parity not proven, v18.13 has no TradingView twin, nothing is sent');
+ok((await p.textContent('[data-testid=v18-engine]')) === 'tables + drawing: the Pine as it is', 'the dock says which engine the tables and drawing belong to');
+await p.click('[data-testid=v18-info]'); await p.click('[data-testid=v18-fires]');
+await p.waitForSelector('[data-testid=v18-fires-diff]', { timeout: 30000 });
+const l12 = await p.textContent('[data-testid=v18-fires-v1812]'), l13 = await p.textContent('[data-testid=v18-fires-v1813]');
+ok(/^v18\.12 — the Pine as it is/.test(l12) && /engine v18\.12-terminal-1/.test(l12) && !/v18\.13/.test(l12), 'the v18.12 fire list is labelled the Pine as it is');
+ok(/^v18\.13 — corrected \(no TradingView twin\)/.test(l13) && /engine v18\.13-terminal-1/.test(l13) && /corrections: dxy_squelch, ny_trap, tickers, trend_age, whitelist_exact/.test(l13),
+  'the v18.13 fire list is labelled corrected, with its corrections');
+ok(/PULLBACK: v18\.12 \d+ · v18\.13 \d+ · identical \d+/.test(await p.textContent('[data-testid=v18-fires-diff]')), 'the two engines are counted side by side');
+await p.click('[data-testid=v18-fires]');
+// the Decision panel's card reads the fire RECORD: it is there with the chart's v18 indicator switched OFF
+await p.click('[data-testid=chart-indicators]'); await p.click('[data-testid=ind-v18]'); await p.keyboard.press('Escape');
+ok(!(await p.$('[data-testid=v18-layer]')), 'the v18 indicator is switched off');
+const leave = await p.$('[data-testid=chart-full-exit]');      // leave the full-screen chart: the Decision panel is beside it
+if (leave) await leave.click();
+await p.waitForSelector('[data-testid="v18card-v18.12"]', { state: 'attached', timeout: 90000 });
+const card = await p.textContent('[data-testid=v18-card]');
+ok(/Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent\./.test(card), 'the Decision panel card says what it is');
+ok(/v18\.12 — the Pine as it is/.test(await p.textContent('[data-testid="v18card-v18.12"]')) && /v18\.13 — corrected \(no TradingView twin\)/.test(await p.textContent('[data-testid="v18card-v18.13"]')),
+  'the card shows v18.12 and v18.13 as two labelled blocks');
+ok(/PULLBACK/.test(await p.textContent('[data-testid="v18card-v18.12-PULLBACK"]')) && /SMART SCALP/.test(await p.textContent('[data-testid="v18card-v18.12-SMART_SCALP"]')),
+  'each block shows a PULLBACK and a SMART SCALP line (a fire, or "no fire recorded")');
+ok(await p.$eval('[data-testid=v18-card]', (e) => e.querySelectorAll('button, a, input').length === 0 && !e.closest('[data-testid=brain-plan]')), 'the card has no control and is not inside the SignalMesh plan card');
 ok(errs.length === 0, `no page errors ${JSON.stringify(errs)}`);
 await b.close();
 console.log(fails ? `${fails} FAIL` : 'v18: all PASS');

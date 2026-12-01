@@ -110,7 +110,8 @@ export default function App() {
   const chartEl = (
     <ChartPanel series={candles.data} seriesErr={errOf(candles.error)} decision={decision.data} signals={signals.data?.rows ?? []} symbol={sym} tf={tf} coverage={coverage.data} live={live.data && live.data.symbol === sym && live.data.tf === tf ? live.data : null}
       opts={ws.chart} onOpts={setChart} bars={ws.bars} onBars={(n) => patch({ bars: n })} indicators={ws.indicators} onIndicators={(ids) => patch({ indicators: ids })} smc={ws.smc} onSmc={(n) => patch({ smc: n })} fc={ws.fc} onFc={(n) => patch({ fc: n })} onSymbol={pick}
-      full={full} onFull={() => patch({ full: !ws.full })} onSignal={setSignalId} compact={mobile} />);
+      full={full} onFull={() => patch({ full: !ws.full })} onSignal={setSignalId} compact={mobile}
+      onEvents={() => { patch({ full: false, tab: 'News & Events', bottom: { ...ws.bottom, open: true, h: Math.max(ws.bottom.h, 320) } }); if (mobile) setMview('trade'); }} />);
   const panelEl = <TradingPanel d={decision.data} err={errOf(decision.error)} health={health.data} onTicket={() => setTicket(true)} onSignal={setSignalId} />;
   // ASK AI: the chart as it stands (loaded range + the levels drawn) goes with each question — never a picture
   const dec = decision.data && decision.data.symbol === sym ? decision.data : null;
