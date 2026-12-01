@@ -129,21 +129,27 @@ function Models({ data, onChange }: { data: AIModels | null; onChange: () => voi
   return (
     <div className="ai-models">
       {data && <div className="note">{data.leaves_box}</div>}
-      <table className="grid" data-testid="ai-models">
-        <thead><tr><th>Model</th><th>Provider</th><th>Key</th><th>On</th><th>Today / limit</th><th>Last test</th><th /></tr></thead>
-        <tbody>{(data?.models ?? []).map((m) => (
-          <tr key={m.id}>
-            <td><b>{m.label}</b>{m.label !== m.model && <div className="dim">{m.model}</div>}</td><td>{m.provider}</td>
-            <td title="the key is stored encrypted by SignalMesh and never shown, not even in part">{m.key_stored ? 'stored' : 'none'}</td>
-            <td><input type="checkbox" checked={m.enabled} disabled={busy} aria-label={`switch ${m.label}`} onChange={(e) => act(() => ai.updateModel(m.id, { enabled: e.target.checked }), e.target.checked ? 'switched on' : 'switched off')} /></td>
-            <td>{m.calls_today} / <input type="number" min={1} max={1000} defaultValue={m.daily_limit} style={{ width: 60 }} aria-label="daily limit"
-              onBlur={(e) => { const n = Number(e.target.value); if (n !== m.daily_limit) act(() => ai.updateModel(m.id, { daily_limit: n }), 'limit saved'); }} /></td>
-            <td className="dim">{m.last_test || '—'}</td>
-            <td><button disabled={busy} onClick={() => act(() => ai.testModel(m.id), 'tested')}>Test</button>{' '}
-              <button disabled={busy} onClick={() => { const k = window.prompt(`New API key for ${m.label} (it goes to SignalMesh only)`); if (k) act(() => ai.updateModel(m.id, { api_key: k.trim() }), 'key replaced'); }}>New key</button>{' '}
-              <button disabled={busy} onClick={() => { if (window.confirm(`Delete ${m.label}? Its key is wiped; its recorded plans stay.`)) act(() => ai.deleteModel(m.id), 'deleted'); }}>Delete</button></td>
-          </tr>))}</tbody>
-      </table>
+      {/* cards, not a table: the right panel is narrow, and on a phone narrower still */}
+      <div data-testid="ai-models" className="ai-model-list">
+        {data && !data.models.length && <div className="note dim">No model stored yet.</div>}
+        {(data?.models ?? []).map((m) => (
+          <div key={m.id} className={'ai-model' + (m.enabled ? '' : ' off')} data-testid="ai-model-row">
+            <div className="ai-model-top"><b>{m.label}</b> <span className="dim">{m.provider}{m.label !== m.model ? ` · ${m.model}` : ''}</span>
+              <span style={{ flex: 1 }} />
+              <label className="ai-switch"><input type="checkbox" checked={m.enabled} disabled={busy} aria-label={`switch ${m.label}`} onChange={(e) => act(() => ai.updateModel(m.id, { enabled: e.target.checked }), e.target.checked ? 'switched on' : 'switched off')} /> {m.enabled ? 'on' : 'off'}</label></div>
+            <div className="ai-model-facts">
+              <span title="the key is stored encrypted by SignalMesh and never shown, not even in part">key <b>{m.key_stored ? 'stored' : 'none'}</b></span>
+              <span>today <b>{m.calls_today}</b> of <input type="number" min={1} max={1000} defaultValue={m.daily_limit} style={{ width: 58 }} aria-label="daily limit"
+                onBlur={(e) => { const n = Number(e.target.value); if (n !== m.daily_limit) act(() => ai.updateModel(m.id, { daily_limit: n }), 'limit saved'); }} /> calls</span>
+            </div>
+            <div className="ai-model-test" data-testid="ai-last-test">last test: <span className={m.last_test.startsWith('OK') ? 'good' : m.last_test ? 'bad' : 'dim'}>{m.last_test || 'not tested yet'}</span></div>
+            <div className="ai-model-btns">
+              <button disabled={busy} onClick={() => act(() => ai.testModel(m.id), 'tested')}>Test</button>
+              <button disabled={busy} onClick={() => { const k = window.prompt(`New API key for ${m.label} (it goes to SignalMesh only)`); if (k) act(() => ai.updateModel(m.id, { api_key: k.trim() }), 'key replaced'); }}>New key</button>
+              <button disabled={busy} onClick={() => { if (window.confirm(`Delete ${m.label}? Its key is wiped; its recorded plans stay.`)) act(() => ai.deleteModel(m.id), 'deleted'); }}>Delete</button>
+            </div>
+          </div>))}
+      </div>
       <fieldset className="ai-add" data-testid="ai-add">
         <legend>Add a model</legend>
         <label>Provider <select value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })} aria-label="Provider">
