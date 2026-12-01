@@ -159,3 +159,19 @@ Read from the platform's code (`app/routers/api_v1.py`, `app/models/trading.py`,
 | Broker-confirmed open positions / pending orders: NOT AVAILABLE | `/api/v1/accounts` sends no position set; `/api/v1/trades` is a per-ticket journal (`mt5.positions_get() or []` cannot tell "none" from "the call failed") | reporter: send the whole set with the account heartbeat (`positions`, `orders`, or at least `positions_total`, `orders_total`, null when the call failed). `GET /api/v1/accounts` → `positions`, `orders` (lists), `positions_as_of` |
 | A journal row's own freshness is not shown | `Trade.updated_at` (last re-post by the reporter) exists but is not on the read route | `GET /api/v1/trades` → `updated_at` |
 | V18 account connectivity: identified only through journal rows linked to a v18 signal | the account rows name no role | `GET /api/v1/accounts` → `account_name` (already a column) or `role` |
+
+## Read added — `GET /api/v1/news/calendar` (news-calendar-v1, platform 5.236)
+
+The terminal reads the economic calendar for the chart's event marks and the News & Events table (terminal contract:
+`docs/DATA_CONTRACT.md`, terminal-calendar-v1). GET only, with the adapter's API key, `hours_back` / `hours_ahead` only
+(no `impact` filter), cached for three minutes. A 404 is shown as "this SignalMesh build has no calendar route".
+
+What the route does not send, and how the terminal shows that today — each would be an append-only field, for the
+platform window to decide:
+
+| Not sent | What the terminal does instead | What would lift it |
+|---|---|---|
+| the event's country | a flag mapped from `currency` for nine major currencies; any other currency is printed as its code | `country` (ISO code) on each row |
+| whether the 500-row limit cut the list | `maybe_truncated` when exactly 500 rows came back | `truncated: true/false`, or `total` |
+| the unit / the feed's own revised value / the release's importance on a finer scale | not shown; impact is the platform's three words | fields of the feed, verbatim |
+| trading-session breaks | a future mark is placed as if bars continue without a break | the trading-hours proposal in section 6 |

@@ -339,3 +339,28 @@ table.grid td.ov-wrap, .ov-wrap { white-space: normal; max-width: 420px; }
 .ai .note { overflow-wrap: anywhere; }
 .ai-model-card { margin: 6px 0; }
 .mview .ai { min-height: 100%; }
+
+/* ECONOMIC EVENTS on the chart's time axis (EventMarks.tsx) — an HTML layer; the chart pane is neither moved nor resized */
+.chart-body > .ev-layer { position: absolute; inset: auto auto 28px 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.ev-mark { position: absolute; top: 2px; padding: 0; border-radius: 50%; pointer-events: auto; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1;
+  font: 700 9px/1 var(--sans); color: var(--text); background: #101a2e; border: 1px solid #64748b; touch-action: manipulation; }
+.ev-mark.many { font-size: 10px; }
+.ev-mark.imp-low, .ev-mark.imp-unstated { border-color: #64748b; opacity: .8; }
+.ev-mark.imp-medium { border: 1.5px solid #f59e0b; background: #1d1a12; }
+.ev-mark.imp-high { border: 2px solid #f43f5e; background: #3a1420; box-shadow: 0 0 0 1px rgba(244,63,94,.35); }
+.ev-mark.past { opacity: .55; } .ev-mark.imp-high.past { opacity: .8; }
+.ev-mark:hover, .ev-mark.open { opacity: 1; border-color: var(--accent); }
+.ev-empty { position: absolute; left: 8px; top: 3px; font-size: 10.5px; pointer-events: auto; background: rgba(11,18,32,.8); padding: 0 4px; }
+.chart-body > .ev-card-host { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.ev-card { position: absolute; pointer-events: auto; display: flex; flex-direction: column; overflow: hidden; background: #0f172a; border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.ev-card .ev-head { padding-right: 18px; margin-bottom: 4px; } .ev-card .ev-close { position: absolute; right: 4px; top: 4px; padding: 0 6px; border: none; background: transparent; font-size: 14px; }
+.ev-card .ev-list { overflow: auto; min-height: 0; flex: 1 1 auto; } .ev-card .ev-head, .ev-card .ev-all { flex: none; }
+.ev-card .ev-row { padding: 5px 0; border-top: 1px solid var(--line); } .ev-card .ev-title { white-space: normal; }
+.ev-card .ev-meta { margin: 2px 0; font-size: 10.5px; } .ev-card .ev-figs { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); } .ev-card .ev-figs b { color: var(--text); margin-left: 2px; } .ev-card .ev-figs b.dim { color: var(--dim); }
+.ev-card .ev-note { font-size: 10px; margin-top: 3px; } .ev-card .ev-all { margin-top: 6px; width: 100%; }
+.ev-impact { display: inline-flex; gap: 1.5px; align-items: flex-end; height: 12px; vertical-align: -1px; }
+.ev-impact i { width: 3px; background: #2b3a55; border-radius: 1px; } .ev-impact.imp-low i.on { background: #94a3b8; } .ev-impact.imp-medium i.on { background: #f59e0b; } .ev-impact.imp-high i.on { background: #f43f5e; }
+.imp-high { color: #f43f5e; } .imp-medium { color: #f59e0b; } .imp-low, .imp-unstated { color: var(--muted); }
+button.ev-mark.imp-high, button.ev-mark.imp-medium, button.ev-mark.imp-low, button.ev-mark.imp-unstated { color: var(--text); }
+.ev-code { font: 700 9.5px var(--sans); border: 1px solid var(--line-2); border-radius: 3px; padding: 0 3px; color: var(--muted); }
+.ev-controls select { padding: 1px 4px; font-size: 11px; } tr.ev-released td { opacity: .7; }

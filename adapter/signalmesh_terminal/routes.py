@@ -848,6 +848,68 @@ def news(symbol: str = ""):
     return out
 
 
+# ---------------------------------------------------------------- economic calendar (platform 5.236) — reshape only, GET only
+# The calendar is a slow feed: its rows change when the platform's fetch runs (its own limit is hours) and when a release
+# prints its `actual`. Three minutes keeps a just-released figure from being hidden for long, and is one upstream read for
+# every chart and every News tab in that time (the cache key has no symbol: "for this symbol" is worked out after the cache).
+CALENDAR_TTL_S = 180.0
+CALENDAR_NOT_BUILT_TTL_S = 60.0     # a platform that gains the route is seen within the minute
+CALENDAR_MAX_H = 24 * 14            # the platform's own cap, each way
+CALENDAR_ROW_CAP = 500              # the platform returns at most this many rows, oldest first
+CALENDAR_RULE = ("terminal-calendar-v1: GET /api/v1/news/calendar handed over row for row (its rule news-calendar-v1). forecast / previous / actual are the "
+                 "feed's own strings, verbatim; null is UNKNOWN — not zero, and for `actual` before the release: not yet. The terminal adds only "
+                 "`for_symbol` (the event's affected_symbols contains the chart's symbol) and the words below; it converts, ranks and filters nothing. "
+                 "calendar.state is the FETCH clock: when it is not FRESH the list may be incomplete and an empty list is UNKNOWN, never \"no news\". "
+                 "Not a direction; gates nothing. NOT_BUILT = this SignalMesh build has no calendar route · NOT_READ = the terminal's read failed")
+
+
+def _calendar_raw(back: int, ahead: int) -> dict:
+    def fn():
+        try:
+            return {"ok": True, "raw": provider().news_calendar(back, ahead)}
+        except ProviderError as exc:
+            if exc.status == 404:
+                return {"ok": False}
+            raise
+    return cache().get_or_compute(f"news_calendar:{back}:{ahead}", fn, ttl_for=lambda v: CALENDAR_TTL_S if v["ok"] else CALENDAR_NOT_BUILT_TTL_S)
+
+
+@router.get("/calendar")
+def calendar(symbol: str = "", hours_back: int = 168, hours_ahead: int = 168):
+    """The economic calendar for the chart's event marks and the News & Events table. The platform's rows, reshaped by nothing."""
+    sym = symbol.strip().upper()
+    back, ahead = max(0, min(int(hours_back), CALENDAR_MAX_H)), max(1, min(int(hours_ahead), CALENDAR_MAX_H))
+    base = {"rule": CALENDAR_RULE, "symbol": sym or None, "hours_back": back, "hours_ahead": ahead, "read_at": _now(), "is_fixture": provider().is_fixture,
+            "events": [], "count": 0, "calendar": {"state": "UNKNOWN", "age_min": None, "max_age_min": None, "last_post_at": None, "source": None},
+            "calendar_fresh": False, "empty_means": "UNKNOWN", "maybe_truncated": False}
+    try:
+        got = _calendar_raw(back, ahead)
+    except ProviderError as exc:
+        return {**base, "state": "NOT_READ", "note": f"NOT READ — the economic calendar could not be read from SignalMesh: {exc}"}
+    if not got["ok"]:
+        return {**base, "state": "NOT_BUILT", "note": "this SignalMesh build has no calendar route — GET /api/v1/news/calendar arrived in platform 5.236"}
+    raw = got["raw"]
+    if not isinstance(raw, dict) or not isinstance(raw.get("events"), list):
+        return {**base, "state": "NOT_READ", "note": "NOT READ — SignalMesh's calendar answer was not in the news-calendar-v1 shape"}
+    cal = raw.get("calendar") if isinstance(raw.get("calendar"), dict) else {}
+    state = str(cal.get("state") or "UNKNOWN").upper()
+    fresh = state == "FRESH"
+    events = []
+    for e in raw["events"]:
+        if not isinstance(e, dict):
+            continue
+        affected = e.get("affected_symbols") if isinstance(e.get("affected_symbols"), list) else []
+        # every field as sent (unknown keys pass through); only for_symbol is added
+        events.append({**e, "affected_symbols": affected, "for_symbol": (sym in {str(a).upper() for a in affected}) if sym else None})
+    note = "" if fresh else f"calendar {state} — list may be incomplete" + ("" if events else "; an empty list is UNKNOWN, not \"no events\"")
+    return {**base, "state": "OK", "platform_rule": raw.get("rule"), "as_of": raw.get("as_of"), "from": raw.get("from"), "to": raw.get("to"),
+            "events": events, "count": len(events),
+            "calendar": {**{k: cal.get(k) for k in ("age_min", "max_age_min", "last_post_at", "source")}, "state": state},
+            "calendar_fresh": fresh, "empty_means": "NO_EVENTS_IN_WINDOW" if fresh else "UNKNOWN",
+            "maybe_truncated": len(raw["events"]) >= CALENDAR_ROW_CAP,
+            "note": note, "platform_note": raw.get("note")}
+
+
 # ---------------------------------------------------------------- outlook views (platform 5.210) — reshape only, GET only
 OUTLOOK_TTL_S = 60.0          # closed DAILY candles and a ledger the sweeper writes at most every ten minutes
 TURNING_POINTS_TTL_S = 300.0  # a stored test record: it changes only when a new skill test is run

@@ -1,0 +1,144 @@
+// ECONOMIC EVENTS ON THE CHART — the pure part: which bar an event belongs to, how events become marks, and every word the
+// card prints. Display only. The rows are SignalMesh's own (news-calendar-v1, handed over by /api/terminal/calendar):
+// forecast / previous / actual are the feed's strings, never parsed; null is UNKNOWN, never zero; a calendar that is not
+// FRESH never reads as "no events". Nothing here says anything about market direction and nothing here gates anything.
+
+export interface CalEvent {
+  id: number | string; title: string; currency: string; impact: string; event_time: string; epoch: number; minutes_to?: number | null;
+  forecast: string | null; previous: string | null; actual: string | null; released?: boolean; affected_symbols: string[]; for_symbol: boolean | null;
+}
+export interface CalendarData {
+  state: 'OK' | 'NOT_BUILT' | 'NOT_READ'; rule: string; platform_rule?: string | null; symbol: string | null; read_at: string; is_fixture: boolean;
+  as_of?: string | null; from?: string | null; to?: string | null; hours_back: number; hours_ahead: number; events: CalEvent[]; count: number;
+  calendar: { state: string; age_min: number | null; max_age_min: number | null; last_post_at: string | null; source: string | null };
+  calendar_fresh: boolean; empty_means: 'NO_EVENTS_IN_WINDOW' | 'UNKNOWN'; maybe_truncated: boolean; note: string; platform_note?: string | null;
+}
+export type ImpactFilter = 'all' | 'high';
+export type ScopeFilter = 'all' | 'symbol';
+export interface EventFilters { impact: ImpactFilter; scope: ScopeFilter }
+
+// ── currency → flag. The platform sends a CURRENCY, not a country; these nine are the issuers of the major currencies
+// (EUR is the euro area's flag). Any other code is printed as the code: a flag is never guessed.
+export const FLAGS: Record<string, string> = { USD: '🇺🇸', EUR: '🇪🇺', GBP: '🇬🇧', JPY: '🇯🇵', CHF: '🇨🇭', CAD: '🇨🇦', AUD: '🇦🇺', NZD: '🇳🇿', CNY: '🇨🇳' };
+export const flagOf = (currency: string | null | undefined): { flag: string | null; code: string } => {
+  const code = String(currency ?? '').trim().toUpperCase();
+  return { flag: FLAGS[code] ?? null, code: code || '?' };
+};
+/** What a mark or a row prints for a currency: the flag for a major currency, otherwise the code itself. */
+export const flagText = (currency: string | null | undefined) => { const f = flagOf(currency); return f.flag ?? f.code; };
+
+// ── impact: the platform's own three words. Anything else is shown as sent, with no bar filled.
+export const impactRank = (impact: string | null | undefined) => ({ high: 3, medium: 2, low: 1 } as Record<string, number>)[String(impact ?? '').toLowerCase()] ?? 0;
+export const impactClass = (rank: number) => (rank === 3 ? 'high' : rank === 2 ? 'medium' : rank === 1 ? 'low' : 'unstated');
+export const impactWord = (impact: string | null | undefined) => { const w = String(impact ?? '').trim(); return impactRank(w) ? `${w.toLowerCase()} impact` : w ? `impact "${w}"` : 'impact not stated'; };
+export const IMPACT_TITLE = "SignalMesh's own impact word for this event (low / medium / high) — bars filled: 1 / 2 / 3. Not a forecast of direction or of size.";
+
+export function filterEvents(events: CalEvent[], f: EventFilters): CalEvent[] {
+  return events.filter((e) => (f.impact === 'all' || impactRank(e.impact) === 3) && (f.scope === 'all' || e.for_symbol === true));
+}
+
+// ── which bar. `times` are the bar OPEN times drawn on the chart (UTC seconds, ascending), `step` the timeframe in seconds.
+export type Where = 'bar' | 'gap' | 'future' | 'before';
+/** The bar an event's time belongs to:
+ *   bar    — the bar whose period contains it;
+ *   gap    — no bar contains it (weekend, session break): the NEXT bar, and the card still prints the real time;
+ *   future — after the last bar's period: counted forward in whole bars from the last bar, as the forecast studies and the
+ *            pattern primitive do. That assumes bars continue without a break, so a mark beyond a weekend sits further
+ *            right than where its bar will finally be drawn;
+ *   before — older than the first loaded bar: not drawn. */
+export function barIndexFor(t: number, times: number[], step: number): { idx: number; where: Where } | null {
+  const n = times.length; if (!n || !(step > 0) || !Number.isFinite(t)) return null;
+  if (t < times[0]) return { idx: -1, where: 'before' };
+  const last = times[n - 1];
+  if (t >= last + step) return { idx: n - 1 + Math.floor((t - last) / step), where: 'future' };
+  let lo = 0, hi = n - 1;                      // the last bar that opened at or before t
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (times[m] <= t) lo = m; else hi = m - 1; }
+  return t < times[lo] + step ? { idx: lo, where: 'bar' } : { idx: lo + 1, where: 'gap' };
+}
+
+export interface EventMark { idx: number; events: CalEvent[]; rank: number; future: boolean; gap: boolean }
+const byTime = (a: CalEvent, b: CalEvent) => a.epoch - b.epoch || impactRank(b.impact) - impactRank(a.impact) || String(a.title).localeCompare(String(b.title));
+
+/** One mark a bar: every event whose time falls in that bar (or is placed on it from a gap). Ascending by bar. */
+export function groupMarks(events: CalEvent[], times: number[], step: number): EventMark[] {
+  const by = new Map<number, EventMark>();
+  for (const e of events) {
+    const at = barIndexFor(e.epoch, times, step); if (!at || at.where === 'before') continue;
+    const m = by.get(at.idx) ?? { idx: at.idx, events: [], rank: 0, future: at.where === 'future', gap: false };
+    m.events.push(e); m.rank = Math.max(m.rank, impactRank(e.impact)); m.gap = m.gap || at.where === 'gap';
+    by.set(at.idx, m);
+  }
+  return Array.from(by.values()).map((m) => ({ ...m, events: [...m.events].sort(byTime) })).sort((a, b) => a.idx - b.idx);
+}
+
+export interface PlacedMark extends EventMark { x: number; key: string }
+/** Marks closer together than `minPx` on screen become ONE mark carrying all their events (a zoomed-out chart). The merged
+ *  mark sits at its first event's bar; the card lists every event with its own time. */
+export function clusterMarks(marks: (EventMark & { x: number })[], minPx: number): PlacedMark[] {
+  const out: PlacedMark[] = [];
+  for (const m of [...marks].sort((a, b) => a.x - b.x)) {
+    const prev = out[out.length - 1];
+    if (prev && m.x - prev.x < minPx) {
+      prev.events = [...prev.events, ...m.events].sort(byTime); prev.rank = Math.max(prev.rank, m.rank);
+      prev.future = prev.future && m.future; prev.gap = prev.gap || m.gap;
+    } else out.push({ ...m, events: [...m.events], key: '' });
+  }
+  return out.map((m) => ({ ...m, key: m.events.map((e) => e.id).join('-') }));
+}
+/** What is written inside a mark: one event → its flag (or its currency code); several → how many. */
+export const markText = (m: { events: CalEvent[] }) => (m.events.length === 1 ? flagText(m.events[0].currency) : String(m.events.length));
+
+// ── the card's words
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const p2 = (n: number) => String(n).padStart(2, '0');
+/** "04 Dec '26 · 15:00 UTC" — UTC like every other time in the terminal, and labelled. */
+export function fmtEventTime(epoch: number): string {
+  const d = new Date(epoch * 1000); if (Number.isNaN(d.getTime())) return 'time UNKNOWN';
+  return `${p2(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} '${p2(d.getUTCFullYear() % 100)} · ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} UTC`;
+}
+const span = (sec: number) => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+/** "in 2 h" before the event's time, "released 3 h ago" after it — by this screen's clock against the event's own time. */
+export function whenText(epoch: number, nowSec: number): string {
+  const d = epoch - nowSec;
+  if (Math.abs(d) < 60) return 'now';
+  return d > 0 ? `in ${span(d)}` : `released ${span(-d)} ago`;
+}
+export const isReleased = (e: CalEvent, nowSec: number) => e.epoch <= nowSec;
+
+export const UNKNOWN_TITLE = 'UNKNOWN — the feed sent no value. Not zero.';
+export const NOT_YET_TITLE = 'not yet released';
+export const NO_ACTUAL_TITLE = 'UNKNOWN — the event time has passed and the feed has sent no actual. Not zero.';
+/** One figure of the card or the table: the feed's string exactly as sent; null is "—" with a title that says what the dash means. */
+export function figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', nowSec: number): { text: string; title: string; unknown: boolean } {
+  const v = e[field];
+  if (v !== null && v !== undefined && String(v) !== '') return { text: String(v), title: "the feed's own string, as sent", unknown: false };
+  if (field === 'actual') return { text: '—', title: isReleased(e, nowSec) ? NO_ACTUAL_TITLE : NOT_YET_TITLE, unknown: true };
+  return { text: '—', title: UNKNOWN_TITLE, unknown: true };
+}
+
+/** The line a card or a table prints when the calendar's FETCH is not fresh; '' when it is FRESH. */
+export function freshnessLine(d: Pick<CalendarData, 'state' | 'calendar' | 'calendar_fresh'> | null | undefined): string {
+  if (!d || d.state !== 'OK' || d.calendar_fresh) return '';
+  return `calendar ${d.calendar.state || 'UNKNOWN'} — list may be incomplete`;
+}
+/** What to say when there is nothing to list. "no events" is said ONLY for a FRESH calendar. */
+export function emptyLine(d: CalendarData | null | undefined, shown: number, total: number, window: string): string {
+  if (!d) return '';
+  if (d.state === 'NOT_BUILT') return 'this SignalMesh build has no calendar route';
+  if (d.state === 'NOT_READ') return d.note || 'NOT READ — the economic calendar could not be read';
+  if (shown > 0) return '';
+  if (!d.calendar_fresh) return `calendar ${d.calendar.state || 'UNKNOWN'} — events UNKNOWN (an empty list is not "none")`;
+  return total > 0 ? `no events match the filters ${window}` : `no events ${window}`;
+}
+/** The short state shown beside the "events" switch in the chart toolbar. */
+export function toolbarState(d: CalendarData | null | undefined, shown: number, total: number): { text: string; tone: 'muted' | 'warn' | 'bad'; title: string } | null {
+  if (!d) return null;
+  if (d.state === 'NOT_BUILT') return { text: 'no calendar route', tone: 'muted', title: d.note || 'this SignalMesh build has no calendar route' };
+  if (d.state === 'NOT_READ') return { text: 'calendar NOT READ', tone: 'bad', title: d.note };
+  if (!d.calendar_fresh) return { text: `calendar ${d.calendar.state}`, tone: 'warn', title: shown ? freshnessLine(d) : emptyLine(d, shown, total, '') };
+  if (d.maybe_truncated) return { text: 'list may be cut', tone: 'warn', title: 'SignalMesh returns at most 500 calendar rows, oldest first — later events may be missing' };
+  return null;
+}
+export const FUTURE_NOTE = 'future mark: placed by counting bars forward from the last bar — a market break before it (a weekend) is not known here';
+export const GAP_NOTE = 'the market had no bar at this time: the mark sits on the next bar; the time above is the real one';
+export const SEE_ALL = 'See all economic events';

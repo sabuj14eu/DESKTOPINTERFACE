@@ -49,6 +49,7 @@ export const api = {
   trades: (status: string) => call<{ as_of: string; source: string; kind?: string; scope?: string; rows: TradeRow[] }>(`/api/terminal/trades?status=${status}`),
   performance: () => call<{ as_of: string; stats: Record<string, unknown>; portfolio: Record<string, unknown>; ea_performance: Record<string, unknown>; evidence_law: string; senders?: import('../components/SenderCards').SenderCards }>('/api/terminal/performance'),
   news: (symbol: string) => call<Record<string, unknown>>(`/api/terminal/news?symbol=${encodeURIComponent(symbol)}`),
+  calendar: (symbol: string) => call<import('../events').CalendarData>(`/api/terminal/calendar?symbol=${encodeURIComponent(symbol)}`),
   sources: () => call<Record<string, unknown>>('/api/terminal/sources'),
   signal: (id: string) => call<SignalDetail>(`/api/terminal/signals/${encodeURIComponent(id)}`),
   accounts: () => call<Accounts>('/api/terminal/accounts'),
