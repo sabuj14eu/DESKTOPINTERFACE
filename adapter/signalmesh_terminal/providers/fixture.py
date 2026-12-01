@@ -257,6 +257,39 @@ class FixtureProvider:
     def news_facts(self, symbol: str) -> dict:
         return self._load("news_facts_gold")
 
+    # news-calendar-v1 in its recorded shape; times are relative to "now" so there is always a past and a future row.
+    # (hours from now, title, currency, impact, forecast, previous, actual-once-released, affected_symbols)
+    CALENDAR = (
+        (-26.0, "Unemployment Claims (fixture)", "USD", "medium", "225K", "219K", "221K", ["GOLD", "SILVER", "US100"]),
+        (-3.0, "ISM Services PMI (fixture)", "USD", "high", "52.1", "52.4", "53.0", ["GOLD", "SILVER", "US100"]),
+        (-1.0, "BoE Gov Speaks (fixture)", "GBP", "low", None, None, None, []),
+        (2.0, "Michigan Consumer Sentiment Prel (fixture)", "USD", "high", "53", "51", None, ["GOLD", "SILVER", "US100"]),
+        (2.0, "Michigan Inflation Expectations Prel (fixture)", "USD", "medium", None, "4.5%", None, ["GOLD", "SILVER", "US100"]),
+        (5.0, "Ivey PMI (fixture)", "CAD", "low", "53.6", "52.4", None, []),
+        (30.0, "German Industrial Production m/m (fixture)", "EUR", "medium", "0.3%", "-0.4%", None, []),
+        (50.0, "Current Account (fixture)", "JPY", "low", "2.47T", "2.83T", None, []),
+        (74.0, "Banxico Rate Statement (fixture)", "MXN", "high", "7.00%", "7.25%", None, []),
+    )
+
+    def news_calendar(self, hours_back: int, hours_ahead: int) -> dict:
+        now = datetime.now(timezone.utc)
+        back, ahead = max(0, min(int(hours_back), 336)), max(1, min(int(hours_ahead), 336))
+        slot = now.replace(minute=0, second=0, microsecond=0)        # events sit on the hour, as calendar rows do
+        events = []
+        for i, (h, title, ccy, impact, fc, prev, actual, syms) in enumerate(self.CALENDAR):
+            ts = slot + timedelta(hours=h)
+            if not (now - timedelta(hours=back) <= ts <= now + timedelta(hours=ahead)):
+                continue
+            events.append({"id": 9000 + i, "title": title, "currency": ccy, "impact": impact, "event_time": ts.isoformat(), "epoch": int(ts.timestamp()),
+                           "minutes_to": round((ts - now).total_seconds() / 60), "forecast": fc, "previous": prev,
+                           "actual": actual if ts <= now else None, "released": ts <= now, "affected_symbols": list(syms)})
+        return {"rule": "news-calendar-v1", "as_of": now.isoformat(), "from": (now - timedelta(hours=back)).isoformat(),
+                "to": (now + timedelta(hours=ahead)).isoformat(), "count": len(events), "events": events,
+                "calendar": {"state": "FRESH", "age_min": 42.0, "max_age_min": 720, "last_post_at": (now - timedelta(minutes=42)).isoformat(),
+                             "source": "FIXTURE — recorded shape, not a calendar"},
+                "note": ("forecast / previous / actual are the feed's own strings; null is UNKNOWN. When calendar.state "
+                         "is not FRESH an empty list is UNKNOWN, not 'no news'. Not a direction; gates nothing.")}
+
     def macro_scorecard(self) -> dict:
         return self._load("macro_scorecard")
 
