@@ -8,6 +8,7 @@ import JournalTab from './JournalTab';
 import { type Kind, NO_BROKER, brokerReported, brokerSet, brokerWord, journalSet, journalShort, journalWord } from '../positions';
 import { CallLedgerTab, MarketOutlookTab, TurningPointTab } from './OutlookTabs';
 import LimitChecklistTab from './LimitChecklistTab';
+import { type ExecReadiness, ExecutionLine, type Gate, GateList, type MacroReading, type ReadinessRow, ReadinessSummary } from './Readiness';
 
 export const TABS = ['Active Signals', 'Pending Setups', 'Open Positions', 'Pending Orders', 'Trade History', 'Performance', 'News & Events', 'Market Outlook', 'Call Ledger', 'Turning Point', 'Limit Checklist', 'Data Sources', 'Account Information', 'Forecast Journal', 'System Health'] as const;
 export type Tab = typeof TABS[number];
@@ -346,19 +347,26 @@ function SystemTab({ pollMs }: { pollMs: number }) {
   if (!data) return <div className="note">loading…</div>;
   const a = data.adapter as Record<string, unknown>;
   const up = data.upstream as Record<string, unknown>;
-  const ex = data.execution as Record<string, unknown>;
+  const ex = data.execution as Record<string, unknown> & { readiness?: ExecReadiness; gates?: Gate[] };
   const p = data.portfolio as Record<string, unknown>;
   const me = data.macro_engine as Record<string, unknown>;
+  const macro = data.macro_reading as MacroReading | undefined;
+  const gates = ex.gates ?? ex2.data?.gates ?? null;
+  const rd = data.readiness as { rule?: string; rows?: ReadinessRow[] } | undefined;
   return (
-    <div style={{ padding: '4px 10px' }} className="kv">
+    <div style={{ padding: '4px 10px' }} className="kv" data-testid="system-health">
+      <span className="k">Readiness</span><ReadinessSummary rows={rd?.rows} rule={rd?.rule} />
       <span className="k">Adapter</span><span>v{String(a.version)} · env {String(a.env)} · provider {String(a.provider)}{a.is_fixture ? <b className="warn"> FIXTURE</b> : ''} · poll {String(a.poll_s)}s · cache {JSON.stringify(a.cache)}</span>
       <span className="k">SignalMesh</span><span className={up.reachable && up.ok ? 'good' : 'bad'}>{up.reachable ? `reachable · http ${String(up.http)} · schema ${String(up.schema ?? '—')} · ok ${String(up.ok)}` : `UNREACHABLE · ${String(up.error ?? up.state ?? '')}`} <span className="dim">({String(a.signalmesh_url ?? '—')})</span></span>
-      <span className="k">Execution</span><span className="warn">{String(ex.phase)} · enabled {String(ex.enabled)} · can place {String(ex.can_place)}</span>
-      <span className="k">MT5 accounts</span><span>{p.error ? <span className="bad">{String(p.error)}</span> : `${String(p.online)}/${String(p.accounts)} online (heartbeat truth)`}</span>
-      <span className="k">Macro engine</span><span>{me.error ? <span className="bad">{String(me.error)}</span> : `${String(me.snap_state ?? '—')} · ready ${String(me.snap_ready ?? '—')}`}</span>
+      <span className="k">MT5 accounts</span><span>{p.error ? <span className="bad">{String(p.error)}</span> : `${String(p.online)}/${String(p.accounts)} with a reporter heartbeat inside SignalMesh's window (a heartbeat — not a broker connection test)`}</span>
+      {/* readiness-v1: the execution state sits directly above the macro engine's, so one READY can never be read for the other */}
+      <span className="k">Execution</span><span data-testid="sys-execution"><ExecutionLine r={ex.readiness} testid="sys-execution-line" /> <span className="dim">· {String(ex.phase)} · enabled {String(ex.enabled)} · can place {String(ex.can_place)}</span></span>
+      <span className="k">Macro engine</span><span data-testid="sys-macro" title={macro?.source}>{macro ? <span className={macro.state === 'READY' ? '' : 'warn'}>{macro.line}</span>
+        : <span className="warn">Macro engine: {me.error ? `NOT AVAILABLE — ${String(me.error)}` : `snapshot ${String(me.snap_state ?? 'UNKNOWN')} · snap_ready ${String(me.snap_ready ?? 'UNKNOWN')}`} (analysis data only — not an execution state)</span>}</span>
       <span className="k">Execution adapters</span><span>{(ex2.data?.modes ?? []).map((m) => <span key={m.mode} className={`pill ${m.state === 'AVAILABLE' ? 'good' : 'muted'}`} style={{ marginRight: 4 }} title={m.note}>{m.mode} · {m.state}{m.account_types?.length ? ` · ${m.account_types.join(' / ')}` : ''}</span>)}
         <div className="dim">{ex2.data?.architecture}</div>
-        <div className="dim">gates before any order: {(ex2.data?.gates ?? []).map((g) => `${g.gate} — ${g.state}`).join(' · ')}</div></span>
+        <div className="dim">gates before any order — every one must be built and independently tested first:</div>
+        <GateList gates={gates} /></span>
       <span className="k">As of</span><span className="dim">{fmtTs(String(data.as_of))}</span>
     </div>
   );

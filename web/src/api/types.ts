@@ -140,7 +140,7 @@ export interface Health {
   adapter: { version: string; as_of: string; env: string; poll_s: number; cache: Record<string, number>; auth: string; login_url?: string };
   provider: { name: string; is_fixture: boolean; configured: boolean; url: string | null };
   upstream: { reachable: boolean; ok?: boolean; http?: number; schema?: string; error?: string; state?: string };
-  execution: { enabled: boolean; phase: string; can_place: boolean; modes: ExecutionMode[] };
+  execution: { enabled: boolean; phase: string; can_place: boolean; modes: ExecutionMode[]; gates?: import('../components/Readiness').Gate[]; readiness?: import('../components/Readiness').ExecReadiness };
   symbols: string[]; default_symbol: string; timeframes: string[];
 }
 

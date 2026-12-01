@@ -22,6 +22,7 @@ from . import build as build_info
 from . import forecast as fc
 from . import journal as fj
 from . import live as live_bar
+from . import readiness as ready
 from . import recorder as rec
 from . import smc as smc_study
 from . import studies as pattern_studies
@@ -145,6 +146,15 @@ def _news_rows(symbols):
     return _cached("news_state:" + ",".join(symbols), fn)
 
 
+def _execution_gates() -> list[dict]:
+    return [{"gate": g, "state": "NOT BUILT"} for g in GATES]
+
+
+def _execution_readiness() -> dict:
+    """readiness-v1: the one execution-readiness statement, counted from the gate list and can_place."""
+    return ready.execution_state(get_settings().execution_enabled, False, _execution_gates())
+
+
 # ------------------------------------------------------------------ health
 @router.get("/health")
 def health():
@@ -159,7 +169,8 @@ def health():
                          "url": s.signalmesh_url if p.name == "signalmesh" else None},
             "upstream": up,
             "execution": {"enabled": s.execution_enabled, "phase": s.execution_phase,
-                          "can_place": False, "modes": [b.describe() for b in BROKERS.values()]},
+                          "can_place": False, "modes": [b.describe() for b in BROKERS.values()],
+                          "gates": _execution_gates(), "readiness": _execution_readiness()},
             "symbols": s.symbol_list, "default_symbol": s.default_symbol, "timeframes": list(TFS)}
 
 
@@ -910,13 +921,28 @@ def sources():
     return out
 
 
+def _v18_accounts() -> dict:
+    """Which account SignalMesh's OWN journal ties to v18: the account_login of /api/v1/trades rows whose signal_id is a
+    v18 signal's (/api/v1/signals?system=v18). SignalMesh's account rows name no role, so nothing else can say; when no
+    such row exists the answer is "not identified" — never a guess, and never an account number typed here."""
+    try:
+        sigs = _cached("signals:v18", lambda: provider().signals(200, "v18"), ttl=60)
+        trades = _trades_raw()
+    except ProviderError as exc:
+        return {"logins": None, "error": str(exc)}
+    ids = {str(s.get("signal_id")) for s in sigs if isinstance(s, dict) and str(s.get("system") or "") == "v18" and s.get("signal_id")}
+    logins = sorted({str(t.get("account_login")) for t in trades if t.get("account_login") not in (None, "") and str(t.get("signal_id") or "") in ids})
+    return {"logins": logins, "error": ""}
+
+
 @router.get("/system")
 def system():
     s = get_settings()
     p = provider()
     out = {"as_of": _now(), "adapter": {"version": __version__, "env": s.env, "provider": p.name, "is_fixture": p.is_fixture,
                                           "cache": cache().stats(), "poll_s": s.poll_s, "signalmesh_url": s.signalmesh_url if p.name == "signalmesh" else None},
-           "upstream": p.readiness(), "execution": {"enabled": s.execution_enabled, "phase": s.execution_phase, "can_place": False}}
+           "upstream": p.readiness(), "execution": {"enabled": s.execution_enabled, "phase": s.execution_phase, "can_place": False,
+                                                    "gates": _execution_gates(), "readiness": _execution_readiness()}}
     try:
         out["portfolio"] = _cached("portfolio", lambda: p.portfolio())
     except ProviderError as exc:
@@ -928,6 +954,15 @@ def system():
         out["macro_engine"]["sections"] = sorted(k for k, v in me.items() if isinstance(v, (dict, list)))
     except ProviderError as exc:
         out["macro_engine"] = {"error": str(exc)}
+    # readiness-v1: SignalMesh's macro words with WHAT they are ready for; never an execution state
+    out["macro_reading"] = ready.macro_state(out["macro_engine"])
+    out["readiness_rule"] = ready.RULE
+    # the readiness summary: five rows, each computed from what was just read (accounts, the journal join, the gate list)
+    try:
+        accts, aerr = _accounts(), ""
+    except ProviderError as exc:
+        accts, aerr = None, str(exc)
+    out["readiness"] = ready.summary(accts, aerr, _v18_accounts(), out["execution"]["readiness"])
     return out
 
 
@@ -1080,6 +1115,7 @@ def execution_modes():
     return {"as_of": _now(), "enabled": s.execution_enabled, "phase": s.execution_phase, "can_place": False,
             "modes": [b.describe() for b in BROKERS.values()],
             "gates": [{"gate": g, "state": "NOT BUILT"} for g in GATES],
+            "readiness": _execution_readiness(),
             "architecture": "one SignalMesh signal -> one broker-neutral OrderIntent -> MT5 or cTrader adapter translate(); place() refuses in every adapter",
             "rules": ["explicit user approval per order", "duplicate-order protection on signal_id",
                       "position reconciliation before placing", "SignalMesh risk checks", "no automatic trading"]}

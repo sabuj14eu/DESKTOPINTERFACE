@@ -61,8 +61,8 @@ class SignalMeshProvider:
         return self._get("/api/v1/market/desk", {"symbol": symbol})
 
     # --- records ---------------------------------------------------------
-    def signals(self, limit: int = 200) -> list[dict]:
-        return self._get("/api/v1/signals", {"limit": limit})
+    def signals(self, limit: int = 200, system: str = "") -> list[dict]:
+        return self._get("/api/v1/signals", {"limit": limit, **({"system": system} if system else {})})
 
     def trades(self, limit: int = 200, status: str = "") -> list[dict]:
         return self._get("/api/v1/trades", {"limit": limit, **({"status": status} if status else {})})
