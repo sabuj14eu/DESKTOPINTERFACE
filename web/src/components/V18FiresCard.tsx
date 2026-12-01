@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api/client';
+import type { V18Latest, V18LatestFire, V18LatestPopulation } from '../v18';
+import { px } from '../util';
+
+// THE DECISION PANEL'S v18 CARD (Shyam, 2026-12-01: "pine alert signal [in the] decision window … if I not click v18
+// indicator then is better"). It reads the fire RECORD the server-side recorder writes for every live instrument
+// (GET /api/terminal/v18/latest) — the chart's v18 indicator does not have to be on. It shows, per ENGINE, the newest
+// PULLBACK and SMART SCALP fire. v18.12 (the Pine as it is) and v18.13 (corrected) are two labelled blocks, never merged.
+// It is information: no button here acts on a fire, and nothing is sent anywhere.
+export const V18_CARD_WALL = "Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent.";
+
+const age = (min: number) => (min < 90 ? `${Math.max(0, Math.round(min))} min ago` : min < 2880 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} d ago`);
+const KIND: Record<string, string> = { PULLBACK: 'PULLBACK', SMART_SCALP: 'SMART SCALP' };
+
+function Fire({ pop, kind, f, dec }: { pop: string; kind: string; f: V18LatestFire | null | undefined; dec: number }) {
+  const id = `v18card-${pop}-${kind}`;
+  if (f === undefined) return null;
+  if (f === null) return <div className="dim" data-testid={id}><b>{KIND[kind]}</b> — no fire recorded</div>;
+  const j = f.journal;
+  return (
+    <div data-testid={id} style={{ marginTop: 3 }}>
+      <div style={{ fontSize: 11 }}><b>{KIND[kind]}</b> <b className={f.direction === 'BUY' ? 'good' : 'bad'}>{f.direction}</b>
+        <span> · grade {f.grade ?? '—'}{f.score != null ? ` · score ${f.score}` : ''}</span>
+        <span className={`pill ${f.mode === 'LIVE' ? 'good' : 'muted'}`} style={{ float: 'right' }} title="LIVE = first recorded within 2 bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled.">{f.mode}</span></div>
+      <div className="plan4">
+        <div><span className="lab">ENTRY</span><span className="mono">{px(f.entry, dec)}</span></div><div><span className="lab">SL</span><span className="mono bad">{px(f.sl, dec)}</span></div>
+        <div><span className="lab">TP1</span><span className="mono">{px(f.tp1, dec)}</span></div><div><span className="lab">TP2</span><span className="mono">{px(f.tp2, dec)}</span></div>
+      </div>
+      <div className="dim" style={{ fontSize: 10.5 }}>R:R {f.rr ?? '—'}{f.rr2 != null ? ` / ${f.rr2}` : ''} · {f.tf} bar {f.bar_time_utc.slice(0, 16).replace('T', ' ')} UTC · closed <b data-testid={`${id}-age`}>{age(f.age_min)}</b> · <span className="mono">{f.signal_id}</span></div>
+      <div className="dim" style={{ fontSize: 10.5 }} data-testid={`${id}-journal`} title="score-v1: what later CLOSED bars did to these levels, from the terminal's Forecast Journal">
+        {j ? <>score-v1: <b className={/TP/.test(j.result) && !/SL/.test(j.result) ? 'good' : /^SL/.test(j.result) ? 'bad' : ''}>{j.result}</b>{j.r_multiple != null ? ` · ${j.r_multiple >= 0 ? '+' : ''}${j.r_multiple}R` : ''}{j.finished ? '' : ' · not finished'}</>
+          : <>score-v1: not available — {f.journal_note}</>}</div>
+    </div>);
+}
+
+function Block({ b, dec, recorderOff }: { b: V18LatestPopulation; dec: number; recorderOff: boolean }) {
+  const none = Object.values(b.fires).every((f) => f === null);
+  return (
+    <div className="lane" data-testid={`v18card-${b.population}`} title={`engine ${b.engine}${b.fixes.length ? ` · corrections: ${b.fixes.join(', ')}` : ''}`}>
+      <div className="lane-head"><b>{b.label}</b><span style={{ flex: 1 }} />
+        <span className={b.market === 'LIVE' ? 'dim' : 'warn'} data-testid={`v18card-${b.population}-market`}>{b.market === 'LIVE' ? 'market live' : b.market === 'STALE' ? 'STALE MARKET' : b.market === 'UNKNOWN' ? (recorderOff ? 'recorder off' : 'no recorder pass yet') : b.market.replace(/_/g, ' ')}</span></div>
+      {b.market !== 'LIVE' && b.market_note && <div className="warn" style={{ fontSize: 10.5 }}>{b.market_note}{none ? '' : ' — the fires below are the last ones recorded, not current'}</div>}
+      {Object.keys(b.fires).map((k) => <Fire key={k} pop={b.population} kind={k} f={b.fires[k]} dec={dec} />)}
+      <div className="dim" style={{ fontSize: 10 }}>{b.tradingview_twin ? 'parity with TradingView\'s real fires: NOT proven' : 'no TradingView twin — judged only on its own live record'} · recorded: {b.counts.LIVE ?? 0} LIVE, {b.counts.BACKFILL ?? 0} BACKFILL (all instruments)</div>
+    </div>);
+}
+
+export default function V18FiresCard({ symbol, decimals }: { symbol: string; decimals: number }) {
+  const [d, setD] = useState<V18Latest | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.v18Latest(symbol).then((x) => { if (alive) { setD(x); setErr(''); } }).catch((e) => { if (alive) setErr(String((e as Error)?.message ?? e)); });
+    setD(null); load();
+    const t = setInterval(load, 60000);          // the record changes when a bar closes: a slow poll is enough
+    return () => { alive = false; clearInterval(t); };
+  }, [symbol]);
+  const ok = d && d.symbol === symbol ? d : null;
+  const off = ok?.recorder.state !== 'RUNNING';
+  return (
+    <div className="card" data-testid="v18-card" style={{ borderStyle: 'dashed', borderColor: 'rgba(255,170,0,.6)' }}>
+      <h4>v18 fires · {symbol} <span className="pill muted" style={{ float: 'right' }} title="calculated by this terminal from SignalMesh's closed bars; a record, an input to nothing">TERMINAL RECORD</span></h4>
+      <div className="warn" style={{ fontSize: 10.5 }} data-testid="v18-card-wall">{V18_CARD_WALL}</div>
+      {!ok && err && <div className="warn" data-testid="v18-card-state"><b>NOT READ</b> — the fire record could not be read ({err}). Nothing is said about the market.</div>}
+      {!ok && !err && <div className="dim" data-testid="v18-card-state">reading the fire record…</div>}
+      {ok && ok.recorder.state === 'NOT_CONFIGURED' && <div className="warn" data-testid="v18-card-state"><b>NOT RECORDED</b> — {ok.recorder.note}</div>}
+      {ok && ok.recorder.state === 'OFF' && <div className="warn" data-testid="v18-card-state"><b>RECORDER OFF</b> — {ok.recorder.note}</div>}
+      {ok && ok.recorder.state === 'RUNNING' && <div className="dim" style={{ fontSize: 10 }} data-testid="v18-card-state">recorder running · last pass {ok.recorder.last_pass_at ? ok.recorder.last_pass_at.slice(11, 19) + ' UTC' : 'not yet'} · the chart's v18 indicator does not have to be on</div>}
+      {ok && ok.config_error && <div className="bad" style={{ fontSize: 10.5 }}>{ok.config_error}</div>}
+      {ok && ok.populations.map((b) => <Block key={b.population} b={b} dec={decimals} recorderOff={!!off} />)}
+      <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>Information only. Not the SignalMesh plan above, not a broker order; no button acts on it.</div>
+    </div>);
+}

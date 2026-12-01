@@ -210,6 +210,22 @@ class Store:
                 r["fixes"] = r["fixes"].split(",")
         return out
 
+    def newest(self, symbol: str, kind: str, population: str = "") -> dict | None:
+        """The newest recorded fire of one kind for one instrument, in ONE population (never across two)."""
+        q, a = "SELECT * FROM fires WHERE symbol = ? AND type = ?", [symbol, kind]
+        if population and population != BASE_POPULATION:
+            q, a = "SELECT * FROM fires_variant WHERE population = ? AND symbol = ? AND type = ?", [population, symbol, kind]
+        with self._lock:
+            row = self._db.execute(q + " ORDER BY bar_time DESC LIMIT 1", a).fetchone()
+        if row is None:
+            return None
+        r = dict(row)
+        r["payload"] = json.loads(r["payload"])
+        r["bar_time_utc"], r["bar_close_utc"] = _iso(r["bar_time"]), _iso(r["bar_close"])
+        if "fixes" in r:
+            r["fixes"] = r["fixes"].split(",")
+        return r
+
     def counts(self, population: str = "") -> dict:
         with self._lock:
             if population and population != BASE_POPULATION:

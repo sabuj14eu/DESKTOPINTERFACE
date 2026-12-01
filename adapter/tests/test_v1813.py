@@ -475,3 +475,66 @@ def test_nothing_in_v18_can_send_and_the_brokers_are_untouched():
             assert word not in t, f"{p.name} must not be able to send anything ({word})"
     routes_src = (root.parent / "routes.py").read_text()
     assert not re.search(r'@router\.(post|put|patch|delete)\("/v18', routes_src)
+
+
+# ------------------------------------------------------------------ the Decision panel's card (GET /api/terminal/v18/latest)
+def test_the_decision_card_reads_the_record_per_population_and_says_what_it_is(box):
+    c, routes = box()
+    cold = c.get("/api/terminal/v18/latest?symbol=GOLD").json()
+    assert cold["recorder"]["state"] == "OFF" and "nothing new is recorded" in cold["recorder"]["note"]
+    assert [b["population"] for b in cold["populations"]] == ["v18.12", "v18.13"]
+    assert all(b["market"] == "UNKNOWN" and b["fires"] == {"PULLBACK": None, "SMART_SCALP": None} for b in cold["populations"])   # no fire recorded: said, not blank
+    routes.v18_recorder().pass_once()
+    routes.recorder().pass_once()                                             # the journal scores what it saw
+    d = c.get("/api/terminal/v18/latest?symbol=gold").json()
+    assert d["symbol"] == "GOLD" and d["sends"] == "nothing"
+    assert d["wall"] == "Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent."
+    a, b = d["populations"]
+    assert a["label"] == "v18.12 — the Pine as it is" and a["engine"] == "v18.12-terminal-1" and a["fixes"] == [] and a["tradingview_twin"] is True
+    assert b["label"] == "v18.13 — corrected (no TradingView twin)" and b["engine"] == "v18.13-terminal-1" and b["fixes"] == FIVE and b["tradingview_twin"] is False
+    assert a["parity_proven"] is False and a["market"] == b["market"] == "LIVE"
+    st = routes.v18_store()
+    for blk, pop in ((a, ""), (b, "v18.13")):
+        f, row = blk["fires"]["PULLBACK"], st.newest("GOLD", "PULLBACK", pop)
+        assert f and f["engine"] == blk["engine"] == row["engine"] and f["signal_id"] == row["signal_id"] and f["mode"] in ("LIVE", "BACKFILL")
+        assert (f["entry"], f["sl"], f["tp1"], f["tp2"], f["rr"], f["grade"]) == tuple(row["payload"][k] for k in ("entry", "sl", "tp1", "tp2", "rr", "grade"))
+        assert f["age_min"] >= 0 and f["bar_close"] == f["bar_time"] + 900
+        assert f["journal"] is None or (f["journal"]["rule"] == "score-v1" and f["journal"]["module"] == ("v18-pullback" if not pop else "v1813-pullback"))
+        assert f["journal"] or f["journal_note"]
+        assert blk["fires"]["SMART_SCALP"] is None or blk["fires"]["SMART_SCALP"]["type"] == "SMART_SCALP"
+    assert any(blk["fires"]["PULLBACK"]["journal"] for blk in (a, b)), "the fixture journal should hold at least one of the newest fires"
+    # an instrument the recorder does not list, and a write, are both answered honestly
+    other = c.get("/api/terminal/v18/latest?symbol=SILVER").json()
+    assert all(x["market"] == "NOT_IN_THE_RECORDERS_LIST" and x["fires"]["PULLBACK"] is None for x in other["populations"])
+    assert c.post("/api/terminal/v18/latest?symbol=GOLD").status_code == 405
+
+
+def test_the_decision_card_says_stale_market_and_no_store(box, monkeypatch):
+    c, routes = box()
+    rec = routes.v18_recorder()
+    rec.last = {"at": "x", "errors": [], "not_live": ["GOLD"]}
+    rec.last_variants = {"v18.13": {"at": "x", "errors": ["GOLD 15m: OSError: boom"], "not_live": []}}
+    a, b = c.get("/api/terminal/v18/latest?symbol=GOLD").json()["populations"]
+    assert a["market"] == "STALE" and "stale market" in a["market_note"] and b["market"] == "ERROR" and "boom" in b["market_note"]
+    monkeypatch.setenv("SMT_JOURNAL_PATH", "")
+    monkeypatch.setenv("SMT_V18_PATH", "")
+    routes.reset_for_tests()
+    d = c.get("/api/terminal/v18/latest?symbol=GOLD").json()
+    assert d["recorder"]["state"] == "NOT_CONFIGURED" and d["populations"] == []
+
+
+def test_the_collect_key_does_not_open_the_card_route(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from signalmesh_terminal import routes
+    from signalmesh_terminal.main import create_app
+    for k, v in (("SMT_PROVIDER", "fixture"), ("SMT_AUTH", "token"), ("SMT_ACCESS_TOKEN", "human-token"), ("SMT_V18_COLLECT_KEY", "collect-123"),
+                 ("SMT_JOURNAL_PATH", str(tmp_path / "j.sqlite")), ("SMT_V18_RECORDER", "false"), ("SMT_JOURNAL_RECORDER", "false")):
+        monkeypatch.setenv(k, v)
+    routes.reset_for_tests()
+    c = TestClient(create_app())
+    h = {"X-Terminal-Collect-Key": "collect-123"}
+    assert c.get("/api/terminal/v18/signals", headers=h).status_code == 200
+    assert c.get("/api/terminal/v18/signals?engine=v18.13", headers=h).status_code == 200      # the same door, the other record
+    assert c.get("/api/terminal/v18/latest?symbol=GOLD", headers=h).status_code == 401
+    assert c.get("/api/terminal/v18?symbol=GOLD&engine=v18.13", headers=h).status_code == 401
+    routes.reset_for_tests()

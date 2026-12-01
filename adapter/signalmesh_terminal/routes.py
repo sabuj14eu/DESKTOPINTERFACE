@@ -1365,6 +1365,81 @@ def v18(symbol: str, tf: str = "15m", layers: str = "all", engine: str = ""):
     return out
 
 
+_V18_CARD_WALL = ("Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent.")
+
+
+@router.get("/v18/latest")
+def v18_latest(symbol: str):
+    """The Decision panel's v18 card: for the instrument on screen, the NEWEST recorded PULLBACK and SMART_SCALP fire of
+    each engine (v18.12 — the Pine as it is; v18.13 — corrected, when it runs), read from the fire RECORD the server-side
+    recorder writes — the chart's indicator does not have to be on. Each population is its own block; nothing is merged.
+    Says plainly when there is nothing to show: no store, recorder off, market not live, or no fire recorded.
+    Reading this route writes nothing and sends nothing."""
+    sym = symbol.strip().upper()
+    s, st = get_settings(), v18_store()
+    out = {"as_of": _now(), "symbol": sym, "wall": _V18_CARD_WALL, "sends": "nothing", "populations": [],
+           "live_rule": f"LIVE = first recorded within {v18_svc.LIVE_WINDOW_BARS} bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled."}
+    if st is None:
+        return {**out, "recorder": {"state": "NOT_CONFIGURED", "note": "no store file (SMT_V18_PATH or SMT_JOURNAL_PATH) — nothing is recorded"}}
+    r = v18_recorder()
+    running = bool(r and r.status()["running"])
+    last = (r.last if r else None) or {}
+    try:
+        listed = sym in (r.symbols_for() if r else [])
+    except Exception:  # noqa: BLE001 — the list is SignalMesh's; not being able to read it is said, not guessed
+        listed = None
+    rec = {"state": "RUNNING" if running else "OFF", "last_pass_at": last.get("at"), "interval_s": r.interval_s if r else None, "tfs": r.tfs if r else [],
+           "note": "" if running else ("the v18 recorder is switched off (SMT_V18_RECORDER=false)" if not s.v18_recorder else "the v18 recorder is not running in this process") + " — nothing new is recorded; what it held is shown"}
+    try:
+        pops = [v18_svc.BASE_POPULATION] + _v18_populations()
+        cfg_err = ""
+    except V18ConfigError as exc:
+        pops, cfg_err = [v18_svc.BASE_POPULATION], str(exc)
+    j = journal()
+    now = time.time()
+    for pop in pops:
+        base = pop == v18_svc.BASE_POPULATION
+        fixes, kinds, prefix = ((), ("PULLBACK", "SMART_SCALP"), "v18") if base else v18_svc.VARIANTS[pop]
+        lp = last if base else ((r.last_variants.get(pop) if r else None) or {})
+        errs = [e for e in (lp.get("errors") or []) if e.startswith(sym + " ")]
+        # the market word comes from the recorder's own last pass over this instrument — never from "the route answered"
+        market = ("UNKNOWN" if not lp else "NOT_IN_THE_RECORDERS_LIST" if listed is False else "ERROR" if errs else
+                  "STALE" if sym in (lp.get("not_live") or []) else "LIVE")
+        block = {"population": pop, "engine": v18_engine.engine_name(fixes), "fixes": sorted(fixes),
+                 "label": "v18.12 — the Pine as it is" if base else f"{pop} — corrected (no TradingView twin)",
+                 "tradingview_twin": base, "parity_proven": False, "market": market,
+                 "market_note": {"UNKNOWN": "the recorder has not passed over this instrument yet", "LIVE": "",
+                                 "NOT_IN_THE_RECORDERS_LIST": "this instrument is not in the recorder's list — nothing is recorded for it",
+                                 "ERROR": "; ".join(errs), "STALE": "stale market — the newest closed bar is old or SignalMesh calls the feed STALE; a stale market makes no fire (Freshness Law)"}[market],
+                 "counts": st.counts("" if base else pop), "fires": {}}
+        for kind in ("PULLBACK", "SMART_SCALP"):
+            if kind not in kinds or (not base and not prefix and kind != "PULLBACK"):
+                continue
+            row = st.newest(sym, kind, "" if base else pop)
+            if row is None:
+                block["fires"][kind] = None
+                continue
+            p = row["payload"]
+            f = {k: row[k] for k in ("signal_id", "tf", "type", "direction", "bar_time", "bar_close", "bar_time_utc", "bar_close_utc", "mode", "engine", "recorded_at")}
+            f.update({k: p.get(k) for k in ("entry", "sl", "tp1", "tp2", "rr", "grade")})
+            f["rr2"] = p.get("rr2")
+            f["score"] = p.get("score")
+            f["age_min"] = round((now - row["bar_close"]) / 60, 1)
+            f["journal"] = None                       # score-v1: what later closed bars did to it, if the journal holds this fire
+            module = (f"{prefix}-pullback" if kind == "PULLBACK" else f"{prefix}-smart-scalp") if prefix else None
+            if j is not None and module:
+                want = "LONG" if row["direction"] == "BUY" else "SHORT"
+                hit = next((x for x in j.forecasts(module, sym, row["tf"], 300) if x["made_bar"] == row["bar_time"] and x["direction"] == want), None)
+                if hit:
+                    f["journal"] = {"module": module, "method_version": hit["method_version"], "result": hit["result"], "finished": hit["finished"],
+                                    "r_multiple": hit["r_multiple"], "origin": hit.get("origin"), "rule": "score-v1"}
+            f["journal_note"] = ("" if f["journal"] else "this design has no journal module (score-v1 cannot honour a cancel)" if not module
+                                 else "no journal configured" if j is None else "not in the Forecast Journal (it scores only bars it saw live or in its own window)")
+            block["fires"][kind] = f
+        out["populations"].append(block)
+    return {**out, "recorder": rec, **({"config_error": cfg_err} if cfg_err else {})}
+
+
 @router.get("/v18/signals")
 def v18_signals(symbol: str = "", tf: str = "", since: int = 0, limit: int = Query(500, ge=1, le=5000), engine: str = ""):
     """COLLECT: the stored v18 fires (append-only), newest first, each with the Pine's alert string verbatim.

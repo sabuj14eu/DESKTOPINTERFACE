@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { BrainPlan, DecisionView, DeskRead, Health, LaneCard, SideState, VerdictBoard } from '../api/types';
 import { fmtAge, fmtHM, fmtTs, px, toneOf } from '../util';
 import { ExecutionLine, PLAN_STATE_NOTE, PLAN_STATE_TITLE } from './Readiness';
+import V18FiresCard from './V18FiresCard';
 
 function SideCard({ s, d }: { s: SideState | undefined; d: DecisionView }) {
   if (!s) return null;
@@ -141,6 +142,9 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
           <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>{d.brain_plan.brain ? 'A SignalMesh recommendation — not a broker order.' : `The ${b.sender?.name ?? 'sender'}'s own plan, mirrored by SignalMesh — not the brain's, not a broker order.`}</div></>; })()
           : <div className="muted">{d.brain_plan.note}</div>}
       </div>
+
+      {/* the terminal's own recalculated v18 fires — a card of its own (dashed border), after SignalMesh's plan card, far from the execution card */}
+      <V18FiresCard symbol={d.symbol} decimals={dec} />
 
       <div className="card" data-testid="desk-lanes">
         <h4>Desk lanes <span className="pill muted" style={{ float: 'right' }} title="the platform's own research lanes — frozen engines, paper only, never an executable plan">PAPER</span></h4>
