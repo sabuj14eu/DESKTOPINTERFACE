@@ -5,6 +5,28 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.19.0 — 2026-12-01
+
+### Changes
+- **Ask AI — the AI chart window, in the terminal** (Shyam, 1 Dec: "this ai page should work in terminal window"). The right panel has two tabs now: **Decision** (unchanged) and **✦ Ask AI**; on a phone it is the new **Ask AI** button in the bottom bar. Three views:
+  - **Chat** — type anything about the chart on screen, or press a ready question; the conversation is remembered (New chat starts another). Every answer is labelled **"AI opinion - not a signal"** with the model and the time of the data it read.
+  - **Models** — add any model with your own API key from the provider's site (Anthropic, OpenAI, Gemini, DeepSeek, xAI, Groq, Mistral, OpenRouter, or a custom OpenAI-compatible address), test it, switch it on or off, set its calls a day, replace its key, delete it.
+  - **Scorecard** — every entry / SL / TP the models gave, scored by SignalMesh on its closed candles, per model, never pooled, with n and the Evidence word in every cell.
+- **No picture is sent.** With each question the terminal sends the symbol, the timeframe, the loaded range and the levels drawn on the chart; SignalMesh adds the numbers from its own store (closed candles of this timeframe, 1h and 4h; ATR, structure, validated bias, news), each with its freshness.
+- **An entry / SL / TP is an "AI plan - not validated, not a signal"**, shown as a card. When the candles, bias or news are not live, SignalMesh refuses it and the card says REFUSED and why; it is never scored.
+- **The terminal holds no key.** The doors are SignalMesh's own (`/ai/*`, platform **5.238**), called on the same origin because the terminal is served at `/terminal/` under SignalMesh; the browser sends the SignalMesh login itself. A key typed in Models goes straight to SignalMesh, which stores it encrypted and never sends it back, not even in part. The adapter is not involved and stays GET-only.
+- **Nothing here can trade.** No button places, stages or copies an order; no other part of the terminal reads an answer.
+- **Every study draws its entry / SL / TP in its own colour** (Shyam, 1 Dec: "different indicator should show entry, sl, tp with different colour so easy to understand"). Wolfe, Swing setups, ZigZag and Strategies 1-4 each use the colour shown beside their name in the indicators menu and the legend, for all of their plan lines; the line style says which level: entry solid and thicker, TP long dashes, SL dots. Until now all of them were green / red by direction, so two studies on one chart could not be told apart. Strategy 4 gets an orange of its own (it shared the Swing setups' pink). Display only: no level, rule or recorded row changes. SignalMesh's own Entry / SL / TP lines are unchanged.
+- Tests: `web/src/__tests__/askAi.test.tsx` (5); plan colours in `strategies.test.tsx` (1).
+
+### Fixed bugs
+- None.
+
+### Outstanding issues
+- Needs SignalMesh **5.238** on the box. Before it the panel says "SignalMesh has no AI window yet".
+- Opened by SignalMesh to admin and full-access accounts only; a standard account sees SignalMesh's refusal.
+- The chart is sent as numbers only; a picture of the chart is not built.
+
 ## 2.18.1 — 2026-11-29
 
 ### Changes

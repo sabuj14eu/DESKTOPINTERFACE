@@ -20,3 +20,26 @@ describe('the four strategies on the chart', () => {
     expect(buildPatternShapes((id) => id === 'st-s-trend', data(sd([plan]))).shapes).toHaveLength(0);
   });
 });
+
+describe('plan lines: every study in its own colour', () => {
+  it('two studies on one chart are told apart by colour; the line style says entry / TP / SL', async () => {
+    const { PATTERN_STUDIES, planColor } = await import('../patterns');
+    const both: PatternData = { ...data(sd([plan])), strategies: { 'asia-sweep': sd([plan]), 'break-retest': sd([plan]) } };
+    const { shapes } = buildPatternShapes((id) => id === 'st-s-asia' || id === 'st-s-break', both);
+    const segs = shapes.filter((s) => s.k === 'seg') as { study: string; color: string; dash?: number[]; label?: string }[];
+    for (const id of ['st-s-asia', 'st-s-break']) {
+      const mine = segs.filter((s) => s.study === id);
+      expect(mine.length).toBe(5);                                             // zone high, zone low, SL, TP1, TP2
+      expect(new Set(mine.map((s) => s.color))).toEqual(new Set([planColor(id)]));   // ALL its lines, its own colour
+    }
+    expect(planColor('st-s-asia')).not.toBe(planColor('st-s-break'));
+    const of = (n: string) => segs.find((s) => s.study === 'st-s-asia' && s.label?.includes(` ${n} `))!;
+    expect(of('SL').dash).toEqual([2, 3]);
+    expect(of('TP1').dash).toEqual([8, 4]);
+    expect(segs.find((s) => s.study === 'st-s-asia' && s.label?.includes('BUY LIMIT'))!.dash).toBeUndefined();   // entry: solid
+    // the seven studies that draw a plan each have a colour no other of them has
+    const planners = ['st-wolfe', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range'];
+    expect(new Set(planners.map(planColor)).size).toBe(planners.length);
+    expect(PATTERN_STUDIES.filter((s) => planners.includes(s.id))).toHaveLength(planners.length);
+  });
+});

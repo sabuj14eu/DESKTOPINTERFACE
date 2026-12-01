@@ -21,9 +21,15 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-s-trend', name: 'Strategy 1 — Trend pullback 61.8% (daily EMA filter)', short: 'S1 Trend pullback', color: '#a3e635', what: 'zigzag leg with the structure + daily EMA50 vs EMA200 + a broken level at 61.8%: BUY / SELL LIMIT, SL, TP1, TP2; recorded (trend-pullback-v1, 1h / 4h)' },
   { id: 'st-s-asia', name: 'Strategy 2 — Asian range sweep (London)', short: 'S2 Asia sweep', color: '#fbbf24', what: 'London sweeps the 00-06 UTC range and closes back inside: LIMIT at 50% of the sweep candle, SL, TP1 opposite side, TP2 previous day; recorded (asia-sweep-v1, 15m / 1h)' },
   { id: 'st-s-break', name: 'Strategy 3 — Break and retest', short: 'S3 Break-retest', color: '#60a5fa', what: 'a level touched twice, broken with a strong body and RSI: LIMIT at the level, SL 1 ATR, TP1 1.5R, TP2 next swing; recorded (break-retest-v1, 1h / 4h)' },
-  { id: 'st-s-range', name: 'Strategy 4 — Range mean reversion (VWAP ±2 SD, RSI, 4h ADX)', short: 'S4 Range revert', color: '#f472b6', what: 'quiet 4h market, rejection of the weekly anchored VWAP ±2 SD band with RSI extreme: entry at close, SL, TP1 the VWAP, TP2 the opposite 1 SD; recorded (range-revert-v1, 1h)' },
+  { id: 'st-s-range', name: 'Strategy 4 — Range mean reversion (VWAP ±2 SD, RSI, 4h ADX)', short: 'S4 Range revert', color: '#f97316', what: 'quiet 4h market, rejection of the weekly anchored VWAP ±2 SD band with RSI extreme: entry at close, SL, TP1 the VWAP, TP2 the opposite 1 SD; recorded (range-revert-v1, 1h)' },
 ];
 export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert' };
+// PLAN LINES — every study that draws an entry / SL / TP draws all of them in ITS OWN colour (the one in the menu and the
+// legend), so two studies on one chart can be told apart at a glance (Shyam, 2026-12-01). The line STYLE says which level:
+// entry solid and thicker, TP long dashes, SL dots. Display only; the levels themselves are not changed.
+export const planColor = (id: string) => PATTERN_STUDIES.find((x) => x.id === id)?.color ?? '#e2e8f0';
+export const PLAN_STYLE: Record<'entry' | 'SL' | 'TP1' | 'TP2', { dash?: number[]; width: number }> = { entry: { width: 2 }, SL: { dash: [2, 3], width: 1.4 }, TP1: { dash: [8, 4], width: 1.4 }, TP2: { dash: [8, 4], width: 1.4 } };
+export const PLAN_LEGEND = 'study plans: each study in its own colour · entry solid · TP long dashes · SL dots';
 export const PATTERN_IDS = PATTERN_STUDIES.map((s) => s.id) as string[];
 export const PATTERN_NOTE = 'terminal studies · display only · from stored CLOSED candles of the chart timeframe · not SignalMesh engine output · confirmed Wolfe and valid Elliott setups are recorded in the Forecast Journal; the other three are context only · levels are HYPOTHETICAL ANALYSIS LEVELS · volume = MT5 tick volume';
 
@@ -116,8 +122,8 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       add({ k: 'seg', study: 'st-wolfe', t0: q[0].time, p0: q[0].price, t1: p.apex_time, p1: p.line_13_at_apex ?? at(q[0], q[2], p.apex_time), color: C.purple, dash: [5, 3], faded, label: 'line 1-3' });
       add({ k: 'seg', study: 'st-wolfe', t0: q[1].time, p0: q[1].price, t1: p.apex_time, p1: p.line_24_at_apex ?? at(q[1], q[3], p.apex_time), color: C.purple, dash: [5, 3], faded, label: 'line 2-4' });
       add({ k: 'seg', study: 'st-wolfe', t0: q[0].time, p0: q[0].price, t1: p.apex_time, p1: p.epa, color: col, dash: [2, 3], faded, label: `target line 1-4 → EPA ${f(p.epa, dp)}` });
-      for (const [name, v, c2] of [['entry', p.entry, C.white], ['SL', p.sl, C.red], ['TP1', p.tp1, col], ['TP2', p.tp2, col]] as const)
-        add({ k: 'seg', study: 'st-wolfe', t0: p.made_bar, p0: v, t1: p.expires_time, p1: v, color: c2, dash: [3, 3], faded, label: `Wolfe ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}` : ''}` });
+      for (const [name, v] of [['entry', p.entry], ['SL', p.sl], ['TP1', p.tp1], ['TP2', p.tp2]] as const)
+        add({ k: 'seg', study: 'st-wolfe', t0: p.made_bar, p0: v, t1: p.expires_time, p1: v, color: planColor('st-wolfe'), ...PLAN_STYLE[name], faded, label: `Wolfe ${bull ? 'BUY' : 'SELL'} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}` : ''}` });
     } else if (w.developing) {
       const q = w.developing.points;
       poly('st-wolfe', q, C.purple, { dash: [3, 4], faded: true, width: 1.4, wrap: (n) => `${n}?` });
@@ -145,9 +151,8 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       add({ k: 'mark', study: 'st-swing', t: x.made_bar, p: x.swing_price, text: `${x.signal_word} ${x.swing}${x.done ? ` · ${x.status}` : ''}`, color: col, above: !buy, faded: x.done });
     }
     if (open) {
-      const buy = open.side === 'LONG'; const col = buy ? C.green : C.red;
-      for (const [name, v, c2] of [['entry', open.entry, C.white], ['SL', open.sl, C.red], ['TP1', open.tp1, col], ['TP2', open.tp2, col]] as const)
-        add({ k: 'seg', study: 'st-swing', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: c2, dash: [3, 3],
+      for (const [name, v] of [['entry', open.entry], ['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
+        add({ k: 'seg', study: 'st-swing', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: planColor('st-swing'), ...PLAN_STYLE[name],
           label: `Swing ${open.signal_word} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${open.status}` : ''}` });
     }
   }
@@ -163,11 +168,11 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     const open = [...zz.plans].reverse().find((x) => !x.done) ?? null;
     for (const x of zz.plans) if (x !== open) add({ k: 'mark', study: 'st-zigzag', t: x.made_bar, p: x.side === 'LONG' ? x.zone_high : x.zone_low, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
     if (open) {
-      const col = open.side === 'LONG' ? C.green : C.red;
-      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_high, t1: open.expires_time, p1: open.zone_high, color: col, width: 1.6, label: `BEST ${open.side === 'LONG' ? 'BUY' : 'SELL'} ZONE ${f(open.zone_low, dp)}–${f(open.zone_high, dp)} · ${open.status} · hypothetical` });
-      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_low, t1: open.expires_time, p1: open.zone_low, color: col, width: 1.6 });
-      for (const [name, v, c2] of [['SL', open.sl, C.red], ['TP1', open.tp1, col], ['TP2', open.tp2, col]] as const)
-        add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: c2, dash: [3, 3], label: `ZigZag ${name} ${f(v, dp)} · hypothetical` });
+      const col = planColor('st-zigzag');
+      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_high, t1: open.expires_time, p1: open.zone_high, color: col, width: 2, label: `BEST ${open.side === 'LONG' ? 'BUY' : 'SELL'} ZONE ${f(open.zone_low, dp)}–${f(open.zone_high, dp)} · ${open.status} · hypothetical` });
+      add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: open.zone_low, t1: open.expires_time, p1: open.zone_low, color: col, width: 2 });
+      for (const [name, v] of [['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
+        add({ k: 'seg', study: 'st-zigzag', t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: col, ...PLAN_STYLE[name], label: `ZigZag ${name} ${f(v, dp)} · hypothetical` });
     }
   }
   for (const [pid, sid] of Object.entries(STRATEGY_OF) as [PatternId, string][]) {
@@ -177,12 +182,12 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     const open = [...sd.plans].reverse().find((x) => !x.done) ?? null;
     for (const x of sd.plans) if (x !== open) add({ k: 'mark', study: pid, t: x.made_bar, p: x.side === 'LONG' ? x.zone_low : x.zone_high, text: `${x.side === 'LONG' ? 'BUY' : 'SELL'} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
     if (open) {
-      const col = open.side === 'LONG' ? C.green : C.red; const short = PATTERN_STUDIES.find((s) => s.id === pid)?.short ?? sid;
-      add({ k: 'seg', study: pid, t0: open.made_bar, p0: open.zone_high, t1: open.expires_time, p1: open.zone_high, color: col, width: 1.6,
+      const col = planColor(pid); const short = PATTERN_STUDIES.find((s) => s.id === pid)?.short ?? sid;
+      add({ k: 'seg', study: pid, t0: open.made_bar, p0: open.zone_high, t1: open.expires_time, p1: open.zone_high, color: col, width: 2,
         label: `${short} ${open.word} ${open.zone_low === open.zone_high ? f(open.zone_low, dp) : `${f(open.zone_low, dp)}–${f(open.zone_high, dp)}`} · ${open.status} · hypothetical` });
-      if (open.zone_low !== open.zone_high) add({ k: 'seg', study: pid, t0: open.made_bar, p0: open.zone_low, t1: open.expires_time, p1: open.zone_low, color: col, width: 1.6 });
-      for (const [name, v, c2] of [['SL', open.sl, C.red], ['TP1', open.tp1, col], ['TP2', open.tp2, col]] as const)
-        add({ k: 'seg', study: pid, t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: c2, dash: [3, 3], label: `${short} ${name} ${f(v, dp)} · hypothetical` });
+      if (open.zone_low !== open.zone_high) add({ k: 'seg', study: pid, t0: open.made_bar, p0: open.zone_low, t1: open.expires_time, p1: open.zone_low, color: col, width: 2 });
+      for (const [name, v] of [['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
+        add({ k: 'seg', study: pid, t0: open.made_bar, p0: v, t1: open.expires_time, p1: v, color: col, ...PLAN_STYLE[name], label: `${short} ${name} ${f(v, dp)} · hypothetical` });
     }
   }
   return { shapes, counts };

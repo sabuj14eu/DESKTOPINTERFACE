@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, getToken, setToken } from './api/client';
+import { chartState } from './ai';
+import AIPanel from './components/AIPanel';
 import ChartPanel from './components/ChartPanel';
 import MarketWatch from './components/MarketWatch';
 import SignalDetail from './components/SignalDetail';
@@ -13,8 +15,8 @@ import TradingPanel from './components/TradingPanel';
 import { useMedia, usePoll } from './util';
 import { DEFAULT, useWorkspace } from './workspace';
 
-type MobileView = 'quotes' | 'chart' | 'signal' | 'trade' | 'account';
-const MOBILE_NAV: [MobileView, string, string][] = [['quotes', '≣', 'Quotes'], ['chart', '📈', 'Chart'], ['signal', '◎', 'Signal'], ['trade', '⇅', 'Trade'], ['account', '▣', 'Account']];
+type MobileView = 'quotes' | 'chart' | 'signal' | 'ai' | 'trade' | 'account';
+const MOBILE_NAV: [MobileView, string, string][] = [['quotes', '≣', 'Quotes'], ['chart', '📈', 'Chart'], ['signal', '◎', 'Signal'], ['ai', '✦', 'Ask AI'], ['trade', '⇅', 'Trade'], ['account', '▣', 'Account']];
 
 export default function App() {
   const [authTick, setAuthTick] = useState(0);
@@ -45,6 +47,9 @@ export default function App() {
   const coverage = usePoll(() => api.coverage(sym), pollMs * 8, [sym, authTick]);
   const signals = usePoll(() => api.signals('all'), pollMs * 2, [authTick]);
   const [ticket, setTicket] = useState(false);
+  // the right panel: the decision panel, or ASK AI — remembered per browser
+  const [right, setRight] = useState<'decision' | 'ai'>(() => { try { return localStorage.getItem('smt_right') === 'ai' ? 'ai' : 'decision'; } catch { return 'decision'; } });
+  useEffect(() => { try { localStorage.setItem('smt_right', right); } catch { /* ignore */ } }, [right]);
 
   // BROKER ACCOUNTS: only connected ones are selectable; exactly one is selected, and every
   // broker figure on screen is read for that one account id. Switching clears the old figures
@@ -107,6 +112,17 @@ export default function App() {
       opts={ws.chart} onOpts={setChart} bars={ws.bars} onBars={(n) => patch({ bars: n })} indicators={ws.indicators} onIndicators={(ids) => patch({ indicators: ids })} smc={ws.smc} onSmc={(n) => patch({ smc: n })} fc={ws.fc} onFc={(n) => patch({ fc: n })} onSymbol={pick}
       full={full} onFull={() => patch({ full: !ws.full })} onSignal={setSignalId} compact={mobile} />);
   const panelEl = <TradingPanel d={decision.data} err={errOf(decision.error)} health={health.data} onTicket={() => setTicket(true)} onSignal={setSignalId} />;
+  // ASK AI: the chart as it stands (loaded range + the levels drawn) goes with each question — never a picture
+  const dec = decision.data && decision.data.symbol === sym ? decision.data : null;
+  const aiEl = <AIPanel symbol={sym} tf={tf} decimals={dec?.decimals ?? candles.data?.decimals ?? 2} chart={() => chartState(candles.data && candles.data.symbol === sym ? candles.data : null, dec?.levels)} />;
+  const rightEl = (
+    <>
+      <div className="right-switch" role="tablist">
+        <button role="tab" aria-selected={right === 'decision'} className={right === 'decision' ? 'on' : ''} onClick={() => setRight('decision')} data-testid="right-decision">Decision</button>
+        <button role="tab" aria-selected={right === 'ai'} className={right === 'ai' ? 'on' : ''} onClick={() => setRight('ai')} data-testid="right-ai">✦ Ask AI</button>
+      </div>
+      {right === 'ai' ? aiEl : panelEl}
+    </>);
   const toolbox = (tab: string, onHide?: () => void) => (
     <Terminal symbol={sym} pollMs={pollMs} signals={signals.data?.rows ?? []} signalsErr={errOf(signals.error)} tab={tab} onTab={(t) => patch({ tab: t })} onSignal={setSignalId} onHide={onHide}
       accounts={accounts.data} account={account} detail={acctDetail.data} detailErr={errOf(acctDetail.error)} />);
@@ -124,6 +140,7 @@ export default function App() {
           {mview === 'quotes' && watchEl}
           {mview === 'chart' && chartEl}
           {mview === 'signal' && panelEl}
+          {mview === 'ai' && aiEl}
           {mview === 'trade' && toolbox(ws.tab === 'Account Information' ? 'Active Signals' : ws.tab)}
           {mview === 'account' && toolbox('Account Information')}
         </div>
@@ -142,7 +159,7 @@ export default function App() {
           <Splitter dir="x" label="Market Watch width" onDrag={(x) => resize('left', x - (work.current?.getBoundingClientRect().left ?? 0))} onReset={() => resize('left', DEFAULT.left.w)} /></>}
         {chartEl}
         {showRight && <><Splitter dir="x" label="Decision panel width" onDrag={(x) => resize('right', (work.current?.getBoundingClientRect().right ?? window.innerWidth) - x)} onReset={() => resize('right', DEFAULT.right.w)} />
-          <aside className="panel-wrap" style={{ width: ws.right.w }} data-testid="panel-right">{panelEl}</aside></>}
+          <aside className="panel-wrap" style={{ width: ws.right.w }} data-testid="panel-right">{rightEl}</aside></>}
       </div>
       {showBottom && <><Splitter dir="y" label="Toolbox height" onDrag={(y) => resize('bottom', (shell.current?.getBoundingClientRect().bottom ?? window.innerHeight) - 24 - y)} onReset={() => resize('bottom', DEFAULT.bottom.h)} />
         <div className="bottom-wrap" style={{ height: ws.bottom.h }} data-testid="panel-bottom">{toolbox(ws.tab, () => toggle('bottom'))}</div></>}
