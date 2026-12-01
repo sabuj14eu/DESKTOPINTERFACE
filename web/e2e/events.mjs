@@ -122,7 +122,10 @@ ok(box.l >= 0 && box.r <= g.win && box.t >= 0, `phone: the tap card opens inside
 ok(g.scroll <= g.win, `phone: no sideways scroll (${g.scroll} ≤ ${g.win})`);
 if (process.argv[3]) await m.screenshot({ path: process.argv[3] });
 await m.tap('[data-testid=events-see-all]'); await m.waitForSelector('[data-testid=events-table]');
-ok((await m.$$('[data-testid=events-table-row]')).length > 0 && (await m.evaluate(() => document.documentElement.scrollWidth)) <= 390, 'phone: "See all economic events" opens the table, still no sideways scroll');
+// the table element is on screen before its rows have been read: wait for a row (the check raced it on a slow runner)
+await m.waitForSelector('[data-testid=events-table-row]', { timeout: 15000 }).catch(() => {});
+const seeRows = (await m.$$('[data-testid=events-table-row]')).length, seeW = await m.evaluate(() => document.documentElement.scrollWidth);
+ok(seeRows > 0 && seeW <= 390, `phone: "See all economic events" opens the table, still no sideways scroll (rows ${seeRows}, width ${seeW} of 390)`);
 await ctx.close();
 
 ok(errs.length === 0, `no page errors ${JSON.stringify(errs)}`);
