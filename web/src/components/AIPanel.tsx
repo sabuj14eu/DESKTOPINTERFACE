@@ -48,7 +48,8 @@ function Chat({ models, all, symbol, tf, decimals, chart, onModels }: { models: 
   useEffect(() => { if (models.length && !models.some((m) => m.id === modelId)) setModelId(models[0].id); }, [models, modelId]);
   useEffect(() => { if (modelId) save(MODEL_KEY, String(modelId)); }, [modelId]);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [turns.length, busy]);
-  if (all && !models.length) {
+  if (!all) return null;                       // the models could not be read: the panel's own error line says why
+  if (!models.length) {
     return <div className="note" data-testid="ai-no-model">No model yet. <a onClick={onModels}>Add one in Models</a> — a provider, a model name and your API key from that provider's site.</div>;
   }
   const send = async (text: string) => {

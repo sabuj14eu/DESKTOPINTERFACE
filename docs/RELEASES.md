@@ -16,7 +16,8 @@ in `README.md`. The same history is shown inside the terminal: click the version
 - **An entry / SL / TP is an "AI plan - not validated, not a signal"**, shown as a card. When the candles, bias or news are not live, SignalMesh refuses it and the card says REFUSED and why; it is never scored.
 - **The terminal holds no key.** The doors are SignalMesh's own (`/ai/*`, platform **5.238**), called on the same origin because the terminal is served at `/terminal/` under SignalMesh; the browser sends the SignalMesh login itself. A key typed in Models goes straight to SignalMesh, which stores it encrypted and never sends it back, not even in part. The adapter is not involved and stays GET-only.
 - **Nothing here can trade.** No button places, stages or copies an order; no other part of the terminal reads an answer.
-- Tests: `web/src/__tests__/askAi.test.tsx` (5).
+- **Every study draws its entry / SL / TP in its own colour** (Shyam, 1 Dec: "different indicator should show entry, sl, tp with different colour so easy to understand"). Wolfe, Swing setups, ZigZag and Strategies 1-4 each use the colour shown beside their name in the indicators menu and the legend, for all of their plan lines; the line style says which level: entry solid and thicker, TP long dashes, SL dots. Until now all of them were green / red by direction, so two studies on one chart could not be told apart. Strategy 4 gets an orange of its own (it shared the Swing setups' pink). Display only: no level, rule or recorded row changes. SignalMesh's own Entry / SL / TP lines are unchanged.
+- Tests: `web/src/__tests__/askAi.test.tsx` (5); plan colours in `strategies.test.tsx` (1).
 
 ### Fixed bugs
 - None.
