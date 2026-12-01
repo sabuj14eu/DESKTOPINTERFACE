@@ -241,3 +241,10 @@ def test_system_route_computes_the_rows_from_what_signalmesh_sent(client, monkey
     rows = {r["key"]: r for r in client.get("/api/terminal/system").json()["readiness"]["rows"]}
     assert rows["v18_connectivity"]["state"] == "HEARTBEAT ONLINE"
     assert [rows[k]["state"] for k in ("position_reconciliation", "execution_gates", "live_trading")] == ["NOT VERIFIED", "NOT READY", "NOT READY"]
+
+
+def test_signalmesh_invalidated_plan_is_shown_invalidated_not_unknown():
+    """SignalMesh's planner can answer status INVALIDATED (a plan whose stop was touched): the terminal passes the word on."""
+    from signalmesh_terminal.normalize import SUMMARY
+
+    assert SUMMARY["INVALIDATED"] == "INVALIDATED" and SUMMARY["READY"] == "READY" and SUMMARY["NO TRADE"] == "INVALIDATED"

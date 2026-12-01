@@ -41,7 +41,9 @@ WAIT_CONF = {
     "NO_LEVELS": ("DATA_FRESHNESS", "NOT CONFIRMED", "no stored structural levels yet — nothing to anchor an entry to."),
 }
 
-SUMMARY = {"READY": "READY", "WAIT": "WAIT", "NO TRADE": "INVALIDATED"}
+# "INVALIDATED" is SignalMesh's own word since its planner checks a READY plan against its stop (a plan whose stop
+# was touched by a closed bar): passed through as it is, never shown as UNKNOWN.
+SUMMARY = {"READY": "READY", "WAIT": "WAIT", "NO TRADE": "INVALIDATED", "INVALIDATED": "INVALIDATED"}
 LEVELS_RULE = ("current levels only: the READY plan's levels, else the newest signal with status in (pending, approved, executed) "
                "that is INSIDE the engine's 12h lifecycle (planner.SIGNAL_FRESH_H). An expired signal is history (expired_plan), never a level")
 SIDE_RULE = ("per side, from the engine plan only: READY = plan READY and its order type is this side; "
