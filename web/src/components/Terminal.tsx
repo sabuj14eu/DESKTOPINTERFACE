@@ -5,14 +5,18 @@ import type { AccountDetail, AccountView, Accounts, BrokerRow, SignalRef, TradeR
 import { fmtAge, fmtTs, money, orNA, px, sourceTone, sourceWord, toneOf, usePoll } from '../util';
 import { EnvBadge, NOT_SENT, heartbeatAt, heartbeatBasis, heartbeatWord, snapshotAt, typeLabel } from './AccountSelector';
 import JournalTab from './JournalTab';
+import { type Kind, NO_BROKER, brokerReported, brokerSet, brokerWord, journalSet, journalShort, journalWord } from '../positions';
 import { CallLedgerTab, MarketOutlookTab, TurningPointTab } from './OutlookTabs';
 import LimitChecklistTab from './LimitChecklistTab';
 
 export const TABS = ['Active Signals', 'Pending Setups', 'Open Positions', 'Pending Orders', 'Trade History', 'Performance', 'News & Events', 'Market Outlook', 'Call Ledger', 'Turning Point', 'Limit Checklist', 'Data Sources', 'Account Information', 'Forecast Journal', 'System Health'] as const;
 export type Tab = typeof TABS[number];
-// which side of the wall each tab is on: SignalMesh's recommendations, the broker's own records, or the terminal's own studies
-const SIDE: Record<Tab, 'signal' | 'broker' | 'info' | 'study'> = { 'Active Signals': 'signal', 'Pending Setups': 'signal', 'Open Positions': 'broker', 'Pending Orders': 'broker',
-  'Trade History': 'broker', Performance: 'info', 'News & Events': 'info', 'Market Outlook': 'signal', 'Call Ledger': 'signal', 'Turning Point': 'signal', 'Limit Checklist': 'study', 'Data Sources': 'info', 'Account Information': 'broker', 'Forecast Journal': 'study', 'System Health': 'info' };
+// which side of the wall each tab is on: SignalMesh's recommendations, the broker's own records, SignalMesh's journal of what the
+// reporter posted, or the terminal's own studies. Open Positions / Pending Orders are 'broker' ONLY while the adapter says the
+// broker's own set was reported (see sideOf); otherwise they are the journal's.
+type Side = 'signal' | 'broker' | 'journal' | 'info' | 'study';
+const SIDE: Record<Tab, Side> = { 'Active Signals': 'signal', 'Pending Setups': 'signal', 'Open Positions': 'journal', 'Pending Orders': 'journal',
+  'Trade History': 'journal', Performance: 'info', 'News & Events': 'info', 'Market Outlook': 'signal', 'Call Ledger': 'signal', 'Turning Point': 'signal', 'Limit Checklist': 'study', 'Data Sources': 'info', 'Account Information': 'broker', 'Forecast Journal': 'study', 'System Health': 'info' };
 
 interface Props {
   symbol: string; pollMs: number; signals: SignalRef[]; signalsErr: string; tab: string; onTab: (t: Tab) => void; onSignal: (id: string) => void; onHide?: () => void;
@@ -22,8 +26,18 @@ interface Props {
 export default function Terminal({ symbol, pollMs, signals, signalsErr, tab: tabIn, onTab, onSignal, onHide, accounts, account, detail, detailErr }: Props) {
   const tab: Tab = (TABS as readonly string[]).includes(tabIn) ? (tabIn as Tab) : 'Active Signals';
   const d = detail && detail.account?.id === account?.id ? detail : null;
-  const count: Partial<Record<Tab, number>> = { 'Active Signals': signals.filter((s) => s.bucket === 'ACTIVE').length, 'Pending Setups': signals.filter((s) => s.bucket === 'PENDING').length,
-    'Open Positions': d?.positions.length, 'Pending Orders': d?.orders.length };
+  const count: Partial<Record<Tab, number>> = { 'Active Signals': signals.filter((s) => s.bucket === 'ACTIVE').length, 'Pending Setups': signals.filter((s) => s.bucket === 'PENDING').length };
+  // the badge of a positions / orders tab NAMES its source: "broker N" only when the broker's own set was reported, else "journal N"
+  const kindOf = (t: Tab): Kind | null => (t === 'Open Positions' ? 'position' : t === 'Pending Orders' ? 'order' : null);
+  const sideOf = (t: Tab): Side => { const k = kindOf(t); return k && brokerReported(brokerSet(d, k)) ? 'broker' : SIDE[t]; };
+  const badge = (t: Tab) => {
+    const k = kindOf(t);
+    if (!k) return count[t] != null ? <span className="cnt">{count[t]}</span> : null;
+    if (!d) return null;
+    const b = brokerSet(d, k), j = journalSet(d, k);
+    return brokerReported(b) ? <span className="cnt" data-testid={`tab-count-${k}s`} title={b!.source}>broker {b!.count}</span>
+      : <span className="cnt" data-testid={`tab-count-${k}s`} title={`SignalMesh journal rows — not broker-confirmed. Broker-confirmed: ${NO_BROKER[k]}`}>journal {journalShort(j)}</span>;
+  };
   return (
     <div className="bottom" data-testid="toolbox">
       <div className="tabbody">
@@ -45,7 +59,7 @@ export default function Terminal({ symbol, pollMs, signals, signalsErr, tab: tab
         {tab === 'System Health' && <SystemTab pollMs={pollMs} />}
       </div>
       <div className="tabs" role="tablist">
-        {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} className={(t === tab ? 'on ' : '') + SIDE[t]} onClick={() => onTab(t)}>{t}{count[t] != null ? <span className="cnt">{count[t]}</span> : null}</button>)}
+        {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} className={(t === tab ? 'on ' : '') + sideOf(t)} onClick={() => onTab(t)}>{t}{badge(t)}</button>)}
         <span style={{ flex: 1 }} />
         {onHide && <button onClick={onHide} title="hide the Toolbox (Ctrl+T)" aria-label="Hide toolbox">▾ hide</button>}
       </div>
@@ -61,8 +75,11 @@ export function Sender({ s }: { s?: TradeSender | null }) {
   return <span data-testid="trade-sender" title={`route ${s.route ?? 'not stated'} · read by SignalMesh's ${s.rule ?? 'own rule'} — the terminal infers nothing`}><b>{s.sensor_system ?? 'sensor not stated'}</b>{s.engine ? <span className="dim"> · {s.engine}</span> : null}</span>;
 }
 
-function Wall({ side, children }: { side: 'signal' | 'broker'; children: React.ReactNode }) {
-  return <div className={`wall ${side}`}><span className="tag">{side === 'signal' ? 'SIGNALMESH · RECOMMENDATION' : 'BROKER · ACTUAL'}</span> {children}</div>;
+// THE WALL. Three sides, never one word for two of them: a SignalMesh recommendation, a broker fact (only what the broker's own
+// report produced), and SignalMesh's journal of what the MT5 reporter posted (a record kept by SignalMesh — not broker-confirmed).
+const WALL_TAG = { signal: 'SIGNALMESH · RECOMMENDATION', broker: 'BROKER · ACTUAL', journal: 'SIGNALMESH JOURNAL · NOT BROKER-CONFIRMED' } as const;
+function Wall({ side, children, testid }: { side: keyof typeof WALL_TAG; children: React.ReactNode; testid?: string }) {
+  return <div className={`wall ${side}`} data-testid={testid}><span className="tag">{WALL_TAG[side]}</span> {children}</div>;
 }
 
 /** What SignalMesh's own status says about execution — never more than it says. */
@@ -94,7 +111,7 @@ function PendingTab({ signals, err, symbol, pollMs, onSignal }: { signals: Signa
   const lane = data?.lane;
   return (
     <>
-      <Wall side="signal">Plans whose row still reads pending — a v18 row waits for the council; an EA's row is the EA's own. <b>Not broker pending orders</b> — those are under Pending Orders.</Wall>
+      <Wall side="signal">Plans whose row still reads pending — a v18 row waits for the council; an EA's row is the EA's own. <b>Not broker pending orders</b> — pending orders (broker-confirmed and SignalMesh journal, kept apart) are under Pending Orders.</Wall>
       <div className="note">
         <b>Desk lane candidate ({symbol}, engine {lane?.engine || '?'}):</b> {lane ? <>{lane.decision} · {lane.stage}{lane.reasons.length ? ` · ${lane.reasons.join(', ')}` : ''} — {lane.confirmation_text}
           {lane.entry != null && <> · entry <span className="mono">{px(lane.entry, data?.decimals)}</span> SL <span className="mono">{px(lane.sl, data?.decimals)}</span> TP1 <span className="mono">{px(lane.tp1, data?.decimals)}</span></>}</> : '…'}
@@ -109,26 +126,47 @@ function AccountLine({ a }: { a: AccountView }) {
   return <><EnvBadge a={a} /> <b>{typeLabel(a)}</b> <span className="mono">{a.login_masked ?? ''}</span>{a.server ? ` · ${a.server}` : ''}</>;
 }
 
-function BrokerRows({ kind, account, detail, err }: { kind: 'position' | 'order'; account: AccountView | null; detail: AccountDetail | null; err: string }) {
+function RowsTable({ kind, rows, testid, source, empty, loading }: { kind: Kind; rows: BrokerRow[]; testid: string; source: 'BROKER_REPORTED' | 'SIGNALMESH_JOURNAL'; empty: string; loading?: boolean }) {
+  return (
+    <table className="grid" data-testid={testid} data-kind={source}>
+      <thead><tr><th>Ticket</th><th>Symbol</th><th>Dir</th>{kind === 'order' && <th>Type</th>}<th>Lots</th><th>{kind === 'position' ? 'Open price' : 'Order price'}</th><th>SL</th><th>TP</th>{kind === 'position' && <th>Floating P/L</th>}<th>{kind === 'position' ? 'Opened (UTC)' : 'Placed (UTC)'}</th><th>Linked signal</th><th title="the sensor and engine that sent the trade, when SignalMesh names them">Sender</th></tr></thead>
+      <tbody>{rows.map((r, i) => (
+        <tr key={String(r.ticket ?? i)}><td className="mono">{r.ticket ?? '—'}</td><td><b>{r.symbol}</b></td><td className={toneOf(r.direction)}><b>{r.direction ?? '—'}</b></td>{kind === 'order' && <td>{r.order_type ?? '—'}</td>}
+          <td className="mono">{r.lots ?? '—'}</td><td className="mono">{r.entry ?? '—'}</td><td className="mono">{r.sl ?? '—'}</td><td className="mono">{r.tp ?? '—'}</td>
+          {kind === 'position' && <td className={`mono ${r.profit == null ? 'dim' : r.profit >= 0 ? 'good' : 'bad'}`}>{r.profit ?? '—'}</td>}
+          <td className="dim">{fmtTs(r.time)}</td><td className="mono">{r.signal_id ?? <span className="dim" title="the row names no signal">none stated</span>}</td><td><Sender s={r.sender} /></td></tr>))}
+        {!loading && !rows.length && <tr><td colSpan={12} className="dim">{empty}</td></tr>}
+        {loading && <tr><td colSpan={12} className="dim">loading…</td></tr>}
+      </tbody>
+    </table>
+  );
+}
+
+/** Open Positions / Pending Orders. TWO walls, always both: what the broker's own report confirmed (NOT AVAILABLE — never 0 — when
+ *  SignalMesh sends no such report), and what SignalMesh's journal holds. The journal rows never sit under the broker heading. */
+function BrokerRows({ kind, account, detail, err }: { kind: Kind; account: AccountView | null; detail: AccountDetail | null; err: string }) {
   const what = kind === 'position' ? 'open positions' : 'pending orders';
-  if (!account) return <><Wall side="broker">Actual {what} on the selected broker account.</Wall><div className="note">No broker account is connected, so there are no broker {what} to show. SignalMesh signals are under Active Signals.</div></>;
-  const rows: BrokerRow[] = detail ? (kind === 'position' ? detail.positions : detail.orders) : [];
-  const src = kind === 'position' ? detail?.positions_source : detail?.orders_source;
+  const jwhat = kind === 'position' ? 'positions' : 'orders';
+  if (!account) return <><Wall side="broker" testid={`broker-confirmed-${kind}s`}>Broker-confirmed {what}: <b className="warn">NOT AVAILABLE — no account with a reporter heartbeat is selected</b>.</Wall>
+    <Wall side="journal" testid={`journal-${kind}s-wall`}>SignalMesh journal {jwhat}: <b className="warn">NOT AVAILABLE — no account is selected</b>.</Wall>
+    <div className="note">No account has a reporter heartbeat inside SignalMesh&apos;s window, so neither broker-confirmed {what} nor SignalMesh journal {jwhat} are shown. SignalMesh signals are under Active Signals.</div></>;
+  const b = brokerSet(detail, kind), j = journalSet(detail, kind);
+  const reported = brokerReported(b);
+  const jrows: BrokerRow[] = j?.rows ?? [];
   return (
     <>
-      <Wall side="broker">Actual {what} on <AccountLine a={account} />. <b>Not SignalMesh signals.</b> <span className="dim">source: {src ?? '…'}</span></Wall>
+      <Wall side="broker" testid={`broker-confirmed-${kind}s`}>Broker-confirmed {what} on <AccountLine a={account} />: {!detail ? '…' : reported
+        ? <><b data-testid={`broker-confirmed-${kind}s-count`}>{b!.count}</b> <span className="dim">source: {b!.source} · {b!.as_of ? `as of ${fmtTs(b!.as_of)}` : 'the row names no time for this list'}</span></>
+        : <b className="warn" data-testid={`broker-confirmed-${kind}s-count`}>{brokerWord(b, kind)}</b>}. <b>Not SignalMesh signals.</b></Wall>
+      {reported && <RowsTable kind={kind} rows={b!.rows} testid={`broker-${kind}s`} source="BROKER_REPORTED" empty={`the broker's reported set of ${what} is empty`} />}
+      <Wall side="journal" testid={`journal-${kind}s-wall`}>SignalMesh journal {jwhat} for <AccountLine a={account} />: <b data-testid={`journal-${kind}s-count`}>{detail ? journalWord(j) : '…'}</b> — SignalMesh&apos;s own record of what the MT5 reporter posted, each row the last status reported for its ticket. <b>Not broker-confirmed {what}</b>, and not SignalMesh signals. <span className="dim">source: {j?.source ?? '…'}</span></Wall>
       {err && <div className="note bad">{err}</div>}
-      <table className="grid" data-testid={`broker-${kind}s`}>
-        <thead><tr><th>Ticket</th><th>Symbol</th><th>Dir</th>{kind === 'order' && <th>Type</th>}<th>Lots</th><th>{kind === 'position' ? 'Open price' : 'Order price'}</th><th>SL</th><th>TP</th>{kind === 'position' && <th>Floating P/L</th>}<th>{kind === 'position' ? 'Opened (UTC)' : 'Placed (UTC)'}</th><th>Linked signal</th><th title="the sensor and engine that sent the trade, when SignalMesh names them">Sender</th></tr></thead>
-        <tbody>{rows.map((r, i) => (
-          <tr key={String(r.ticket ?? i)}><td className="mono">{r.ticket ?? '—'}</td><td><b>{r.symbol}</b></td><td className={toneOf(r.direction)}><b>{r.direction ?? '—'}</b></td>{kind === 'order' && <td>{r.order_type ?? '—'}</td>}
-            <td className="mono">{r.lots ?? '—'}</td><td className="mono">{r.entry ?? '—'}</td><td className="mono">{r.sl ?? '—'}</td><td className="mono">{r.tp ?? '—'}</td>
-            {kind === 'position' && <td className={`mono ${r.profit == null ? 'dim' : r.profit >= 0 ? 'good' : 'bad'}`}>{r.profit ?? '—'}</td>}
-            <td className="dim">{fmtTs(r.time)}</td><td className="mono">{r.signal_id ?? <span className="dim" title="the broker row names no signal">none stated</span>}</td><td><Sender s={r.sender} /></td></tr>))}
-          {detail && !rows.length && <tr><td colSpan={12} className="dim">no {what} on this account</td></tr>}
-          {!detail && !err && <tr><td colSpan={12} className="dim">loading…</td></tr>}
-        </tbody>
-      </table>
+      {j?.note && <div className="note warn">{j.note}</div>}
+      <div data-testid={`journal-${kind}s`}>
+        {/* the table keeps its old test id while its rows are the journal's (it IS detail.positions / detail.orders); data-kind says which kind they are */}
+        <RowsTable kind={kind} rows={jrows} testid={reported ? `journal-${kind}s-table` : `broker-${kind}s`} source="SIGNALMESH_JOURNAL" loading={!detail && !err}
+          empty={j && j.count == null ? `SignalMesh journal ${jwhat}: not known for this account` : `no SignalMesh journal ${jwhat} for this account — a journal count, not a broker statement`} />
+      </div>
     </>
   );
 }
@@ -147,7 +185,7 @@ function AccountTab({ accounts, account, detail, err }: { accounts: Accounts | n
   const pl = a.floating_pnl;
   return (
     <div style={{ padding: '4px 10px' }} data-testid="account-info">
-      <Wall side="broker">Values reported by the broker for <AccountLine a={a} />. <b>Not SignalMesh calculations.</b></Wall>
+      <Wall side="broker">Balance, equity and margin the MT5 reporter read from the broker for <AccountLine a={a} />, as SignalMesh stored them. <b>Not SignalMesh calculations.</b> Positions and orders are listed by source below.</Wall>
       {a.combined && <div className="note bad" style={{ fontWeight: 700 }}>{a.notes[0]}</div>}
       <div className="kv wide" style={{ margin: '6px 0' }}>
         <span className="k">Broker</span><span>{orNA(a.broker)}</span>
@@ -164,14 +202,18 @@ function AccountTab({ accounts, account, detail, err }: { accounts: Accounts | n
         {cell('Floating P/L', 'floating_pnl', money(pl, a.currency), pl == null ? '' : pl >= 0 ? 'good' : 'bad')}
         {cell('Used margin', 'used_margin', money(a.used_margin, a.currency))}{cell('Free margin', 'free_margin', money(a.free_margin, a.currency))}
         {cell('Margin level', 'margin_level', a.margin_level == null ? 'NOT AVAILABLE' : `${a.margin_level.toFixed(2)} %`)}
-        <span className="stat"><span className="k">Open positions</span><span className="v">{detail ? detail.positions.length : '…'}</span></span>
-        <span className="stat"><span className="k">Pending orders</span><span className="v">{detail ? detail.orders.length : '…'}</span></span>
-        <span className="stat" title={detail?.closed_source}><span className="k">Closed trades</span><span className="v">{detail ? detail.closed.length : '…'}</span></span>
+      </div>
+      <div data-testid="acct-position-sources">
+        {(['position', 'order'] as const).map((k) => { const b = brokerSet(detail, k); return (
+          <span className="stat" key={'b' + k} data-testid={`acct-broker-${k}s`} title={b?.source}><span className="k">Broker-confirmed {k === 'position' ? 'open positions' : 'pending orders'}</span><span className={`v ${brokerReported(b) ? '' : 'na'}`}>{detail ? brokerWord(b, k) : '…'}</span></span>); })}
+        {(['position', 'order'] as const).map((k) => { const j = journalSet(detail, k); return (
+          <span className="stat" key={'j' + k} data-testid={`acct-journal-${k}s`} title={j?.source}><span className="k">SignalMesh journal {k === 'position' ? 'positions' : 'orders'}</span><span className={`v ${j && j.count != null ? '' : 'na'}`}>{detail ? journalWord(j) : '…'}</span></span>); })}
+        <span className="stat" title={detail?.closed_source}><span className="k">SignalMesh journal closed trades</span><span className="v">{detail ? detail.closed.length : '…'}</span></span>
       </div>
       {err && <div className="note bad">{err}</div>}
       <div className="note" style={{ paddingLeft: 0 }}>Source: {a.source}. NOT AVAILABLE means the MT5 reporter does not provide that field through SignalMesh — it is never filled with a calculation.</div>
       {a.notes.slice(a.combined ? 1 : 0).map((n, i) => <div key={i} className="note dim" style={{ paddingLeft: 0 }}>{n}</div>)}
-      {detail && <div className="note dim" style={{ paddingLeft: 0 }}>positions: {detail.positions_source} · orders: {detail.orders_source} · closed: {detail.closed_source}</div>}
+      {detail && <div className="note dim" style={{ paddingLeft: 0 }} data-testid="acct-position-rule">{detail.position_rule} · closed: {detail.closed_source}</div>}
       {accounts && <div className="note dim" style={{ paddingLeft: 0 }}>{accounts.note} · {accounts.rule}</div>}
       {accounts?.snapshot_rule && <div className="note dim" style={{ paddingLeft: 0 }}>{accounts.snapshot_rule}</div>}
       {off.length > 0 && <OfflineTable rows={off} />}
@@ -191,7 +233,7 @@ function TradesTab({ pollMs, signals, signalsErr, onSignal }: { pollMs: number; 
   const { data, error } = usePoll(() => api.trades(status), pollMs, [status]);
   const rows: TradeRow[] = data?.rows ?? [];
   const history = signals.filter((s) => s.bucket === 'EXPIRED' || s.bucket === 'REJECTED' || s.bucket === 'OTHER');
-  const switcher = <span><button className={view === 'trades' ? 'on' : ''} onClick={() => setView('trades')} style={{ marginRight: 4 }}>broker trades</button><button className={view === 'plans' ? 'on' : ''} onClick={() => setView('plans')} style={{ marginRight: 10 }}>expired & rejected signals ({history.length})</button></span>;
+  const switcher = <span><button className={view === 'trades' ? 'on' : ''} onClick={() => setView('trades')} style={{ marginRight: 4 }}>journal trades</button><button className={view === 'plans' ? 'on' : ''} onClick={() => setView('plans')} style={{ marginRight: 10 }}>expired & rejected signals ({history.length})</button></span>;
   if (view === 'plans') {
     return (
       <>
@@ -203,7 +245,7 @@ function TradesTab({ pollMs, signals, signalsErr, onSignal }: { pollMs: number; 
   }
   return (
     <>
-      <Wall side="broker">Trades the MT5 reporter recorded on the broker side. <b>Not SignalMesh signals.</b> <span className="dim">{data?.scope}</span></Wall>
+      <Wall side="journal" testid="trades-wall">Trades the MT5 reporter posted to SignalMesh, as SignalMesh&apos;s journal keeps them — each row the last status reported for its ticket. <b>Not a live broker statement</b>, and not SignalMesh signals. <span className="dim">{data?.scope}</span></Wall>
       <div className="note">{switcher}
         {['all', 'open', 'closed'].map((s) => <button key={s} className={s === status ? 'on' : ''} onClick={() => setStatus(s)} style={{ marginRight: 4 }}>{s}</button>)} <span className="dim">{data?.source}</span></div>
       {error && <div className="note bad">{error}</div>}

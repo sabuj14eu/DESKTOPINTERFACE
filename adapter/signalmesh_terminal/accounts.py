@@ -71,6 +71,48 @@ _K = {
 }
 _TRADE_ACCOUNT_KEYS = ("account", "account_id", "login", "account_login")
 
+# position-source-v1 — FOUR kinds, never one word for two of them:
+#   broker-confirmed open positions / pending orders = a `positions` / `orders` LIST on the account row itself
+#       (the reporter's own whole set, as the broker terminal returned it). SignalMesh sends none today.
+#   SignalMesh journal positions / orders = rows of SignalMesh's trade journal with status open / pending.
+#       Each is the LAST status the reporter posted for one ticket; the journal is not the broker's current set:
+#       a ticket the broker dropped stays open there until something retires it, and an empty list is not a
+#       broker statement of "none". A journal count is therefore never shown as a broker figure — and a missing
+#       broker figure is NOT AVAILABLE, never 0 (zero is a claim).
+NO_BROKER_POSITIONS = "NOT AVAILABLE — SignalMesh sends no broker-confirmed positions"
+NO_BROKER_ORDERS = "NOT AVAILABLE — SignalMesh sends no broker-confirmed pending orders"
+JOURNAL_IS_NOT_BROKER = ("each row is the last status the MT5 reporter posted to SignalMesh for that ticket — "
+                         "SignalMesh's record, not the broker's current set, and not broker-confirmed")
+POSITION_RULE = ("position-source-v1: four kinds, never merged — broker-confirmed open positions, broker-confirmed pending orders, "
+                 "SignalMesh journal positions, SignalMesh journal orders. Broker-confirmed = a positions / orders list on the account row "
+                 "itself (the reporter's whole set from the broker terminal); without it the broker lines read NOT AVAILABLE, never 0. "
+                 "SignalMesh journal = /api/v1/trades rows with status open / pending: " + JOURNAL_IS_NOT_BROKER + ".")
+_NOT_ATTRIBUTABLE = "the journal rows carry no account field, so they cannot be attributed to one of "
+
+
+def broker_set(embedded, what: str, route: str, as_of=None) -> dict:
+    """The broker-confirmed side of position-source-v1 for one account: REPORTED only when the account row
+    itself carries the list. Otherwise no rows and NO COUNT — None, never 0."""
+    key = "positions" if what == "position" else "orders"
+    if isinstance(embedded, list):
+        rows = [r for r in embedded if isinstance(r, dict)]
+        return {"state": "REPORTED", "count": len(rows), "as_of": as_of,
+                "source": f"SignalMesh {route} · {key} (the reporter's own whole set, on the account row)",
+                "proof": f"the account row of {route} carries a `{key}` list", "note": ""}
+    return {"state": "NOT_AVAILABLE", "count": None, "as_of": None, "source": f"SignalMesh {route} sends no `{key}` list on the account row",
+            "proof": "", "note": NO_BROKER_POSITIONS if what == "position" else NO_BROKER_ORDERS}
+
+
+def journal_set(rows: list, status: str, attribution: str, error: str = "") -> dict:
+    """The SignalMesh-journal side: rows with one status, and a count ONLY when the journal could be read and
+    its rows could be attributed to this account."""
+    src = f"SignalMesh trade journal (/api/v1/trades), status {status} · {attribution} · {JOURNAL_IS_NOT_BROKER}"
+    if error:
+        return {"state": "ERROR", "count": None, "source": src, "note": f"the SignalMesh journal could not be read: {error}"}
+    if attribution.startswith(_NOT_ATTRIBUTABLE):
+        return {"state": "NOT_ATTRIBUTABLE", "count": None, "source": src, "note": attribution}
+    return {"state": "OK", "count": len(rows), "source": src, "note": ""}
+
 
 def mask(ident) -> str:
     """12345678 -> ••••5678. Short ids keep only their last two characters."""
@@ -242,7 +284,8 @@ def build(provider, accounts_path: str, portfolio: dict | None, reporter_logins:
                 continue
             v, login = from_row(r, accounts_path, i)
             logins[v.id] = login
-            embedded[v.id] = {"positions": _pick(r, "positions")[0], "orders": _pick(r, "orders")[0]}
+            embedded[v.id] = {"positions": _pick(r, "positions")[0], "orders": _pick(r, "orders")[0],
+                              "as_of": next((str(r[k]) for k in ("positions_as_of", "positions_reported_at") if r.get(k)), None)}
             views.append(v)
         mode, note = "PER_ACCOUNT", f"one row per broker account from SignalMesh {accounts_path}"
     else:
@@ -270,5 +313,5 @@ def journal_for(account: AccountView, login: str, total_accounts: int, trades: l
         return trades, f"COMBINED journal of {account.accounts_in_total} accounts — rows carry no account field"
     if total_accounts == 1:
         return trades, "single account: every journal row is this account's"
-    return [], ("the journal rows carry no account field, so they cannot be attributed to one of "
+    return [], (_NOT_ATTRIBUTABLE +
                 f"{total_accounts} accounts — nothing is shown here rather than mixed; see Trade History for the combined journal")

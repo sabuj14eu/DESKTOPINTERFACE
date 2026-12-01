@@ -53,12 +53,12 @@ describe('Account Information tab', () => {
 
 describe('status bar', () => {
   it('prints the heartbeat word with its time and the snapshot time under its own label', () => {
-    render(<StatusBar account={acct()} health={null} healthErr="" counts={null} />);
+    render(<StatusBar account={acct()} health={null} healthErr="" detail={null} />);
     expect(screen.getByTestId('sb-heartbeat').textContent).toContain('REPORTER HEARTBEAT ONLINE'); expect(screen.getByTestId('sb-heartbeat').textContent).toContain('2026-12-01 10:15 UTC');
     expect(screen.getByTestId('sb-snapshot').textContent).toContain('Balance/equity snapshot: 2026-12-01 10:15 UTC'); expect(screen.getByTestId('sb-snapshot').textContent).toContain('(same heartbeat)');
   });
   it('prints NOT SENT BY SIGNALMESH when neither time was sent', () => {
-    render(<StatusBar account={notSent()} health={null} healthErr="" counts={null} />);
+    render(<StatusBar account={notSent()} health={null} healthErr="" detail={null} />);
     expect(screen.getByTestId('sb-heartbeat').textContent).toContain('NOT SENT BY SIGNALMESH'); expect(screen.getByTestId('sb-snapshot').textContent).toContain('NOT SENT BY SIGNALMESH');
   });
 });

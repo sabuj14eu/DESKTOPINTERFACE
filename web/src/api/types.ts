@@ -105,8 +105,13 @@ export interface Accounts { as_of: string; read_at?: string; mode: 'PER_ACCOUNT'
 // who sent a trade, in SignalMesh's own words (its ticket join); null = the trade row names no sender
 export interface TradeSender { sensor_system?: string; route?: string; engine?: string; rule?: string }
 export interface BrokerRow { sender?: TradeSender | null; ticket: string | number | null; symbol: string | null; direction: string | null; order_type: string | null; lots: number | null; entry: number | null; sl: number | null; tp: number | null; profit: number | null; time: string | null; signal_id: string | null }
+// position-source-v1 — one of the FOUR kinds (broker-confirmed positions / orders, SignalMesh journal positions / orders).
+// `count` is null whenever the kind is not known: a missing broker figure is NOT AVAILABLE, never 0.
+export interface PositionSet { state: 'REPORTED' | 'NOT_AVAILABLE' | 'OK' | 'NOT_ATTRIBUTABLE' | 'ERROR'; count: number | null; rows: BrokerRow[]; source: string; note: string; as_of?: string | null; proof?: string }
 export interface AccountDetail {
   as_of: string; read_at?: string; mode: string; note: string; rule: string; account: AccountView | null;
+  position_rule?: string; broker_positions?: PositionSet; broker_orders?: PositionSet; journal_positions?: PositionSet; journal_orders?: PositionSet;
+  positions_kind?: 'BROKER_REPORTED' | 'SIGNALMESH_JOURNAL'; orders_kind?: 'BROKER_REPORTED' | 'SIGNALMESH_JOURNAL';
   positions: BrokerRow[]; positions_source?: string; orders: BrokerRow[]; orders_source?: string; closed: TradeRow[]; closed_source?: string;
   counts?: { positions: number; orders: number; closed: number }; journal_error?: string; kind?: string; disconnected?: AccountView[];
 }

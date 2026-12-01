@@ -648,8 +648,9 @@ def trades(status: str = "all"):
         rows = [r for r in rows if r.status in ("open", "pending")]
     elif st == "closed":
         rows = [r for r in rows if r.status in ("closed", "cancelled")]
-    return {"as_of": _now(), "source": "SignalMesh trade journal (reporter heartbeats, MT5 truth)",
-            "kind": "BROKER TRADES — what the MT5 reporter saw on the account. Not SignalMesh recommendations.",
+    return {"as_of": _now(), "source": "SignalMesh trade journal (/api/v1/trades) — rows the MT5 reporter posted, kept by SignalMesh",
+            "kind": "SIGNALMESH JOURNAL — trades the MT5 reporter posted to SignalMesh, as SignalMesh keeps them. Not SignalMesh recommendations, "
+                    "and not a live broker statement: " + acct.JOURNAL_IS_NOT_BROKER + ".",
             "scope": "every reporting account together (the journal's own scope); per-account rows are under Account Information",
             "rows": jsonable(rows)}
 
@@ -728,7 +729,7 @@ def account(id: str = ""):
     if a is None:
         if id:
             raise HTTPException(404, "no such account (it may have disconnected)")
-        return {"as_of": _now(), "account": None, "mode": d["mode"], "note": d["note"], "rule": d["rule"],
+        return {"as_of": _now(), "account": None, "mode": d["mode"], "note": d["note"], "rule": d["rule"], "position_rule": acct.POSITION_RULE,
                 "positions": [], "orders": [], "closed": [], "disconnected": jsonable(d["disconnected"])}
     try:
         seen, trades = set(), []
@@ -750,7 +751,21 @@ def account(id: str = ""):
     else:
         orders, osrc = [_journal_row(t, "order") for t in mine if str(t.get("status")) == "pending"], "SignalMesh trade journal, status pending · " + attribution
     closed = [trade_row(t) for t in mine if str(t.get("status")) in ("closed", "cancelled")]
+    # position-source-v1: the four kinds, each with its own state, count and source. `positions` / `orders` stay what
+    # they were (the rows on screen); `positions_kind` / `orders_kind` say which of the two kinds those rows are.
+    path = get_settings().accounts_path or "the per-account route"
+    jpos = [_journal_row(t, "position") for t in mine if str(t.get("status")) == "open"]
+    jord = [_journal_row(t, "order") for t in mine if str(t.get("status")) == "pending"]
+    sets = {"broker_positions": {**acct.broker_set(emb.get("positions"), "position", path, emb.get("as_of")),
+                                 "rows": positions if isinstance(emb.get("positions"), list) else []},
+            "broker_orders": {**acct.broker_set(emb.get("orders"), "order", path, emb.get("as_of")),
+                              "rows": orders if isinstance(emb.get("orders"), list) else []},
+            "journal_positions": {**acct.journal_set(jpos, "open", attribution, jerr), "rows": jpos},
+            "journal_orders": {**acct.journal_set(jord, "pending", attribution, jerr), "rows": jord}}
     return jsonable({"as_of": _now(), "read_at": d["read_at"], "mode": d["mode"], "note": d["note"], "rule": d["rule"], "account": a,
+                     "position_rule": acct.POSITION_RULE, **sets,
+                     "positions_kind": "BROKER_REPORTED" if isinstance(emb.get("positions"), list) else "SIGNALMESH_JOURNAL",
+                     "orders_kind": "BROKER_REPORTED" if isinstance(emb.get("orders"), list) else "SIGNALMESH_JOURNAL",
                      "positions": positions, "positions_source": psrc, "orders": orders, "orders_source": osrc,
                      "closed": closed, "closed_source": "SignalMesh trade journal, status closed/cancelled · " + attribution,
                      "counts": {"positions": len(positions), "orders": len(orders), "closed": len(closed)},
