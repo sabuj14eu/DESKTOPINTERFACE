@@ -13,6 +13,7 @@ import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
 import { NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PLAN_LEVELS, PatternPrimitive, buildPatternShapes, type PatternData, type PatternId } from '../patterns';
 import V18Panels from './V18Panels';
+import EventMarks, { EventControls, useCalendar } from './EventMarks';
 import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import type { Workspace } from '../workspace';
@@ -21,6 +22,7 @@ interface Props {
   series: CandleSeries | null; seriesErr: string; decision: DecisionView | null; signals: SignalRef[]; symbol: string; tf: string; coverage: Coverage | null; live?: LiveBars | null;
   opts: Workspace['chart']; onOpts: (p: Partial<Workspace['chart']>) => void; bars: number; onBars: (n: number) => void;
   indicators: string[]; onIndicators: (ids: string[]) => void; smc: SmcSettings; onSmc: (s: SmcSettings) => void; fc: FcSettings; onFc: (s: FcSettings) => void; onSymbol?: (s: string) => void; full: boolean; onFull: () => void; onSignal: (id: string) => void; compact?: boolean;
+  onEvents?: () => void;   // "See all economic events": open the News & Events tab
 }
 
 const COLORS = { entry: '#38bdf8', sl: '#f43f5e', tp: '#a78bfa', stale: '#64748b', ladder: '#2b3a55', up: '#26a69a', down: '#ef5350' };
@@ -33,8 +35,9 @@ const utc = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace
 export const BAR_PX = 12;
 type Hover = { time: number; open: number; high: number; low: number; close: number; volume: number } | null;
 
-export default function ChartPanel({ series, seriesErr, decision, signals, symbol, tf, coverage, live, opts, onOpts, bars, onBars, indicators, onIndicators, smc, onSmc, fc, onFc, onSymbol, full, onFull, onSignal, compact }: Props) {
+export default function ChartPanel({ series, seriesErr, decision, signals, symbol, tf, coverage, live, opts, onOpts, bars, onBars, indicators, onIndicators, smc, onSmc, fc, onFc, onSymbol, full, onFull, onSignal, compact, onEvents }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const evCal = useCalendar(symbol, opts.events);   // economic events (display only): SignalMesh's calendar, not read while the switch is off
   const chart = useRef<IChartApi | null>(null);
   const candles = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volume = useRef<ISeriesApi<'Histogram'> | null>(null);
@@ -529,6 +532,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
           <label title="MT5 tick volume per bar (not traded size)"><input type="checkbox" checked={opts.volume} onChange={(e) => onOpts({ volume: e.target.checked })} /> volume</label>
           <label title="OFF (default): the price scale fits the candles, as TradingView does — a forecast line far from price is off the screen until you drag the price axis; its price is in the forecast report. ON: the scale also makes room for the two daily forecast lines, which can squeeze the candles"><input type="checkbox" data-testid="fit-lines" checked={opts.fitLines} onChange={(e) => onOpts({ fitLines: e.target.checked })} /> fit lines</label>
         </span>
+        <EventControls opts={opts} onOpts={onOpts} cal={evCal.data} error={evCal.error} symbol={symbol} />
         <span className="tool-group menu-host">
           <button className={nOn ? 'on' : ''} onClick={() => setMenu((v) => !v)} data-testid="chart-indicators" title="indicators and forecasting studies — all display only, all off by default">ƒ indicators{nOn ? ` (${nOn})` : ''}</button>
           {menu && <div className="menu ind-menu" onMouseLeave={() => setMenu(false)} data-testid="indicator-menu">
@@ -597,6 +601,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
         {stMethod && <PatternMethod data={stData} onClose={() => setStMethod(false)} />}
         {fcMethod && <ForecastMethod daily={fcDaily} ranking={fcRank} onClose={() => setFcMethod(false)} />}
         {v18On && <V18Panels data={v18Ok ? v18 : null} err={v18Err} />}
+        {opts.events && series && series.symbol === symbol && series.tf === tf && series.count > 0 && <EventMarks chart={chart} series={candles} stepSec={span}
+          dataKey={`${symbol}:${tf}:${series.count}:${lb?.bar_open_ts ?? ''}:${live?.bars.length ?? 0}`} cal={evCal.data} impact={opts.eventsImpact} scope={opts.eventsScope} onSeeAll={() => onEvents?.()} />}
         {seriesErr && <div className="overlay bad">{symbol} {tfLabel(tf)} candles could not be loaded: {seriesErr}</div>}
         {!seriesErr && series && series.symbol === symbol && series.count === 0 && (
           <div className="overlay"><div>

@@ -8,6 +8,7 @@ import JournalTab from './JournalTab';
 import { type Kind, NO_BROKER, brokerReported, brokerSet, brokerWord, journalSet, journalShort, journalWord } from '../positions';
 import { CallLedgerTab, MarketOutlookTab, TurningPointTab } from './OutlookTabs';
 import LimitChecklistTab from './LimitChecklistTab';
+import EventsTable from './EventsTable';
 import { type ExecReadiness, ExecutionLine, type Gate, GateList, type MacroReading, type ReadinessRow, ReadinessSummary } from './Readiness';
 
 export const TABS = ['Active Signals', 'Pending Setups', 'Open Positions', 'Pending Orders', 'Trade History', 'Performance', 'News & Events', 'Market Outlook', 'Call Ledger', 'Turning Point', 'Limit Checklist', 'Data Sources', 'Account Information', 'Forecast Journal', 'System Health'] as const;
@@ -296,7 +297,12 @@ function PerformanceTab({ pollMs }: { pollMs: number }) {
   );
 }
 
+/** News & Events: what the tab always showed, then the economic calendar as a table (where the chart card's "See all economic events" lands). */
 function NewsTab({ symbol, pollMs }: { symbol: string; pollMs: number }) {
+  return <><NewsBoard symbol={symbol} pollMs={pollMs} /><EventsTable symbol={symbol} /></>;
+}
+
+function NewsBoard({ symbol, pollMs }: { symbol: string; pollMs: number }) {
   const { data, error } = usePoll(() => api.news(symbol), pollMs * 2, [symbol]);
   if (error) return <div className="note bad">{error}</div>;
   if (!data) return <div className="note">loading…</div>;
