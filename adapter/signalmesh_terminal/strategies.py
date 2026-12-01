@@ -339,6 +339,17 @@ def _forecast(x: dict) -> dict:
             "made_price": x["made_price"], "detail": x["detail"]}
 
 
+def _why_none(sid: str, b: list[dict], step: int) -> str:
+    """NONE says why when the reason is the series, not the market: a rule that cannot fire on these bars at all must not
+    read like 'nothing happened'. The rules themselves are untouched — this only words what they already do."""
+    if sid == "asia-sweep" and step > 3600:
+        return "no setup: this study reads the Asian session and the London sweep from bars of one hour or shorter — it cannot fire on this timeframe"
+    if sid == "range-revert" and not any(b[i]["t"] - b[i - 1]["t"] >= 86400 for i in range(1, len(b))):
+        return ("no setup: the rule anchors its VWAP at the start of the week, which it finds from a gap of 24 hours or more — the loaded bars have none "
+                "(a market that trades every day never has one), so it cannot fire on this series")
+    return "no setup in the loaded bars"
+
+
 def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int = 20) -> dict:
     s = STUDIES[sid]
     step = TF_SEC.get(tf, 900)
@@ -359,7 +370,7 @@ def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int 
                 continue
         rows.append({k: v for k, v in x.items() if k != "detail"} | {"status": _status(names), "done": any(n in ("TP2", "SL", "EXPIRED", "INVALIDATED") for n in names),
                                                                     "expires_time": x["made_bar"] + x["horizon_bars"] * step})
-    return {**base, "state": "OK" if rows else "NONE", "note": "" if rows else "no setup in the loaded bars", "plans": rows}
+    return {**base, "state": "OK" if rows else "NONE", "note": "" if rows else _why_none(sid, b, step), "plans": rows}
 
 
 class StrategyModule:
