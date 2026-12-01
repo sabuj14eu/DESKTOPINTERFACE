@@ -5,6 +5,24 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.21.0 — 2026-12-01
+
+### Changes
+- **Economic events on the chart, TradingView style** (Shyam, 1 Dec). Round marks just above the time axis at each event's time — the currency's flag, or a count when several share a place — stronger for high impact, dimmed once released, future events included. Hover or tap a mark for a card: date and time (UTC), title, impact as three bars, Actual / Forecast / Prior exactly as the feed's strings, "in 2 h" / "released 3 h ago", and "See all economic events", which opens News & Events. A toolbar switch "events" (on by default) with filters: all impacts / high only, all currencies / this symbol only. News & Events gains the same list as a table (last 24 h, next 7 days). The data is SignalMesh's stored calendar (`/api/v1/news/calendar`, platform 5.236), read through one cached route (180 s). "—" is UNKNOWN, never zero; a calendar that is STALE, EMPTY or UNKNOWN says so and never reads "no events".
+- **Brother Sniper v18.13 — the corrected engine, beside the v18.12 port.** The Pine's logic problems (docs/V18.md) are corrected in a NEW version that keeps its own separate record; the v18.12 port is unchanged, byte for byte with no correction switched on (pinned by hashes). Corrections, each switchable alone: the NY trap detector (rebuilt from its intent — it was dead for three reasons, and the literal one-line repair still never fires; it fills a display field and gates nothing); US100 and OIL recognised (US100 fires; OIL stays silent until Oil is switched on, as in the Pine's whitelist); the DXY squelch on the bar's own time; `trend_age` UNKNOWN until an H1 flip is seen (nothing gates on it); the whitelist matches the instrument, not part of a name. The late PULLBACK alert is a DESIGN change and is a separate population, off by default (`v18.13+pb_fill`: the alert goes out when the level arms, as a resting limit that the Pine's own death paths cancel). SMART_SCALP's score and grade are kept on every row and not changed. New journal modules `v1813-pullback` / `v1813-smart-scalp`; the fire record keeps v18.13 in its own table; the collect route's default answer is byte-identical. About 150 ms more per instrument per 15m bar; no extra reads of SignalMesh. **Nothing is sent anywhere.**
+- **The v18 fires in the Decision panel, without switching the indicator on** (Shyam, 1 Dec). A card under the plan card shows the newest PULLBACK and SMART SCALP fire the terminal recorded for the symbol on screen — direction, entry, SL, TP1, TP2, R:R, grade, bar time, age, LIVE / BACKFILL, its score — for v18.12 and v18.13 as two labelled blocks, never merged. It says what it is: "Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent." No button.
+- **The road to switching the Pine alerts off is written, not built** (docs/V18.md): parity of the port with TradingView's real fires; v18.13's own live record against v18.12's; only then a sender to the brain's webhook, through the council, with the bot side's agreement and a kill switch; both in parallel before the Pine alerts go off.
+
+### Fixed bugs
+- A test added in 2.20.0 counted how many clock-dependent fixture series drew a study and failed at random minutes; it now asserts only what holds at every minute.
+
+### Outstanding issues
+- v18.13 is UNPROVEN: its measurements here are on synthetic series and show the mechanism only. It is judged on its own LIVE rows (under 20 is luck, about 100 to judge). The NY trap rule is a reading of intent and is Shyam's to confirm or change.
+- A v18.13 fire carries `pine_ver` "18.13" (the logic version; no Pine file has it) with `engine` and `fixes` appended.
+- Port vs Pine: on HISTORY the port does not reproduce the Pine's load-time DXY squelch (item 4), so state carried from history can differ from a reloaded TradingView chart; `scripts/v18_parity.py` should expect it.
+- Event marks: a future mark is placed by counting bars forward, so beyond a weekend it sits further right until bars arrive (the card says so); flags come from the currency (the feed sends no country) and show as two letters where the system has no flag glyphs; times are UTC only; the chart reads 7 days back and ahead. Not yet seen against the real platform's calendar — the box is the witness.
+- "It was more than 70 % at first" cannot be confirmed or refuted from this repository (docs/V18.md says what could).
+
 ## 2.20.0 — 2026-12-01
 
 ### Changes
