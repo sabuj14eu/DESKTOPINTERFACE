@@ -27,7 +27,11 @@ export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullba
 // PLAN LINES — every study that draws an entry / SL / TP draws all of them in ITS OWN colour (the one in the menu and the
 // legend), so two studies on one chart can be told apart at a glance (Shyam, 2026-12-01). The line STYLE says which level:
 // entry solid and thicker, TP long dashes, SL dots. Display only; the levels themselves are not changed.
-export const planColor = (id: string) => PATTERN_STUDIES.find((x) => x.id === id)?.color ?? '#e2e8f0';
+// The painter writes every colour as `rgba(${color},alpha)`, so a shape's colour is an "r,g,b" triplet, never a hex string: a hex
+// there is not a colour at all, the canvas silently keeps the colour of whatever was drawn before, and the label's text keeps the
+// label's own background (dark on dark). That is what the plan lines did when they were first given the studies' hex colours.
+export const rgbOf = (hex: string) => { const m = /^#([0-9a-f]{6})$/i.exec(hex); const n = m ? parseInt(m[1], 16) : 0xe2e8f0; return `${n >> 16},${(n >> 8) & 255},${n & 255}`; };
+export const planColor = (id: string) => rgbOf(PATTERN_STUDIES.find((x) => x.id === id)?.color ?? '#e2e8f0');
 export const PLAN_STYLE: Record<'entry' | 'SL' | 'TP1' | 'TP2', { dash?: number[]; width: number }> = { entry: { width: 2 }, SL: { dash: [2, 3], width: 1.4 }, TP1: { dash: [8, 4], width: 1.4 }, TP2: { dash: [8, 4], width: 1.4 } };
 export const PLAN_LEGEND = 'study plans: each study in its own colour · entry solid · TP long dashes · SL dots';
 export const PATTERN_IDS = PATTERN_STUDIES.map((s) => s.id) as string[];

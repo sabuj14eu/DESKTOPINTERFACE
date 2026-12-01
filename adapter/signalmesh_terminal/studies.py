@@ -297,6 +297,9 @@ def wolfe(b: list[dict], atr: list[float | None], step: int) -> dict:
                     tp1, tp2 = (min(q[3], epa), max(q[3], epa)) if bull else (max(q[3], epa), min(q[3], epa))
                     risk = abs(entry - sl)
                     apex = int(round(xa))
+                    # lag_bars and entry_in_order DESCRIBE the pattern, they decide nothing (no rule reads them): how many bars after
+                    # point 5 it was detected, and whether its entry still lies between its stop and its first target. The journal
+                    # module refuses an entry that does not (WolfeModule, _in_order); the chart has to be able to say so too.
                     cur = {"direction": "BULLISH" if bull else "BEARISH", "side": "LONG" if bull else "SHORT",
                            "points": [_pt(b, p, str(n + 1)) for n, p in enumerate(piv)],
                            "entry": entry, "sl": sl, "tp1": tp1, "tp2": tp2, "epa": epa, "invalidation": sl,
@@ -305,7 +308,8 @@ def wolfe(b: list[dict], atr: list[float | None], step: int) -> dict:
                            "apex_in_bars": apex - j, "line_13_at_apex": q[0] + s13 * (xa - x[0]), "line_24_at_apex": q[1] + s24 * (xa - x[1]), "line_13_at_5": l13,
                            "zone_5": sorted([l13, l13 + hgt * WW_TOL_PCT / 100 * (1 if bull else -1)]),
                            "made_bar": b[j]["t"], "confirmed_at": b[j]["t"] + step, "status": "LIVE", "status_bar": b[j]["t"], "done": False,
-                           "horizon_bars": apex + (x[4] - x[0]) - j, "atr": a, "_j": j, "_apex": apex, "_len": x[4] - x[0], "level_label": LEVEL_LABEL}
+                           "horizon_bars": apex + (x[4] - x[0]) - j, "atr": a, "lag_bars": j - x[4],
+                           "entry_in_order": _in_order("LONG" if bull else "SHORT", entry, sl, tp1, tp2), "_j": j, "_apex": apex, "_len": x[4] - x[0], "level_label": LEVEL_LABEL}
                     log.append(cur)
                     continue
         if cur and not cur["done"] and j > cur["_j"]:
