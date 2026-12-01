@@ -1,0 +1,74 @@
+"""ACCOUNT FRESHNESS (account-snapshot-v1): the reporter's heartbeat and the balance / equity snapshot are
+two times with two labels. Where SignalMesh's own code makes them one request the heartbeat time is shown
+as the snapshot time AND named as its source; anywhere else the snapshot time is NOT SENT BY SIGNALMESH —
+never a guessed time. ONLINE is never more than "a heartbeat inside SignalMesh's window"."""
+from signalmesh_terminal import accounts as acct
+from signalmesh_terminal.providers.base import ProviderError
+
+# exactly the keys SignalMesh's GET /api/v1/accounts sends for one account (no snapshot field, no positions)
+PLATFORM_ROW = {"login": "52001234", "broker": "Fixture Markets Ltd", "server": "FixtureMarkets-Demo", "platform": "mt5", "currency": "USD",
+                "status": "active", "online": True, "last_heartbeat": "2026-11-06T18:22:40+00:00", "balance": 10000.0, "equity": 10240.0,
+                "free_margin": 9800.0, "floating_pnl": 240.0, "margin": None, "margin_level": None, "trade_mode": 0}
+
+
+def test_platform_row_snapshot_time_is_the_heartbeat_and_says_so():
+    v, _ = acct.from_row(PLATFORM_ROW, "/api/v1/accounts")
+    assert v.last_heartbeat == "2026-11-06T18:22:40+00:00"
+    assert v.snapshot_basis == "SAME_HEARTBEAT" and v.snapshot_at == v.last_heartbeat
+    # the source is named: which request writes both, and whose clock it is
+    assert "POST /api/v1/heartbeat/account" in v.snapshot_note and "not the broker's" in v.snapshot_note
+    assert "last_heartbeat" in v.field_sources["snapshot_at"] and "same heartbeat" in v.field_sources["snapshot_at"]
+    assert v.last_update is None                      # the row names no update time; none is invented into the old field
+
+
+def test_online_is_labelled_as_a_heartbeat_window_not_a_broker_test():
+    v, _ = acct.from_row(PLATFORM_ROW, "/api/v1/accounts")
+    assert v.connection == "ONLINE"
+    assert "heartbeat is inside SignalMesh's own window" in v.connection_basis and "not a broker connection test" in v.connection_basis
+    off, _ = acct.from_row({**PLATFORM_ROW, "online": False}, "/api/v1/accounts")
+    assert off.connection == "OFFLINE" and off.snapshot_at == off.last_heartbeat      # the last stored figures keep their own time
+
+
+def test_no_heartbeat_time_means_no_snapshot_time():
+    v, _ = acct.from_row({**PLATFORM_ROW, "last_heartbeat": None}, "/api/v1/accounts")
+    assert v.last_heartbeat is None and v.snapshot_at is None and v.snapshot_basis == "NOT_SENT"
+    assert v.snapshot_note.startswith(acct.NOT_SENT)
+
+
+def test_same_heartbeat_rule_is_not_assumed_for_another_route():
+    v, _ = acct.from_row(PLATFORM_ROW, "/some/other/accounts")
+    assert v.last_heartbeat and v.snapshot_at is None and v.snapshot_basis == "NOT_SENT"
+    assert "established only for /api/v1/accounts" in v.snapshot_note
+
+
+def test_heartbeat_without_any_figure_is_not_a_snapshot():
+    row = {k: v for k, v in PLATFORM_ROW.items() if k not in ("balance", "equity")}
+    v, _ = acct.from_row(row, "/api/v1/accounts")
+    assert v.snapshot_at is None and v.snapshot_basis == "NOT_SENT"
+
+
+def test_a_snapshot_field_of_its_own_wins_and_is_named():
+    v, _ = acct.from_row({**PLATFORM_ROW, "account_snapshot_at": "2026-11-06T18:20:00+00:00"}, "/api/v1/accounts")
+    assert v.snapshot_basis == "FIELD" and v.snapshot_at == "2026-11-06T18:20:00+00:00" and v.snapshot_at != v.last_heartbeat
+    assert v.field_sources["snapshot_at"].endswith("account_snapshot_at")
+
+
+class _NoRoute:
+    def accounts(self, path):
+        raise ProviderError("404", state="ERROR", status=404)
+
+
+def test_portfolio_total_sends_neither_time():
+    d = acct.build(_NoRoute(), "/api/v1/accounts", {"balance": 1.0, "equity": 1.0, "accounts": 1, "online": 1}, [])
+    a = d["accounts"][0]
+    assert a.last_heartbeat is None and a.snapshot_at is None and a.snapshot_basis == "NOT_SENT"
+    assert a.snapshot_note.startswith(acct.NOT_SENT) and "not a broker connection test" in a.connection_basis
+
+
+def test_accounts_route_carries_both_times_and_the_rule(client):
+    d = client.get("/api/terminal/accounts").json()
+    assert "two times, never one word for both" in d["snapshot_rule"] and acct.NOT_SENT in d["snapshot_rule"]
+    for a in d["accounts"] + d["disconnected"]:
+        assert {"last_heartbeat", "snapshot_at", "snapshot_basis", "snapshot_note", "connection_basis"} <= set(a)
+    one = client.get(f"/api/terminal/account?id={d['accounts'][1]['id']}").json()["account"]      # the row with no snapshot field
+    assert one["snapshot_basis"] == "SAME_HEARTBEAT" and one["snapshot_at"] == one["last_heartbeat"]

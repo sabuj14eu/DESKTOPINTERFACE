@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AccountView, Health } from '../api/types';
 import { buildWord } from '../build';
 import { fmtTs, money } from '../util';
-import { EnvBadge } from './AccountSelector';
+import { EnvBadge, heartbeatAt, heartbeatBasis, heartbeatWord, snapshotAt } from './AccountSelector';
 
 /** MT5-style status line: the SELECTED account's broker figures, and the data connection. */
 export default function StatusBar({ account, health, healthErr, counts }: { account: AccountView | null; health: Health | null; healthErr: string; counts: { positions: number; orders: number } | null }) {
@@ -19,8 +19,10 @@ export default function StatusBar({ account, health, healthErr, counts }: { acco
         <span title={account.field_sources.used_margin || 'the reporter did not send this field'}>Margin: <b className="mono">{money(account.used_margin, account.currency)}</b></span>
         <span title={account.field_sources.free_margin}>Free margin: <b className="mono">{money(account.free_margin, account.currency)}</b></span>
         <span title={account.field_sources.margin_level || 'the reporter did not send this field'}>Margin level: <b className="mono">{account.margin_level == null ? 'NOT AVAILABLE' : account.margin_level.toFixed(2) + ' %'}</b></span>
+        <span data-testid="sb-heartbeat" className={account.connection === 'ONLINE' ? 'good' : 'bad'} title={`${heartbeatBasis(account)} · ${account.field_sources.last_heartbeat || 'no heartbeat time sent'}`}>● {heartbeatWord(account)} <span className="mono dim">{heartbeatAt(account)}</span></span>
+        <span data-testid="sb-snapshot" title={account.field_sources.snapshot_at || account.snapshot_note}>Balance/equity snapshot: <b className={`mono ${account.snapshot_at ? '' : 'warn'}`}>{snapshotAt(account)}</b>{account.snapshot_basis === 'SAME_HEARTBEAT' ? <span className="dim"> (same heartbeat)</span> : null}</span>
         {counts && <span className="dim">{counts.positions} position(s) · {counts.orders} order(s)</span>}
-      </> : <span className="muted">No broker account connected — broker figures are not shown.</span>}
+      </> : <span className="muted">No account with a reporter heartbeat inside SignalMesh&apos;s window — broker figures are not shown.</span>}
       <span style={{ flex: 1 }} />
       <span className={ok ? 'good' : 'bad'}>● {ok ? 'SignalMesh connected' : healthErr ? 'adapter unreachable' : 'SignalMesh not ready'}</span>
       <span className="dim" data-testid="sb-version">{health?.build ? `${health.build.label} · ${buildWord(health.build)} · ${health.build.environment} · deployed ${fmtTs(health.build.started_at)}` : '—'} · read-only</span>

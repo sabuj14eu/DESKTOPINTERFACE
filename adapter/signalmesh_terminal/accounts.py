@@ -28,6 +28,24 @@ from .providers.base import ProviderError
 RULE = ("account-contract-v1: broker-reported values only, one account per row, never summed by the terminal; "
         "a missing field is NOT AVAILABLE, never computed; DEMO/LIVE only when the broker row says so")
 
+# account-snapshot-v1 — which time is which. Established from SignalMesh's own code, not assumed:
+# its POST /api/v1/heartbeat/account writes balance, equity, free margin, floating P/L AND the heartbeat
+# time in one request, and no other route writes either; its MT5 reporter sends that request only after
+# the terminal's account_info() answered. So on SignalMesh's own per-account route the heartbeat time IS
+# the time the figures shown were stored. It is SignalMesh's receive clock, never the broker's.
+PLATFORM_ACCOUNTS_ROUTE = "/api/v1/accounts"
+NOT_SENT = "NOT SENT BY SIGNALMESH"
+SNAPSHOT_RULE = ("account-snapshot-v1: two times, never one word for both. Reporter heartbeat = when the MT5 reporter last reached "
+                 "SignalMesh. Balance / equity snapshot = when the figures shown were stored. On SignalMesh's /api/v1/accounts they are "
+                 "the same request (POST /api/v1/heartbeat/account writes the figures and the heartbeat time together, and its reporter "
+                 "sends it only after the broker terminal answered account_info()), so the heartbeat time is shown as the snapshot time "
+                 "and named as its source. Anywhere that is not established, the snapshot time is " + NOT_SENT + " — never a guessed time.")
+SAME_HEARTBEAT_NOTE = ("same heartbeat: SignalMesh stores balance, equity and the heartbeat time in one request "
+                       "(POST /api/v1/heartbeat/account), sent by the MT5 reporter only after the broker terminal answered. "
+                       "SignalMesh's receive clock, not the broker's; the row carries no snapshot field of its own")
+ONLINE_BASIS = ("the reporter's last heartbeat is inside SignalMesh's own window (its `online` field) — "
+                "not a broker connection test, and not proof that a balance was read")
+
 # upstream key aliases — MT5's own account_info() names first, then common spellings
 _K = {
     "login": ("login", "account", "account_id", "account_number", "number"),
@@ -46,6 +64,8 @@ _K = {
     "online": ("online", "connected", "is_online"),
     "last_heartbeat": ("last_heartbeat", "heartbeat_at", "last_seen", "last_heartbeat_at", "last_seen_at"),
     "last_update": ("updated_at", "last_update", "account_updated_at", "as_of"),
+    # a snapshot time the row NAMES (none is sent by SignalMesh today — see SNAPSHOT_RULE)
+    "snapshot": ("account_snapshot_at", "snapshot_at", "balance_updated_at", "updated_at", "last_update", "account_updated_at", "as_of"),
     "positions": ("positions", "open_positions"),
     "orders": ("orders", "pending_orders"),
 }
@@ -147,6 +167,19 @@ def from_row(row: dict, route: str, index: int = 0) -> tuple[AccountView, str]:
         used_margin=take("used_margin", _num), free_margin=take("free_margin", _num), margin_level=take("margin_level", _num),
         combined=False, accounts_in_total=1, source=f"SignalMesh {route} (MT5 reporter heartbeat, per account)",
         field_sources=src, notes=[])
+    view.connection_basis = ONLINE_BASIS if online_k else "SignalMesh's row does not say whether the reporter is inside its heartbeat window"
+    snap_v, snap_k = _pick(row, "snapshot")
+    if snap_k:
+        view.snapshot_at, view.snapshot_basis = str(snap_v), "FIELD"
+        view.snapshot_note = f"the row's own field `{snap_k}`"
+        view.field_sources["snapshot_at"] = f"{route} · {snap_k}"
+    elif route == PLATFORM_ACCOUNTS_ROUTE and view.last_heartbeat and (view.balance is not None or view.equity is not None):
+        view.snapshot_at, view.snapshot_basis, view.snapshot_note = view.last_heartbeat, "SAME_HEARTBEAT", SAME_HEARTBEAT_NOTE
+        view.field_sources["snapshot_at"] = view.field_sources.get("last_heartbeat", "") + " — " + SAME_HEARTBEAT_NOTE
+    else:
+        view.snapshot_note = (NOT_SENT + " — the row carries no snapshot time" +
+                              ("" if route == PLATFORM_ACCOUNTS_ROUTE else f", and the same-heartbeat rule is established only for {PLATFORM_ACCOUNTS_ROUTE}, not {route}") +
+                              ("" if view.last_heartbeat else "; no heartbeat time either"))
     if login:
         view.field_sources["login_masked"] = view.field_sources.pop("login")
     return view, login
@@ -180,7 +213,10 @@ def from_portfolio(pf: dict, reporter_logins: list[str]) -> AccountView | None:
         balance=_num(pf.get("balance")), equity=_num(pf.get("equity")), floating_pnl=_num(pf.get("floating_pnl")),
         used_margin=None, free_margin=_num(pf.get("free_margin")), margin_level=None,
         combined=combined, accounts_in_total=n, online_in_total=online,
-        source=f"SignalMesh {route} ({online}/{n} MT5 account(s) online)", field_sources=src, notes=notes)
+        source=f"SignalMesh {route} ({online}/{n} MT5 account(s) online)", field_sources=src, notes=notes,
+        connection_basis=f"{route} counts {online} of {n} account(s) with a reporter heartbeat inside SignalMesh's own window — "
+                         "not a broker connection test",
+        snapshot_note=NOT_SENT + f" — {route} is a total and carries neither a heartbeat time nor a snapshot time")
 
 
 def build(provider, accounts_path: str, portfolio: dict | None, reporter_logins: list[str]) -> dict:
@@ -218,7 +254,7 @@ def build(provider, accounts_path: str, portfolio: dict | None, reporter_logins:
         note = why + " — showing SignalMesh's portfolio total instead" + ("" if views else "; it reports no account")
     connected = [v for v in views if v.connection == "ONLINE"]
     other = [v for v in views if v.connection != "ONLINE"]
-    return {"mode": mode, "accounts": connected, "disconnected": other, "rule": RULE, "note": note,
+    return {"mode": mode, "accounts": connected, "disconnected": other, "rule": RULE, "snapshot_rule": SNAPSHOT_RULE, "note": note,
             "supported_types": ["MT5 Demo", "MT5 Live", "cTrader Demo", "cTrader Live"],
             "_logins": logins, "_embedded": embedded, "_total": len(views)}
 

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import type { AccountDetail, AccountView, Accounts, BrokerRow, SignalRef, TradeRow, TradeSender } from '../api/types';
 import { fmtAge, fmtTs, money, orNA, px, sourceTone, sourceWord, toneOf, usePoll } from '../util';
-import { EnvBadge, typeLabel } from './AccountSelector';
+import { EnvBadge, NOT_SENT, heartbeatAt, heartbeatBasis, heartbeatWord, snapshotAt, typeLabel } from './AccountSelector';
 import JournalTab from './JournalTab';
 import { CallLedgerTab, MarketOutlookTab, TurningPointTab } from './OutlookTabs';
 import LimitChecklistTab from './LimitChecklistTab';
@@ -138,7 +138,7 @@ function AccountTab({ accounts, account, detail, err }: { accounts: Accounts | n
   if (!account) return (
     <div style={{ padding: '4px 10px' }}>
       <Wall side="broker">Broker-reported account values.</Wall>
-      <div className="note"><b>No broker account is connected.</b> {accounts?.note}</div>
+      <div className="note"><b>No broker account has a reporter heartbeat inside SignalMesh&apos;s window.</b> {accounts?.note}</div>
       {off.length > 0 && <OfflineTable rows={off} />}
     </div>);
   const a = account; const src = (k: string) => a.field_sources[k] || 'the reporter did not send this field';
@@ -154,9 +154,10 @@ function AccountTab({ accounts, account, detail, err }: { accounts: Accounts | n
         <span className="k">Account type</span><span><EnvBadge a={a} /> {typeLabel(a)}</span>
         <span className="k">Account identifier</span><span className="mono">{orNA(a.login_masked)} <span className="dim">(masked)</span></span>
         <span className="k">Server</span><span>{orNA(a.server)}</span>
-        <span className="k">Connection status</span><span className={a.connection === 'ONLINE' ? 'good' : 'bad'}>● {a.connection}{a.combined ? ` (${a.online_in_total}/${a.accounts_in_total} online)` : ''}</span>
-        <span className="k">Connection heartbeat</span><span>{a.last_heartbeat ? fmtTs(a.last_heartbeat) : 'NOT AVAILABLE'}</span>
-        <span className="k">Last successful account update</span><span>{a.last_update ? fmtTs(a.last_update) : 'NOT AVAILABLE'}<span className="dim"> · terminal read SignalMesh at {fmtTs(detail?.read_at ?? accounts?.read_at)}</span></span>
+        <span className="k">Reporter heartbeat status</span><span data-testid="acct-heartbeat-state"><b className={a.connection === 'ONLINE' ? 'good' : 'bad'}>● {heartbeatWord(a)}{a.combined ? ` (${a.online_in_total}/${a.accounts_in_total} accounts)` : ''}</b><span className="dim"> — {heartbeatBasis(a)}</span></span>
+        <span className="k">Reporter&apos;s last heartbeat</span><span data-testid="acct-heartbeat-at" title={a.field_sources.last_heartbeat || 'SignalMesh sent no heartbeat time for this entry'}>{a.last_heartbeat ? <>{heartbeatAt(a)}<span className="dim"> · when the MT5 reporter last reached SignalMesh</span></> : <span className="warn">{NOT_SENT}</span>}</span>
+        <span className="k">Last balance / equity snapshot from the broker</span><span data-testid="acct-snapshot-at" title={a.field_sources.snapshot_at || a.snapshot_note}>{a.snapshot_at ? <>{snapshotAt(a)}<span className="dim"> · source: {a.snapshot_note}</span></> : <><span className="warn">{NOT_SENT}</span>{a.snapshot_note ? <span className="dim"> · {a.snapshot_note.replace(NOT_SENT + ' — ', '')}</span> : null}</>}</span>
+        <span className="k">Terminal last read SignalMesh</span><span className="dim" data-testid="acct-read-at">{fmtTs(detail?.read_at ?? accounts?.read_at)}</span>
       </div>
       <div>
         {cell('Balance', 'balance', money(a.balance, a.currency))}{cell('Equity', 'equity', money(a.equity, a.currency))}
@@ -172,15 +173,16 @@ function AccountTab({ accounts, account, detail, err }: { accounts: Accounts | n
       {a.notes.slice(a.combined ? 1 : 0).map((n, i) => <div key={i} className="note dim" style={{ paddingLeft: 0 }}>{n}</div>)}
       {detail && <div className="note dim" style={{ paddingLeft: 0 }}>positions: {detail.positions_source} · orders: {detail.orders_source} · closed: {detail.closed_source}</div>}
       {accounts && <div className="note dim" style={{ paddingLeft: 0 }}>{accounts.note} · {accounts.rule}</div>}
+      {accounts?.snapshot_rule && <div className="note dim" style={{ paddingLeft: 0 }}>{accounts.snapshot_rule}</div>}
       {off.length > 0 && <OfflineTable rows={off} />}
     </div>
   );
 }
 
 function OfflineTable({ rows }: { rows: AccountView[] }) {
-  return <><div className="note" style={{ paddingLeft: 0 }}><b>Known accounts that are not connected</b> (last reported values; not selectable):</div>
-    <table className="grid" style={{ width: 'auto' }}><thead><tr><th>Type</th><th>Account</th><th>Server</th><th>Status</th><th>Last heartbeat</th><th>Last balance</th><th>Last equity</th></tr></thead>
-      <tbody>{rows.map((a) => <tr key={a.id}><td><EnvBadge a={a} /> {typeLabel(a)}</td><td className="mono">{orNA(a.login_masked)}</td><td>{orNA(a.server)}</td><td className="bad">{a.connection}</td><td className="dim">{a.last_heartbeat ? fmtTs(a.last_heartbeat) : 'NOT AVAILABLE'}</td><td className="mono">{money(a.balance, a.currency)}</td><td className="mono">{money(a.equity, a.currency)}</td></tr>)}</tbody></table></>;
+  return <><div className="note" style={{ paddingLeft: 0 }}><b>Known accounts without a reporter heartbeat inside SignalMesh&apos;s window</b> (last reported values; not selectable):</div>
+    <table className="grid" style={{ width: 'auto' }} data-testid="offline-accounts"><thead><tr><th>Type</th><th>Account</th><th>Server</th><th>Reporter heartbeat</th><th>Reporter&apos;s last heartbeat</th><th>Balance / equity snapshot</th><th>Last balance</th><th>Last equity</th></tr></thead>
+      <tbody>{rows.map((a) => <tr key={a.id}><td><EnvBadge a={a} /> {typeLabel(a)}</td><td className="mono">{orNA(a.login_masked)}</td><td>{orNA(a.server)}</td><td className="bad" title={heartbeatBasis(a)}>{a.connection}</td><td className="dim">{heartbeatAt(a)}</td><td className="dim" title={a.snapshot_note}>{snapshotAt(a)}</td><td className="mono">{money(a.balance, a.currency)}</td><td className="mono">{money(a.equity, a.currency)}</td></tr>)}</tbody></table></>;
 }
 
 function TradesTab({ pollMs, signals, signalsErr, onSignal }: { pollMs: number; signals: SignalRef[]; signalsErr: string; onSignal: (id: string) => void }) {

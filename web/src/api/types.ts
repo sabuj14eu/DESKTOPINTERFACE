@@ -98,8 +98,10 @@ export interface AccountView {
   last_heartbeat: string | null; last_update: string | null; balance: number | null; equity: number | null; floating_pnl: number | null;
   used_margin: number | null; free_margin: number | null; margin_level: number | null; combined: boolean; accounts_in_total: number;
   online_in_total: number | null; source: string; field_sources: Record<string, string>; notes: string[];
+  // account-snapshot-v1: the reporter's heartbeat and the balance / equity snapshot are two times with two labels
+  connection_basis?: string; snapshot_at?: string | null; snapshot_basis?: 'FIELD' | 'SAME_HEARTBEAT' | 'NOT_SENT'; snapshot_note?: string;
 }
-export interface Accounts { as_of: string; read_at?: string; mode: 'PER_ACCOUNT' | 'PORTFOLIO_TOTAL'; note: string; rule: string; accounts: AccountView[]; disconnected: AccountView[]; supported_types: string[]; default: string | null }
+export interface Accounts { as_of: string; read_at?: string; mode: 'PER_ACCOUNT' | 'PORTFOLIO_TOTAL'; note: string; rule: string; snapshot_rule?: string; accounts: AccountView[]; disconnected: AccountView[]; supported_types: string[]; default: string | null }
 // who sent a trade, in SignalMesh's own words (its ticket join); null = the trade row names no sender
 export interface TradeSender { sensor_system?: string; route?: string; engine?: string; rule?: string }
 export interface BrokerRow { sender?: TradeSender | null; ticket: string | number | null; symbol: string | null; direction: string | null; order_type: string | null; lots: number | null; entry: number | null; sl: number | null; tp: number | null; profit: number | null; time: string | null; signal_id: string | null }
