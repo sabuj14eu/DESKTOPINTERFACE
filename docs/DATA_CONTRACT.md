@@ -410,3 +410,38 @@ six `conditions[]` (`name`, `weight`, `status` CONFIRMED / WAITING / FAILED / NO
 `of`, `weight`, `weight_of`, `structural`. `recorded` is always false. A label, once reported, is reported identically by
 every later analysis (`tests/test_chartread.py`, `audit.chart_read_audit`). Not a signal; no write route.
 
+
+## terminal-calendar-v1 — economic events on the chart's time axis and in News & Events (reshape only, display only)
+
+`GET /api/terminal/calendar?symbol=&hours_back=&hours_ahead=` — one read of SignalMesh's `GET /api/v1/news/calendar`
+(its rule `news-calendar-v1`, platform 5.236), handed over row for row. Defaults 168 h back and 168 h ahead; both are
+clamped to the platform's own cap (336 h). No impact filter is sent upstream: the screen filters.
+
+| Field | Meaning |
+|---|---|
+| `state` | `OK` · `NOT_BUILT` (the platform answered 404: "this SignalMesh build has no calendar route") · `NOT_READ` (the terminal's read failed, or the answer was not in the news-calendar-v1 shape). Never a 5xx: the chart and the tab print the state word |
+| `events[]` | every platform row with every field as sent — `id, title, currency, impact, event_time, epoch, minutes_to, forecast, previous, actual, released, affected_symbols` (unknown keys pass through) — plus **`for_symbol`**: `true` / `false` = the row's `affected_symbols` contains the chart's symbol; `null` when no symbol was asked for. That is the only field the terminal adds |
+| `forecast`, `previous`, `actual` | the feed's own strings, verbatim. Never parsed, never converted. `null` is UNKNOWN — not zero; for `actual` before the event's time it means not yet released |
+| `calendar` | the platform's fetch clock: `state` (`FRESH` · `STALE` · `EMPTY` · `UNKNOWN`), `age_min`, `max_age_min`, `last_post_at`, `source`. A missing block is `UNKNOWN`, never assumed fresh |
+| `calendar_fresh`, `empty_means` | `empty_means` is `NO_EVENTS_IN_WINDOW` only when the calendar is FRESH; otherwise `UNKNOWN`. A screen may say "no events" only for the first |
+| `note` | `calendar STALE — list may be incomplete` (with the state word) when not FRESH; empty when FRESH |
+| `maybe_truncated` | the platform returns at most 500 rows, oldest first; `true` when exactly that many came back, so later rows may be missing |
+| `minutes_to`, `released` | as of the platform's `as_of`, and the answer is cached — the screen computes "in N h" / "released N h ago" from `epoch` against its own clock |
+
+**Cache.** 180 s for an answer, 60 s for `NOT_BUILT`; a failed read is not kept. The cache key has no symbol —
+`for_symbol` is worked out after the cache, so every chart and the News tab share one upstream read.
+
+**What the screen does with it** (`web/src/events.ts`, `components/EventMarks.tsx`, `components/EventsTable.tsx`):
+
+* a round mark just above the chart's time axis on the bar that contains the event's time; an event in a market gap
+  sits on the NEXT bar and its card prints the real time; several events on one bar (or closer than a mark's width on
+  screen) are one mark with the count;
+* a FUTURE event is placed by counting whole bars forward from the last drawn bar (`logicalToCoordinate`, the same
+  candle-index rule the pattern studies use). Nothing is added to the chart's series or time scale. **Limit:** the count
+  assumes bars continue without a break, so a mark beyond a weekend or a session break sits further right than where
+  its bar will finally be drawn; it moves onto its bar as the bars arrive. The card says so;
+* the flag is a mapping from the CURRENCY the platform sends (USD EUR GBP JPY CHF CAD AUD NZD CNY); any other currency
+  is printed as its code. The platform sends no country;
+* impact is the platform's own word (`low` / `medium` / `high`) drawn as 1 / 2 / 3 filled bars; any other word is
+  printed as sent with no bar filled;
+* it says nothing about market direction and gates nothing.
