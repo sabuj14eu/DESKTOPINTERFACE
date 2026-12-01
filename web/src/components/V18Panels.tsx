@@ -1,5 +1,28 @@
-import { useState } from 'react';
-import { V18_TABLES, loadTableState, saveTableState, type TableState, type V18Data } from '../v18';
+import { useEffect, useState } from 'react';
+import { api } from '../api/client';
+import { V1813, V18_TABLES, V18_TRUTH, loadTableState, saveTableState, type TableState, type V18Data, type V18EngineData, type V18Fire } from '../v18';
+
+const num = (v: unknown) => (typeof v === 'number' ? String(v) : '—');
+
+// One engine's fires on these bars, newest first. The title says WHICH engine: the two lists are never merged.
+export function V18FireList({ testid, title, note, fires, empty }: { testid: string; title: string; note: string; fires: V18Fire[] | null; empty: string }) {
+  const rows = fires ? [...fires].filter((f) => f.type === 'PULLBACK' || f.type === 'SMART_SCALP').reverse().slice(0, 15) : [];
+  return (
+    <div className="v18-firelist" data-testid={testid}>
+      <div className="menu-title">{title}</div>
+      <div className="dim">{note}</div>
+      {rows.length === 0 ? <div className="dim" data-testid={`${testid}-empty`}>{empty}</div> : <table><tbody>
+        <tr className="dim"><td>bar (UTC)</td><td>engine</td><td>side</td><td>entry</td><td>SL</td><td>TP1</td><td>grade</td><td>score</td></tr>
+        {rows.map((f) => (
+          <tr key={f.type + f.direction + f.bar_time}>
+            <td className="mono">{new Date(f.bar_time * 1000).toISOString().slice(5, 16).replace('T', ' ')}</td>
+            <td>{f.type === 'PULLBACK' ? 'PULLBACK' : 'SMART SCALP'}</td><td className={f.direction === 'BUY' ? 'good' : 'bad'}>{f.direction}</td>
+            <td className="mono">{num(f.payload.entry)}</td><td className="mono">{num(f.payload.sl)}</td><td className="mono">{num(f.payload.tp1)}</td>
+            <td>{String(f.payload.grade ?? '—')}</td><td>{f.type === 'SMART_SCALP' ? num(f.payload.score) : '—'}</td>
+          </tr>))}
+      </tbody></table>}
+    </div>);
+}
 
 // The Pine's five tables, as the engine reports them for the last CLOSED bar, placed where the Pine's
 // position inputs put them. Each can be FOLDED (header only) or MINIMISED (a chip in the dock); the
@@ -14,6 +37,19 @@ const POS: Record<string, React.CSSProperties> = {
 export default function V18Panels({ data, err }: { data: V18Data | null; err: string }) {
   const [st, setSt] = useState<TableState>(() => loadTableState());
   const [info, setInfo] = useState(false);
+  // v18.12 (the Pine as it is) and v18.13 (corrected) side by side — the corrected engine is read only while this is open
+  const [fires, setFires] = useState(false);
+  const [fixed, setFixed] = useState<V18EngineData | null>(null);
+  const [fixedErr, setFixedErr] = useState('');
+  const key = data ? `${data.symbol}:${data.tf}:${data.through_bar}` : '';
+  useEffect(() => {
+    if (!fires || !data) return;
+    let alive = true;
+    api.v18Engine(data.symbol, data.tf, V1813).then((d) => { if (alive) { setFixed(d); setFixedErr(''); } })
+      .catch((e) => { if (alive) { setFixed(null); setFixedErr(String((e as Error)?.message ?? e)); } });
+    return () => { alive = false; };
+  }, [fires, key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const fixedOk = !!fixed && !!data && fixed.symbol === data.symbol && fixed.tf === data.tf;
   const set = (id: string, v: 'open' | 'folded' | 'min') => { const n = { ...st, [id]: v }; setSt(n); saveTableState(n); };
   // a table not yet touched starts FOLDED (header only)
   const all = (v: 'open' | 'folded' | 'min') => { const n: TableState = {}; V18_TABLES.forEach((t) => { n[t.id] = v; }); setSt(n); saveTableState(n); };
@@ -29,6 +65,7 @@ export default function V18Panels({ data, err }: { data: V18Data | null; err: st
     <div className="v18-layer" data-testid="v18-layer">
       <div className="v18-dock">
         <b title={data?.wall}>v18.12</b>
+        <span className="dim" data-testid="v18-engine" title="the tables and every drawing on the chart come from the v18.12 port — the Pine exactly as it is. The corrected engine (v18.13) is shown only in the fire lists, labelled.">tables + drawing: the Pine as it is</span>
         {err && <span className="bad" data-testid="v18-error">{err}</span>}
         {data && <span className={data.market === 'UNKNOWN' ? 'warn' : 'dim'} title="the market and whitelist are decided from this ticker by the Pine's own rules">
           {data.ticker} → {data.market}{data.symbol_allowed ? '' : ' · no fire (not whitelisted / unknown)'}</span>}
@@ -37,6 +74,7 @@ export default function V18Panels({ data, err }: { data: V18Data | null; err: st
         <button onClick={() => all('folded')} title="fold every table to its header" data-testid="v18-fold-all">▸ fold all</button>
         <button onClick={() => all('open')} title="open every table" data-testid="v18-open-all">▾ open all</button>
         <button onClick={() => all('min')} title="minimise every table into this bar" data-testid="v18-min-all">– hide all</button>
+        <button onClick={() => setFires((v) => !v)} className={fires ? 'on' : ''} title="the fires of v18.12 (the Pine as it is) and of v18.13 (corrected) on these bars, side by side" data-testid="v18-fires">⇄ fires v18.12 | v18.13</button>
         <button onClick={() => setInfo((v) => !v)} className={info ? 'on' : ''} title="data sources and where this can differ from TradingView" data-testid="v18-info">ⓘ data & parity</button>
       </div>
       {[...byPos.entries()].map(([pos, ts]) => (
@@ -57,7 +95,21 @@ export default function V18Panels({ data, err }: { data: V18Data | null; err: st
               </div>);
           })}
         </div>))}
+      {fires && data && <div className="v18-info v18-fires" data-testid="v18-fires-panel">
+        <div className="v18-firecols">
+          <V18FireList testid="v18-fires-v1812" title="v18.12 — the Pine as it is" note={`engine ${data.engine} · ${data.ticker} → ${data.market}${data.symbol_allowed ? '' : ' · no fire (not whitelisted / unknown)'}`}
+            fires={data.fires} empty="no fire on these bars" />
+          <V18FireList testid="v18-fires-v1813" title="v18.13 — corrected (no TradingView twin)"
+            note={fixedOk ? `engine ${fixed!.engine} · ${fixed!.ticker} → ${fixed!.market}${fixed!.symbol_allowed ? '' : ' · no fire (not whitelisted / unknown)'} · corrections: ${fixed!.fixes.join(', ')}` : fixedErr ? '' : 'loading…'}
+            fires={fixedOk ? fixed!.fires : null} empty={fixedErr ? `not available: ${fixedErr}` : fixedOk ? 'no fire on these bars' : '…'} />
+        </div>
+        {fixedOk && <div className="dim" data-testid="v18-fires-diff">{Object.entries(fixed!.vs_v1812).map(([k, c]) =>
+          `${k === 'PULLBACK' ? 'PULLBACK' : 'SMART SCALP'}: v18.12 ${c.base} · v18.13 ${c.other} · identical ${c.identical} · level changed ${c.changed_level} · another field changed ${c.changed_field} · removed ${c.removed} · added ${c.added}`).join('  |  ')}</div>}
+        <ul data-testid="v18-fires-truth">{V18_TRUTH.map((t) => <li key={t}>{t}</li>)}</ul>
+      </div>}
       {info && data && <div className="v18-info" data-testid="v18-info-panel">
+        <div className="menu-title">What is and is not proven</div>
+        <ul data-testid="v18-truth">{V18_TRUTH.map((t) => <li key={t}>{t}</li>)}</ul>
         <div className="menu-title">Where every series comes from</div>
         <table><tbody>{Object.entries(data.coverage).map(([role, c]) => (
           <tr key={role}><td className="mono">{c.symbol} {c.tf}</td><td className={c.state === 'OK' || c.state === 'LIVE' ? 'good' : /STALE|INVALID|NOT AVAILABLE/.test(c.state) ? 'bad' : 'warn'}>{c.state} · {c.bars} bars</td>

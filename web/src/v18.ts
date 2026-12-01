@@ -24,6 +24,31 @@ export interface V18Data {
   };
 }
 
+// A corrected engine (v18.13) on the same bars: fires and tables, no drawing. `vs_v1812` counts, per kind, how its fires
+// differ from the Pine port's on these bars.
+export interface V18Compare { base: number; other: number; identical: number; changed_level: number; changed_field: number; removed: number; added: number; fields: Record<string, number> }
+export type V18EngineData = Omit<V18Data, 'drawing'> & { population: string; fixes: string[]; base_engine: string; logic_ver: string; engine_cpu_ms: number; vs_v1812: Record<string, V18Compare> };
+// One row of the fire record (GET /api/terminal/v18/signals) and the answer around it.
+export interface V18Row { id: string; signal_id: string; symbol: string; tf: string; type: string; direction: string; bar_time: number; bar_close: number; recorded_at: string;
+  mode: 'LIVE' | 'BACKFILL'; engine: string; alert: string; payload: Record<string, unknown>; bar_time_utc: string; bar_close_utc: string; population?: string; fixes?: string[] }
+export interface V18Record { as_of: string; wall: string; engine: string; pine_ver: string; live_rule: string; state: string; note?: string; population?: string; fixes?: string[];
+  counts?: Record<string, number>; recorder?: { running: boolean; last?: { at?: string; errors?: string[]; not_live?: string[] } | null } | null; rows: V18Row[] }
+// The Decision panel's card (GET /api/terminal/v18/latest): the newest recorded fire of each kind, per engine.
+export interface V18LatestFire { signal_id: string; tf: string; type: string; direction: string; bar_time: number; bar_close: number; bar_time_utc: string; bar_close_utc: string;
+  mode: 'LIVE' | 'BACKFILL'; engine: string; recorded_at: string; entry: number | null; sl: number | null; tp1: number | null; tp2: number | null; rr: number | null; rr2: number | null;
+  grade: string | null; score: number | null; age_min: number; journal_note: string;
+  journal: { module: string; method_version: string; result: string; finished: boolean; r_multiple: number | null; origin?: string | null; rule: string } | null }
+export interface V18LatestPopulation { population: string; engine: string; fixes: string[]; label: string; tradingview_twin: boolean; parity_proven: boolean;
+  market: 'LIVE' | 'STALE' | 'UNKNOWN' | 'ERROR' | 'NOT_IN_THE_RECORDERS_LIST'; market_note: string; counts: Record<string, number>; fires: Record<string, V18LatestFire | null> }
+export interface V18Latest { as_of: string; symbol: string; wall: string; sends: string; live_rule: string; config_error?: string; populations: V18LatestPopulation[];
+  recorder: { state: 'RUNNING' | 'OFF' | 'NOT_CONFIGURED'; note: string; last_pass_at?: string | null; interval_s?: number | null; tfs?: string[] } }
+export const V1813 = 'v18.13';
+export const V18_TRUTH = [
+  'v18.12 — the Pine as it is: parity with TradingView is NOT proven (scripts/v18_parity.py on the real fires; under 20 matched fires is luck, about 100 to judge).',
+  'v18.13 — corrected: it has NO TradingView twin. No Pine file runs this logic; it is judged only on its own live record, never pooled with v18.12.',
+  'Nothing is sent anywhere: no alert, no webhook, no order. A fire is a row in the terminal\'s own file.',
+];
+
 export const V18_ID = 'v18';
 export const V18_NAME = 'Brother Sniper ULTIMATE v18.12';
 export const V18_NOTE = 'the Pine recalculated by the terminal on SignalMesh closed bars · display + record only · sends nothing';

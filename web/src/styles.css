@@ -300,6 +300,8 @@ table.grid td.ov-wrap, .ov-wrap { white-space: normal; max-width: 420px; }
 .v18-info { position: absolute; top: 22px; left: 8px; max-width: min(720px, calc(100% - 80px)); max-height: calc(100% - 40px); overflow: auto; z-index: 5;
   background: #0b1220; border: 1px solid #334155; padding: 8px; font-size: 11px; }
 .v18-info td { padding: 1px 6px; vertical-align: top; } .v18-info ul { margin: 2px 0 6px 16px; padding: 0; }
+.v18-firecols { display: flex; gap: 12px; flex-wrap: wrap; } .v18-firelist { flex: 1 1 300px; min-width: 0; } .v18-firelist table { border-collapse: collapse; }
+.v18-fires { max-width: min(980px, calc(100% - 80px)); }
 @media (max-width: 860px) { .v18-stack { position: static; transform: none !important; margin: 20px 4px 0; max-height: none; } .v18-layer { overflow: auto; pointer-events: auto; } }
 
 /* ASK AI — the right panel's second tab; an opinion, never a signal */
