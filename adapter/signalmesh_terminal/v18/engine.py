@@ -37,6 +37,53 @@ from .ta import NA, na, nz, pmax, pmin, pround, tostr
 
 ENGINE_VERSION = "v18.12-terminal-1"
 PINE_VER = "18.12"
+
+# ----------------------------------------------------------------- v18.13 — the corrected engine (docs/V18.md)
+# The v18.12 port above stays EXACTLY the Pine: it exists to be compared with TradingView's real fires. Each
+# correction of a logic fault found in the Pine is a NAMED switch; `run(..., fixes=...)` with no fix is the Pine,
+# byte for byte (tests/test_v1813.py pins the hashes). v18.13 = the v18.12 engine + V1813_FIXES, run BESIDE the
+# port on the same bars and recorded as its OWN population. It has no TradingView twin and it sends nothing.
+#   ny_trap          Pine 1881 / 1953-1956  the NY trap detector can never fire (three reasons, see docs)
+#   tickers          Pine 450 / 463         SignalMesh's US100 and OIL are the Pine's NAS100 and Oil WTI markets
+#   dxy_squelch      Pine 600-602           the squelch clock is the BAR's own close, never the clock of the computation
+#   trend_age        Pine 1517-1520         UNKNOWN (na) until an H1 trend flip has really been seen
+#   whitelist_exact  Pine 463               the whitelist names instruments, not substrings ("BTC" in "BTCDOM")
+#   pb_fill          Pine 1585-1604         DESIGN CHANGE, not in v18.13: PULLBACK alerts when the level ARMS (resting limit)
+FIXES = ("ny_trap", "tickers", "dxy_squelch", "trend_age", "whitelist_exact", "pb_fill")
+V1813_FIXES = frozenset(("ny_trap", "tickers", "dxy_squelch", "trend_age", "whitelist_exact"))
+V1813_PB_FILL = V1813_FIXES | {"pb_fill"}
+ENGINE_VERSION_1813 = "v18.13-terminal-1"
+LOGIC_VER_1813 = "18.13"          # what a corrected fire carries in `pine_ver`: the logic version; no Pine file has it
+
+
+def fixset(fixes) -> frozenset:
+    fx = frozenset(fixes or ())
+    unknown = sorted(fx - set(FIXES))
+    if unknown:
+        raise ValueError(f"unknown v18 correction(s): {', '.join(unknown)} — known: {', '.join(FIXES)}")
+    return fx
+
+
+def population(fixes) -> str:
+    """The name of the population a fix set records as. Populations are never pooled."""
+    fx = fixset(fixes)
+    if not fx:
+        return "v18.12"
+    if fx == V1813_FIXES:
+        return "v18.13"
+    if fx == V1813_PB_FILL:
+        return "v18.13+pb_fill"
+    return "v18.12+" + "+".join(sorted(fx))          # one organ at a time: a measurement set, never recorded by the box
+
+
+def engine_name(fixes) -> str:
+    fx = fixset(fixes)
+    if not fx:
+        return ENGINE_VERSION
+    if fx >= V1813_FIXES:
+        return ENGINE_VERSION_1813 + "".join("+" + f for f in sorted(fx - V1813_FIXES))
+    return ENGINE_VERSION + "+" + "+".join(sorted(fx))
+
 NY = ZoneInfo("America/New_York")
 TOKYO = ZoneInfo("Asia/Tokyo")
 LONDON = ZoneInfo("Europe/London")
@@ -100,9 +147,11 @@ def col(name: str, transp: int = 0) -> str:
 
 
 # ----------------------------------------------------------------- symbol (SECTION 3)
-def auto_market(ticker: str) -> str:
+def auto_market(ticker: str, signalmesh_names: bool = False) -> str:
     t = ticker.upper()
     c = lambda s: s in t
+    if signalmesh_names and t in SIGNALMESH_NAMES:        # fix `tickers` (off = the Pine, which knows neither name)
+        return SIGNALMESH_NAMES[t]
     return ("Gold" if c("XAUUSD") or c("GOLD") else "Silver" if c("XAGUSD") or c("SILVER") else
             "Forex EURUSD" if c("EURUSD") else "Forex USDJPY" if c("USDJPY") else "DXY" if c("DXY") else
             "Oil WTI" if c("USOIL") or c("WTICO") or c("WTI") else "US30 Dow" if c("US30") or c("DJI") else
@@ -116,11 +165,39 @@ TIGHT_THR = {"Gold": 5.0, "Silver": 0.20, "Forex EURUSD": 0.0030, "Forex USDJPY"
              "US30 Dow": 30.0, "NAS100": 30.0, "BTC": 200.0, "ETH": 8.0, "XRP": 0.015}
 
 
-def symbol_allowed(cfg: dict, ticker: str, market: str) -> bool:
+# fix `tickers`: SignalMesh's own names for two markets the Pine's autoMarket (line 450) does not recognise.
+# Matched EXACTLY (they are names, not fragments). The Pine's whitelist switches still decide: wlUS100 is ON by
+# default, wlOil is OFF by default — so US100 fires and OIL is recognised but does not fire until wlOil is set.
+SIGNALMESH_NAMES = {"US100": "NAS100", "OIL": "Oil WTI"}
+# fix `whitelist_exact`: the instruments each whitelist switch of the Pine (line 463) names. Every token is one the
+# Pine's own substring test already accepts (WTICO through "WTI"; the crypto pairs through "BTC" / "ETH" / "XRP").
+WL_EXACT = {"wlGold": {"XAUUSD", "GOLD"}, "wlSilver": {"XAGUSD", "SILVER"}, "wlBTC": {"BTC", "BTCUSD", "BTCUSDT"},
+            "wlETH": {"ETH", "ETHUSD", "ETHUSDT"}, "wlUSDJPY": {"USDJPY"}, "wlEURUSD": {"EURUSD"}, "wlUS30": {"US30", "DJI"},
+            "wlUS100": {"US100", "NAS100", "NDX", "NASDAQ"}, "wlOil": {"USOIL", "WTI", "WTICO"},
+            "wlXRP": {"XRP", "XRPUSD", "XRPUSDT"}, "wlDXY": {"DXY"}}
+
+
+def instrument_of(ticker: str) -> str:
+    """The instrument a ticker names: upper case, cut at the first character that is not a letter or a digit
+    (a venue or contract suffix such as ".P"). "BTCDOM" stays "BTCDOM": it is another instrument."""
+    t = ticker.upper()
+    for k, ch in enumerate(t):
+        if not ch.isalnum():
+            return t[:k]
+    return t
+
+
+def symbol_allowed(cfg: dict, ticker: str, market: str, signalmesh_names: bool = False, exact: bool = False) -> bool:
     t = ticker.upper()
     c = lambda s: s in t
     if market == "UNKNOWN":
         return False
+    if exact:                                              # fix `whitelist_exact`
+        inst = instrument_of(t)
+        return not cfg["ssWhitelistOnly"] or any(
+            cfg[k] and (inst in names or (signalmesh_names and k == "wlOil" and inst == "OIL")) for k, names in WL_EXACT.items())
+    if signalmesh_names and cfg["ssWhitelistOnly"] and cfg["wlOil"] and t == "OIL":      # fix `tickers` (US100 is already in wlUS100)
+        return True
     return (not cfg["ssWhitelistOnly"] or (cfg["wlGold"] and (c("XAUUSD") or c("GOLD"))) or
             (cfg["wlSilver"] and (c("XAGUSD") or c("SILVER"))) or (cfg["wlBTC"] and c("BTC")) or
             (cfg["wlETH"] and c("ETH")) or (cfg["wlUSDJPY"] and c("USDJPY")) or (cfg["wlEURUSD"] and c("EURUSD")) or
@@ -230,10 +307,21 @@ class Drawing:
 
 # ================================================================= the engine
 def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = None, ticker: str | None = None,
-        mintick: float = 0.01) -> dict:
+        mintick: float = 0.01, fixes=None, loaded_at: int | None = None, diag: dict | None = None) -> dict:
     """bars: the chart's CLOSED bars [{t (open, epoch s), o, h, l, c, v}], ascending, contiguous.
-    ctx: other CLOSED series, same shape: h1, h4, d (this symbol), dxy_d, dxy_1m, yld_d, oil_h1."""
+    ctx: other CLOSED series, same shape: h1, h4, d (this symbol), dxy_d, dxy_1m, yld_d, oil_h1.
+    fixes: the named corrections to apply (FIXES). None / empty = the Pine v18.12 exactly.
+    loaded_at: MEASUREMENT ONLY — emulate TradingView's `timenow` on HISTORICAL bars: every bar closed at or before
+      this epoch second reads timenow = loaded_at (the moment the chart loaded), as the Pine does on history. None
+      (always, on the box) = timenow is each bar's own close, the moment its live alert fires.
+    diag: MEASUREMENT ONLY — a dict that receives per-run counters (never part of the result)."""
     cfg = {**DEFAULTS, **(cfg or {})}
+    fx = fixset(fixes)
+    fxTrap, fxTick, fxSq, fxAge, fxWl, fxPb = (f in fx for f in FIXES)
+    pineVer = LOGIC_VER_1813 if fx else PINE_VER
+    extra = [("engine", engine_name(fx)), ("fixes", ",".join(sorted(fx)))] if fx else []     # APPENDED after the Pine's keys
+    dg = dict(trap_bars=0, squelched_bars=0, trend_age_unknown_bars=0, pb_arms=0, pb_resting_filled=0,
+              pb_resting_cancelled=0, pb_tapped_unsent=0)
     span = TF_SECONDS[tf]
     ticker = (ticker or symbol).upper()
     n = len(bars)
@@ -250,8 +338,8 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
     length = cfg["length"]
 
     # SECTION 3 — AUTO PIPZONE
-    market = auto_market(ticker) if cfg["marketType"] == "Auto" else cfg["marketType"]
-    allowed = symbol_allowed(cfg, ticker, market)
+    market = auto_market(ticker, fxTick) if cfg["marketType"] == "Auto" else cfg["marketType"]
+    allowed = symbol_allowed(cfg, ticker, market, fxTick, fxWl)
     pipZone = PIPZONE.get(market, 0.10)
     isMetals = market in ("Silver", "Gold")
     isMetalsOrFX = market in ("Gold", "Silver", "Forex EURUSD", "Forex USDJPY", "DXY")
@@ -316,7 +404,8 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
               sellZonePx=NA, lgLastBuyFireBar=-100000, lgLastSellFireBar=-100000,
               pbBuyE=NA, pbBuySL=NA, pbBuyT1=NA, pbBuyT2=NA, pbSellE=NA, pbSellSL=NA, pbSellT1=NA, pbSellT2=NA,
               pbLastFire=None, pbBuyArmBar=None, pbSellArmBar=None, pbBuyDeath="", pbSellDeath="", pbBuySrc="",
-              pbSellSrc="", pbFiresHr=0, pbHrKey=None, h1FlipBar=None,
+              pbSellSrc="", pbFiresHr=0, pbHrKey=None, h1FlipBar=None, h1Known=False, pbBuySent="", pbSellSent="",
+              lonRanges=[],
               sigEntry=NA, sigMicroSL=NA, sigDir="NONE", sigBar=None,
               asiaH=NA, asiaL=NA, lonH=NA, lonL=NA, nyH=NA, nyL=NA, prvAsia=False, prvLon=False, prvNY=False,
               lonRngLast=NA, saEntry=NA, saSL=NA, saTP1=NA, saTP2=NA, saScore=0, saRR=NA, saGrade="──",
@@ -354,7 +443,10 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
     for i in range(n):
         t, o, h, l, c = T[i], O[i], H[i], L[i], C[i]
         islast = i == n - 1
-        timenow = (t + span) * 1000          # the live alert fires at the bar's close
+        barClose = (t + span) * 1000
+        timenow = barClose                   # the live alert fires at the bar's close
+        if loaded_at is not None and t + span <= loaded_at:
+            timenow = loaded_at * 1000       # measurement only: TradingView's timenow on a historical bar
         c1 = C[i - 1] if i >= 1 else NA
         c2 = C[i - 2] if i >= 2 else NA
         o1 = O[i - 1] if i >= 1 else NA
@@ -419,10 +511,14 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                     mx = _r / _c * 100
             dxyM1Pct = mx
         dxyChaos = cfg["useDXYSquelch"] and not na(dxyM1Pct) and dxyM1Pct >= cfg["dxySquelchPct"]
+        # fix `dxy_squelch`: the squelch clock is this bar's own close, whatever clock the computation runs on — the
+        # same bar gives the same answer whenever it is computed. Off: the Pine's `timenow` (lines 600-602).
+        sqNow = barClose if fxSq else timenow
         if dxyChaos:
-            st["squelchUntil"] = timenow + cfg["dxySquelchSecs"] * 1000
-        dxySquelched = timenow < st["squelchUntil"]
-        dxySqRemain = max(0, pround((st["squelchUntil"] - timenow) / 1000)) if dxySquelched else 0
+            st["squelchUntil"] = sqNow + cfg["dxySquelchSecs"] * 1000
+        dxySquelched = sqNow < st["squelchUntil"]
+        dg["squelched_bars"] += int(dxySquelched)
+        dxySqRemain = max(0, pround((st["squelchUntil"] - sqNow) / 1000)) if dxySquelched else 0
         dxySqTxt = f"ACTIVE — {dxySqRemain}s left" if dxySquelched else "armed" if cfg["useDXYSquelch"] else "OFF"
 
         # SECTION 5b — PDH/PDL, weekly H/L
@@ -848,13 +944,33 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
         pbTpM = 1.0 if inAsia else 1.8
         h1Bp = hist["h1Bull"][-1] if hist["h1Bull"] else False
         h1Rp = hist["h1Bear"][-1] if hist["h1Bear"] else False
-        if h1Bull != h1Bp or h1Bear != h1Rp:
-            st["h1FlipBar"] = i
-        trendAge = 0 if st["h1FlipBar"] is None else i - st["h1FlipBar"]
+        if fxAge:
+            # fix `trend_age`: a flip is a CHANGE between two bars on which the H1 trend was known. The first loaded bar,
+            # and H1 data arriving or returning, are not flips. Until one is seen the age is UNKNOWN (na), not 0 and not
+            # "bars since the load". H1 turning unknown forgets the flip: the age is unknown again.
+            h1Known = not na(h1Close) and not na(h1Ema20) and not na(h1Ema50)
+            if not h1Known:
+                st["h1FlipBar"] = None
+            elif st["h1Known"] and (h1Bull != h1Bp or h1Bear != h1Rp):
+                st["h1FlipBar"] = i
+            st["h1Known"] = h1Known
+            trendAge = NA if st["h1FlipBar"] is None else i - st["h1FlipBar"]
+            dg["trend_age_unknown_bars"] += int(st["h1FlipBar"] is None)
+        else:
+            if h1Bull != h1Bp or h1Bear != h1Rp:
+                st["h1FlipBar"] = i
+            trendAge = 0 if st["h1FlipBar"] is None else i - st["h1FlipBar"]
         hrK = (t * 1000) // 3600000
         if st["pbHrKey"] is None or hrK != st["pbHrKey"]:
             st["pbHrKey"], st["pbFiresHr"] = hrK, 0
         pbFront, pbSlAtr, pbRoomAtr, pbExpiry, pbTapMax = (cfg[k] for k in ("pbFront", "pbSlAtr", "pbRoomAtr", "pbExpiry", "pbTapMax"))
+        # fix `pb_fill` (design change, NOT in v18.13): a level whose alert is already out is a RESTING limit. This bar
+        # trading it is the FILL — decided before the death paths, which for a resting order are its cancel conditions.
+        pbFilledB = fxPb and st["pbBuySent"] and not na(st["pbBuyE"]) and l <= st["pbBuyE"]
+        pbFilledS = fxPb and st["pbSellSent"] and not na(st["pbSellE"]) and h >= st["pbSellE"]
+        pbArmedB0, pbArmedS0 = not na(st["pbBuyE"]), not na(st["pbSellE"])
+        pbE0 = {"pbBuyE": st["pbBuyE"], "pbSellE": st["pbSellE"]}
+        sigTs = datetime.fromtimestamp(t, UTC).strftime("%Y%m%d%H%M%S")
         if na(st["pbBuyE"]) and h1Bull and isUpTrend and not na(pbLvlB) and (c - (pbLvlB + pbFront * atrValue)) >= pbRoomAtr * atrValue:
             st["pbBuyE"] = pbLvlB + pbFront * atrValue
             st["pbBuySL"] = pbLvlB - pbSlAtr * atrValue
@@ -881,9 +997,31 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
             st["pbSellE"], st["pbSellDeath"] = NA, f"EXPIRED {pbExpiry}b"
         if not na(st["pbSellE"]) and c > st["pbSellE"] + pbTapMax * atrValue:
             st["pbSellE"], st["pbSellDeath"] = NA, "GAPPED THRU"
+        dg["pb_arms"] += int(not pbArmedB0 and not na(st["pbBuyE"])) + int(not pbArmedS0 and not na(st["pbSellE"]))
+        if fxPb:
+            # The resting order's own life is written to the record (it is what a judge of this design needs, and what a
+            # bot would need to be told): PULLBACK_FILL when a bar trades the level, PULLBACK_CANCEL with the Pine's
+            # death reason when a death path takes it first. Each names the alert it belongs to in `ref`.
+            for side, filled, eK, dK, sK, armed0 in (("BUY", pbFilledB, "pbBuyE", "pbBuyDeath", "pbBuySent", pbArmedB0),
+                                                     ("SELL", pbFilledS, "pbSellE", "pbSellDeath", "pbSellSent", pbArmedS0)):
+                ev = ""
+                if not armed0:
+                    st[sK] = ""                          # a fresh arm (or none): nothing is out yet
+                elif filled:
+                    ev, why = "PULLBACK_FILL", "FILLED"
+                    dg["pb_resting_filled"] += 1
+                elif st[sK] and na(st[eK]):              # a death path took a level whose alert was out: a CANCEL
+                    ev, why = "PULLBACK_CANCEL", st[dK]
+                    dg["pb_resting_cancelled"] += 1
+                if ev:
+                    fires.append(_fire(i, t, ev, side, [
+                        ("system", "BSv18"), ("type", ev), ("signal", side), ("direction", side),
+                        ("signal_id", ("PBF-" if ev == "PULLBACK_FILL" else "PBX-") + side + "-" + sigTs), ("ref", st[sK]),
+                        ("symbol", ticker), ("tf", tperiod), ("entry", ("n4", pbE0[eK])), ("reason", why)] + extra))
+                    st[eK], st[dK], st[sK] = NA, why, ""
 
         # the shared payload tail (v88T) is FIXED here, before either engine fires — as in the Pine
-        v88T = {"pine_ver": PINE_VER, "payload_schema": 2, "fired_at": timenow, "trend_age": trendAge,
+        v88T = {"pine_ver": pineVer, "payload_schema": 2, "fired_at": timenow, "trend_age": trendAge,
                 "trades_today": st["tradesToday"], "struct": structState}
         pbBuyE, pbSellE = st["pbBuyE"], st["pbSellE"]
         distIdeal = (pround(abs(c - (pbBuyE if not na(pbBuyE) else pbSellE)) / atrValue * 100) / 100
@@ -895,7 +1033,24 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                   (not cfg["newsBlockNew"] or not inNewsWindow))
         pbFireB = common and not na(pbBuyE) and l <= pbBuyE and c >= pbBuyE
         pbFireS = common and not na(pbSellE) and h >= pbSellE and c <= pbSellE
-        sigTs = datetime.fromtimestamp(t, UTC).strftime("%Y%m%d%H%M%S")
+        pbRest: list = []
+        if fxPb:
+            # THE ALTERNATIVE, exactly: the alert goes out on the first bar on which the level is armed, has not been
+            # traded by that bar, and the Pine's own gates pass (cooldown, hourly cap, whitelist, squelch, news) — on the
+            # ARM bar itself when they do. It is a resting limit at the Pine's frozen entry / SL / TP1 / TP2, alive
+            # until the Pine's own death paths (TREND FLIP, EXPIRED pbExpiry bars after the arm, GAPPED THRU). A level
+            # traded before its alert could go out is spent (TAPPED UNSENT): a limit that was not resting missed it.
+            # (the ARM bar's own range is history when the level becomes known at its close: it cannot spend the level)
+            untouchedB = not na(pbBuyE) and not st["pbBuySent"] and (not pbArmedB0 or l > pbBuyE)
+            untouchedS = not na(pbSellE) and not st["pbSellSent"] and (not pbArmedS0 or h < pbSellE)
+            if not na(pbBuyE) and not st["pbBuySent"] and not untouchedB:
+                st["pbBuyE"], st["pbBuyDeath"] = NA, "TAPPED UNSENT"
+                dg["pb_tapped_unsent"] += 1
+            if not na(pbSellE) and not st["pbSellSent"] and not untouchedS:
+                st["pbSellE"], st["pbSellDeath"] = NA, "TAPPED UNSENT"
+                dg["pb_tapped_unsent"] += 1
+            pbFireB, pbFireS = common and untouchedB, common and untouchedS
+            pbRest = [("order", "RESTING_LIMIT")]
         if pbFireB:
             E, SL, T1, T2 = st["pbBuyE"], st["pbBuySL"], st["pbBuyT1"], st["pbBuyT2"]
             rrv = (T1 - E) / (E - SL) if abs(E - SL) > 0 else 0.0
@@ -905,11 +1060,15 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                 ("tp", ("n4", T1)), ("tp1", ("n4", T1)), ("tp2", ("n4", T2)), ("rr", ("n2", rrv)),
                 ("grade", "A" if pbHtfAln else "B"), ("trend", "UP"), ("htf_align", pbHtfAln), ("session", sessionTxt),
                 ("news_window", inNewsWindow), ("vwap_side", vwapSide), ("rr2", ("n2", (T2 - E) / (E - SL))),
-                ("level_src", st["pbBuySrc"])] + _tail(v88T)))
+                ("level_src", st["pbBuySrc"])] + _tail(v88T) + extra
+                + (pbRest + [("expires_bars", pbExpiry - (i - st["pbBuyArmBar"]))] if fxPb else [])))
             st["tradesToday"] += 1
             st["pbLastFire"] = i
             st["pbFiresHr"] += 1
-            st["pbBuyE"] = NA
+            if fxPb:
+                st["pbBuySent"] = "PB-BUY-" + sigTs  # the level stays: it is the resting order
+            else:
+                st["pbBuyE"] = NA
         if pbFireS:
             E, SL, T1, T2 = st["pbSellE"], st["pbSellSL"], st["pbSellT1"], st["pbSellT2"]
             rrv = (E - T1) / (SL - E) if abs(E - SL) > 0 else 0.0
@@ -919,11 +1078,15 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                 ("tp", ("n4", T1)), ("tp1", ("n4", T1)), ("tp2", ("n4", T2)), ("rr", ("n2", rrv)),
                 ("grade", "A" if pbHtfAln else "B"), ("trend", "DOWN"), ("htf_align", pbHtfAln), ("session", sessionTxt),
                 ("news_window", inNewsWindow), ("vwap_side", vwapSide), ("rr2", ("n2", (E - T2) / (SL - E))),
-                ("level_src", st["pbSellSrc"])] + _tail(v88T)))
+                ("level_src", st["pbSellSrc"])] + _tail(v88T) + extra
+                + (pbRest + [("expires_bars", pbExpiry - (i - st["pbSellArmBar"]))] if fxPb else [])))
             st["tradesToday"] += 1
             st["pbLastFire"] = i
             st["pbFiresHr"] += 1
-            st["pbSellE"] = NA
+            if fxPb:
+                st["pbSellSent"] = "PB-SELL-" + sigTs
+            else:
+                st["pbSellE"] = NA
 
         # v18.4g — MANUAL TRADE MONITOR
         manTrendUp = h1Bull or (not h1Bear and isUpTrend)
@@ -968,7 +1131,7 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
             fires.append(_fire(i, t, "MANUAL_GATE", manDir, [
                 ("system", "BSv18"), ("type", "MANUAL_GATE"), ("dir", manDir), ("status", manStatus),
                 ("mkt_entry", ("n4", manMktE)), ("pending_entry", ("n4", manPendE)), ("sl", ("n4", manSL)),
-                ("tp1", ("n4", manTP1)), ("tp2", ("n4", manTP2)), ("rr", ("n1", manRR)), ("method", manMethod)]))
+                ("tp1", ("n4", manTP1)), ("tp2", ("n4", manTP2)), ("rr", ("n1", manRR)), ("method", manMethod)] + extra))
 
         # SECTION 17 — legacy chart signal state (labels only)
         buyCondition = (isUpTrend and htfBullAgree and nearSupport and rsiBull and volOk and sessionTrade and spreadOk and
@@ -1038,6 +1201,7 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                 st[hk], st[lk] = h, l
             elif rec:
                 st[hk], st[lk] = max(nz(st[hk], h), h), min(nz(st[lk], l), l)
+        lonRecEnded = st["prvLon"] and not recLon      # read BEFORE the update below (used by fix `ny_trap` only)
         st["prvAsia"], st["prvLon"], st["prvNY"] = recAsia, recLon, inNewYork
         asiaH, asiaL, lonH, lonL, nyH, nyL = (st[k] for k in ("asiaH", "asiaL", "lonH", "lonL", "nyH", "nyL"))
         nyCloseY = dClose2
@@ -1075,16 +1239,32 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
         # FIDELITY: the Pine updates prvLon (line 1881) BEFORE this test (line 1953), so `not inLondon and prvLon`
         # can only be true when recLon is true while inLondon is false — never. lonRngLast stays na and the trap
         # detector never fires in the Pine. Copied as written (a port that is "more alive" than the Pine is not a copy).
-        if not inLondon and st["prvLon"]:
-            st["lonRngLast"] = nz(lonH, h) - nz(lonL, l)
-        hist["lonRngLast"].append(st["lonRngLast"])
-        lr = hist["lonRngLast"][-5:]
+        if fxTrap:
+            # fix `ny_trap` — the rule the Pine's names and texts describe ("lonRngLast", "lonRngAvg5", "London not tight",
+            # "London H swept on big candle"): when London's range stops being recorded, remember its size; London WAS
+            # TIGHT when that size is under 80 % of the average of the last five London ranges. Three things stop it in
+            # the Pine: prvLon is updated (1881) before it is tested (1953); since v18.10 prvLon follows recLon, which
+            # ends when NY opens, hours before `not inLondon` — so even "test, then update" never sees the edge; and
+            # ta.sma(lonRngLast, 5) averages five chart BARS of a value that changes once a day, i.e. the value itself.
+            # Here: the edge is "was recording London on the previous bar, is not now" (the previous value, tested
+            # before the update), and the average is over the last five recorded London SESSIONS, this one included.
+            if lonRecEnded:
+                st["lonRngLast"] = nz(lonH, h) - nz(lonL, l)
+                st["lonRanges"].append(st["lonRngLast"])
+            hist["lonRngLast"].append(st["lonRngLast"])
+            lr = st["lonRanges"][-5:]
+        else:
+            if not inLondon and st["prvLon"]:
+                st["lonRngLast"] = nz(lonH, h) - nz(lonL, l)
+            hist["lonRngLast"].append(st["lonRngLast"])
+            lr = hist["lonRngLast"][-5:]
         lonRngAvg5 = sum(lr) / 5 if len(lr) == 5 and not any(na(x) for x in lr) else NA
         lonWasTight = not na(st["lonRngLast"]) and not na(lonRngAvg5) and lonRngAvg5 > 0 and st["lonRngLast"] < lonRngAvg5 * 0.8
         brokeAbove, brokeBelow = not na(lonH) and h > lonH, not na(lonL) and l < lonL
         trapFiredUp = inAnyNYKz and nyRegime == "TRAP" and isBigCandle and lonWasTight and brokeAbove
         trapFiredDown = inAnyNYKz and nyRegime == "TRAP" and isBigCandle and lonWasTight and brokeBelow
         trapBias = "BEARISH-REV" if trapFiredUp else "BULLISH-REV" if trapFiredDown else "—"
+        dg["trap_bars"] += int(trapFiredUp or trapFiredDown)
         trapDetail = ("London H swept on big candle — expect reversal" if trapFiredUp else
                       "London L swept on big candle — expect reversal" if trapFiredDown else
                       ("Watching London range for sweep" if lonWasTight else "London not tight — trap pattern unlikely")
@@ -1217,7 +1397,7 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                 ("yield_dir", yieldTxt), ("loc_gate", "ON" if useLG else "OFF"),
                 ("loc_zone", st["buyZoneMem"] if B else st["sellZoneMem"]), ("news_window", inNewsWindow), ("vwap_side", vwapSide)]
                 + _tail(v88T) + [("dist_ideal", ("num", distIdeal)),
-                                 ("entry_dist_atr", ("num", pround((buyDistZ if B else sellDistZ) * 100) / 100))]))
+                                 ("entry_dist_atr", ("num", pround((buyDistZ if B else sellDistZ) * 100) / 100))] + extra))
         if fireBuyBot:
             st["lgLastBuyFireBar"] = i
         if fireSellBot:
@@ -1282,8 +1462,11 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
 
     panels = _panels(cfg, S, st, market) if n else {}
     labels = list(draw.objs["label"].values())
+    if diag is not None:
+        diag.update(dg)
     return {
-        "engine": ENGINE_VERSION, "pine_ver": PINE_VER, "symbol": symbol, "ticker": ticker, "tf": tf, "market": market,
+        **({"population": population(fx), "fixes": sorted(fx), "base_engine": ENGINE_VERSION, "logic_ver": pineVer} if fx else {}),
+        "engine": engine_name(fx), "pine_ver": PINE_VER, "symbol": symbol, "ticker": ticker, "tf": tf, "market": market,
         "symbol_allowed": allowed, "bars": n, "through_bar": T[-1] if n else None,
         "fires": fires, "panels": panels,
         "drawing": {"labels": labels, "lines": list(draw.objs["line"].values()), "boxes": list(draw.objs["box"].values()),

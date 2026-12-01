@@ -63,7 +63,29 @@ if "studies" in d:
     print(f"{'OK  ' if ok5 else 'FAIL'} {sym:7}{tf:4} four strategies no-lookahead / no-repaint on recorded bars (prefixes and sliding 500-bar windows): "
           + (" · ".join(f"{k} {v['setups']} setups, {v['checks']} checks, {v['disagreements']} disagreements" for k, v in g["studies"].items()) or "none run on this timeframe")
           + ("" if ctx else " · NOTE no 1d / 4h context file, so trend-pullback, asia-sweep and range-revert had nothing to read"))
-    sys.exit(0 if ok and ok2 and ok3 and ok4 and ok5 else 1)
+    ok6 = True
+    if tf in ("15m", "1h"):
+        # v18.13 (the corrected engine) BESIDE the v18.12 port on the recorded bars: with no correction the engine must be the
+        # port fire for fire; every corrected fire must name its engine and corrections; and a correction may only do what it
+        # says (no level of a fire the two engines share may move). The trading result is not judged here.
+        from signalmesh_terminal.v18 import engine as v18e
+        from signalmesh_terminal.v18 import service as v18s
+
+        vctx = {"h1": ctx.get("1h") or [], "h4": ctx.get("4h") or [], "d": ctx.get("1d") or []}
+        vb = bars[-1000:]
+        r12, r0, r13 = v18e.run(sym, tf, vb, vctx), v18e.run(sym, tf, vb, vctx, fixes=()), v18e.run(sym, tf, vb, vctx, fixes=v18e.V1813_FIXES)
+        cmp = v18s.compare(r12["fires"], r13["fires"])
+        named = all(f["payload"].get("engine") == v18e.ENGINE_VERSION_1813 and f["payload"].get("fixes") for f in r13["fires"])
+        moved = sum(c["changed_level"] for c in cmp.values())
+        ok6 = (r0["fires"] == r12["fires"] and r0["engine"] == v18e.ENGINE_VERSION and named and moved == 0
+               and not any("engine" in f["payload"] for f in r12["fires"]))
+        print(f"{'OK  ' if ok6 else 'FAIL'} {sym:7}{tf:4} v18.13 beside v18.12 on recorded bars (v18.12: {r12['market']}, allowed {r12['symbol_allowed']} · "
+              f"v18.13: {r13['market']}, allowed {r13['symbol_allowed']}): "
+              + " · ".join(f"{k} v18.12 {c['base']} / v18.13 {c['other']} — identical {c['identical']}, level changed {c['changed_level']}, "
+                           f"field changed {c['changed_field']}, removed {c['removed']}, added {c['added']}" for k, c in cmp.items())
+              + ("" if vctx["h1"] else " · NOTE no 1h context file: the H1 trend reads N/A, so PULLBACK cannot arm")
+              + " · DXY / US10Y / OIL are not in the export: macro reads N/A here")
+    sys.exit(0 if ok and ok2 and ok3 and ok4 and ok5 and ok6 else 1)
 tf, sym = d["tf"], d["symbol"]
 bars = [{"t": k["t"], "o": k["open"], "h": k["high"], "l": k["low"], "c": k["close"]} for k in d["candles"]][-1500:]
 m = rec.FixtureDemoModule()

@@ -227,10 +227,10 @@ def test_route_is_labelled_display_only_and_writes_nothing_itself(monkeypatch, t
     src = open(routes.__file__).read()
     assert '@router.post("/studies' not in src
     # the recorder, not the route, writes — only the Wolfe, Elliott and swing-setup modules beside the daily forecast
-    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "fixture-demo"}
+    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"}
     routes.recorder().pass_once()                    # one pass on the fixture series, as the background loop would
     j = client.get("/api/terminal/journal?limit=1000").json()
-    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "fixture-demo") for r in j["rows"])
+    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in j["rows"])
     assert all("r_multiple" in r for r in j["rows"]) and all("r_avg" in g for g in j["stats"])
     assert j["rows"] and not any(k in r["pattern"] for r in j["rows"] for k in ("FIB", "VWAP", "PROFILE", "DEVELOPING"))
     routes.reset_for_tests()

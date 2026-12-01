@@ -93,6 +93,7 @@ def reset_for_tests():
     if _v18_store is not None:
         _v18_store.close()
     _provider, _cache, _journal, _recorder, _v18_store, _v18_recorder = None, None, None, None, None, None
+    _v18_variant_runs.clear()
     get_settings.cache_clear()
 
 
@@ -1064,7 +1065,7 @@ def recorder() -> rec.Recorder | None:
     if _recorder is None and j is not None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
-        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
+        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + _v18_variant_modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
         _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
     return _recorder
 
@@ -1206,6 +1207,48 @@ def _v18_ticker(sym: str) -> str:
     return sym
 
 
+def _v18_populations() -> list[str]:
+    """SMT_V18_VARIANTS: the corrected engines that run and record BESIDE the v18.12 port (never instead of it)."""
+    out = []
+    for x in get_settings().v18_variants.split(","):
+        x = x.strip().lower()
+        if not x:
+            continue
+        if x not in v18_svc.VARIANTS:
+            raise V18ConfigError(f"SMT_V18_VARIANTS names an engine that does not exist: {x} — known: {', '.join(v18_svc.VARIANTS)}")
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def _v18_variant_modules() -> list:
+    """The Forecast Journal modules of the corrected engines: their own names, their own method version."""
+    try:
+        pops = _v18_populations()
+    except V18ConfigError:
+        logging.getLogger("signalmesh_terminal.v18").exception("SMT_V18_VARIANTS refused — only v18.12 records")
+        return []
+    return [v18_svc.V18JournalModule(k, (lambda sym, tf, _p=pop: _v18_compute_variant(sym, tf, _p)), population=pop)
+            for pop in pops if v18_svc.VARIANTS[pop][2] for k in ("PULLBACK", "SMART_SCALP") if k in v18_svc.VARIANTS[pop][1]]
+
+
+_v18_variant_runs: dict = {}      # (sym, tf) -> (period, {population: result}); written by the SAME computation as v18.12
+
+
+def _v18_compute_variant(sym: str, tf: str, population: str) -> dict:
+    """A corrected engine's result for one chart. It is computed together with the v18.12 result, on the very bars that
+    run loaded (no second read of SignalMesh), so asking for it first simply asks for the v18.12 run."""
+    if population not in v18_svc.VARIANTS:
+        raise V18ConfigError(f"no such v18 engine: {population}")
+    if population not in _v18_populations():
+        raise V18ConfigError(f"{population} is not switched on (SMT_V18_VARIANTS)")
+    base = _v18_compute(sym, tf)
+    held = _v18_variant_runs.get((sym, tf))
+    if held and held[0] == base["through_bar"] and population in held[1]:
+        return held[1][population]
+    raise ProviderError(f"{population} was not calculated for {sym} {tf} through this bar", state="NOT_AVAILABLE", status=404)
+
+
 def _v18_compute(sym: str, tf: str) -> dict:
     s = get_settings()
     p = provider()
@@ -1236,6 +1279,18 @@ def _v18_compute(sym: str, tf: str) -> dict:
         out.update(coverage=cov, decimals=dec, parity=v18_svc.PARITY, mintick=10 ** -dec,
                    source=f"SignalMesh closed {tf} bars · per-candle source {bars[-1]['src'] or 'unstated'}",
                    through_bar_utc=v18_svc._iso(out["through_bar"]), calculated_at=_now())
+        # the corrected engines run HERE, on the bars and series just loaded for the Pine port: one load, N engine runs
+        runs = {}
+        for pop in _v18_populations():
+            t0 = time.process_time()
+            v = v18_engine.run(sym, tf, bars, ctx, _v18_inputs(), ticker=_v18_ticker(sym), mintick=10 ** -dec, fixes=v18_svc.VARIANTS[pop][0])
+            v.pop("drawing", None)            # the chart draws the Pine port only; a corrected engine is its fires and tables
+            v.update(coverage=cov, decimals=dec, parity=v18_svc.PARITY_1813, mintick=10 ** -dec, source=out["source"],
+                     through_bar_utc=out["through_bar_utc"], calculated_at=out["calculated_at"],
+                     engine_cpu_ms=round((time.process_time() - t0) * 1000, 1),
+                     vs_v1812=v18_svc.compare(out["fires"], v["fires"]))
+            runs[pop] = v
+        _v18_variant_runs[(sym, tf)] = (out["through_bar"], runs)
         return out
     # one engine run per instrument per chart bar (+ one catch-up), shared by the chart, the journal and the recorder
     return _cached(f"v18:{sym}:{tf}:{period}", fn, ttl=120)
@@ -1258,7 +1313,13 @@ def v18_recorder() -> v18_svc.Recorder | None:
         s = get_settings()
         tfs = [t.strip().lower() for t in s.v18_tfs.split(",") if t.strip().lower() in v18_engine.TF_SECONDS]
         pins = [x.strip().upper() for x in s.v18_symbols.split(",") if x.strip()]
-        _v18_recorder = v18_svc.Recorder(st, _v18_compute, lambda: pins or watch_symbols(), tfs, s.v18_interval_s)
+        try:
+            pops = _v18_populations()
+        except V18ConfigError:
+            logging.getLogger("signalmesh_terminal.v18").exception("SMT_V18_VARIANTS refused — only v18.12 records")
+            pops = []
+        variants = {pop: (lambda sym, tf, _p=pop: _v18_compute_variant(sym, tf, _p)) for pop in pops}
+        _v18_recorder = v18_svc.Recorder(st, _v18_compute, lambda: pins or watch_symbols(), tfs, s.v18_interval_s, variants=variants)
     return _v18_recorder
 
 
@@ -1266,19 +1327,38 @@ _V18_WALL = ("BROTHER SNIPER v18.12 — the TradingView indicator recalculated b
              "A fire is a record of what the Pine's alert() would have sent; this terminal sends it nowhere.")
 
 
+_V1813_WALL = ("BROTHER SNIPER v18.13 — the v18.12 port with named corrections of logic faults found in the Pine. It has NO "
+               "TradingView twin: no Pine file runs this logic, so it is judged only on its own live record, never pooled with "
+               "v18.12. A fire is a record; this terminal sends it nowhere.")
+
+
+def _v18_engine_param(engine: str) -> str:
+    e = engine.strip().lower().replace(" ", "+")          # a '+' typed in a query string arrives as a space
+    if e in ("", v18_svc.BASE_POPULATION):
+        return ""
+    if e not in v18_svc.VARIANTS:
+        raise HTTPException(400, f"engine must be one of {v18_svc.BASE_POPULATION}, {', '.join(v18_svc.VARIANTS)}")
+    return e
+
+
 @router.get("/v18")
-def v18(symbol: str, tf: str = "15m", layers: str = "all"):
+def v18(symbol: str, tf: str = "15m", layers: str = "all", engine: str = ""):
     """The v18 indicator on one chart: fires, drawings and the five tables as of the last CLOSED bar,
-    with the data coverage and the parity notes. Display only; reading this route writes nothing."""
+    with the data coverage and the parity notes. Display only; reading this route writes nothing.
+    engine=v18.13 (or v18.13+pb_fill): the corrected engine's fires and tables for the same bars — no drawing."""
     sym, tf = symbol.strip().upper(), tf.strip().lower()
     if tf not in v18_engine.TF_SECONDS:
         raise HTTPException(400, f"tf must be one of {', '.join(v18_engine.TF_SECONDS)}")
+    pop = _v18_engine_param(engine)
     try:
-        out = dict(_v18_compute(sym, tf))
+        out = dict(_v18_compute_variant(sym, tf, pop) if pop else _v18_compute(sym, tf))
     except V18ConfigError as exc:
         raise HTTPException(503, {"state": "INVALID_CONFIG", "error": str(exc)})
     except ProviderError as exc:
         raise _err(exc) if exc.status != 404 else HTTPException(404, {"state": exc.state, "error": str(exc)})
+    if pop:
+        out["wall"] = _V1813_WALL
+        return out
     out["wall"] = _V18_WALL
     if layers != "all":
         out.pop("drawing", None)
@@ -1286,9 +1366,30 @@ def v18(symbol: str, tf: str = "15m", layers: str = "all"):
 
 
 @router.get("/v18/signals")
-def v18_signals(symbol: str = "", tf: str = "", since: int = 0, limit: int = Query(500, ge=1, le=5000)):
+def v18_signals(symbol: str = "", tf: str = "", since: int = 0, limit: int = Query(500, ge=1, le=5000), engine: str = ""):
     """COLLECT: the stored v18 fires (append-only), newest first, each with the Pine's alert string verbatim.
-    `since` = bar open epoch seconds. This is how SignalMesh or anyone else reads them — nothing is pushed."""
+    `since` = bar open epoch seconds. This is how SignalMesh or anyone else reads them — nothing is pushed.
+    Without `engine` (or engine=v18.12) the answer is the v18.12 record, exactly as it always was. engine=v18.13 or
+    engine=v18.13+pb_fill returns that corrected engine's OWN record instead — the two are never in one answer."""
+    pop = _v18_engine_param(engine)
+    if pop:
+        st = v18_store()
+        fixes, kinds, prefix = v18_svc.VARIANTS[pop]
+        try:
+            on = pop in _v18_populations()
+        except V18ConfigError as exc:
+            raise HTTPException(503, {"state": "INVALID_CONFIG", "error": str(exc)})
+        base = {"as_of": _now(), "wall": _V1813_WALL, "population": pop, "engine": v18_engine.engine_name(fixes),
+                "base_engine": v18_engine.ENGINE_VERSION, "pine_ver": v18_engine.PINE_VER, "logic_ver": v18_engine.LOGIC_VER_1813,
+                "fixes": sorted(fixes), "records": list(kinds), "journal_modules": [f"{prefix}-pullback", f"{prefix}-smart-scalp"] if prefix else [],
+                "tradingview_twin": False, "sends": "nothing",
+                "live_rule": f"LIVE = first recorded within {v18_svc.LIVE_WINDOW_BARS} bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled."}
+        if st is None:
+            return {**base, "state": "NOT_CONFIGURED", "note": "no store file (SMT_V18_PATH or SMT_JOURNAL_PATH) — nothing is recorded", "rows": []}
+        r = v18_recorder()
+        return {**base, "state": "OK" if on else "SWITCHED_OFF", "note": "" if on else f"{pop} is not in SMT_V18_VARIANTS — nothing new is recorded; rows already held are still served",
+                "counts": st.counts(pop), "recorder": {"running": bool(r and r.status()["running"]), "last": (r.last_variants.get(pop) if r else None)},
+                "rows": st.rows(symbol.strip().upper(), tf.strip().lower(), since, limit, population=pop)}
     st = v18_store()
     base = {"as_of": _now(), "wall": _V18_WALL, "engine": v18_engine.ENGINE_VERSION, "pine_ver": v18_engine.PINE_VER,
             "live_rule": f"LIVE = first recorded within {v18_svc.LIVE_WINDOW_BARS} bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled."}

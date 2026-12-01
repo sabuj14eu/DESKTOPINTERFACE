@@ -112,6 +112,16 @@ PARITY = [
 ]
 
 
+PARITY_1813 = [
+    "v18.13 is the v18.12 port with NAMED corrections of logic faults found in the Pine (ny_trap, tickers, dxy_squelch, trend_age, whitelist_exact). Every other rule is the Pine's.",
+    "It has NO TradingView twin: no Pine file runs this logic, so there is nothing on TradingView to compare its fires with. Its only judge is its own LIVE record (under 20 rows is LUCK, about 100 to judge).",
+    "It runs BESIDE the v18.12 port on the same bars and records as its own population (its own journal modules, its own rows). The two are never pooled; LIVE and BACKFILL are never pooled.",
+    "v18.12's parity with TradingView is itself NOT proven (scripts/v18_parity.py). A difference between v18.13 and v18.12 says what a correction does to THIS port, not to TradingView's fires.",
+    "v18.13+pb_fill (PULLBACK alerts when the level arms, as a resting limit) is a design change, off unless named in SMT_V18_VARIANTS, and a third population of its own.",
+    "Nothing is sent anywhere: no alert, no webhook, no order. A fire is a row in the terminal's own file.",
+]
+
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS fires (
   id TEXT PRIMARY KEY, signal_id TEXT NOT NULL, symbol TEXT NOT NULL, tf TEXT NOT NULL, type TEXT NOT NULL, direction TEXT NOT NULL,
@@ -121,6 +131,26 @@ CREATE INDEX IF NOT EXISTS fires_by_bar ON fires(bar_time);
 CREATE TRIGGER IF NOT EXISTS fires_no_update BEFORE UPDATE ON fires BEGIN SELECT RAISE(ABORT, 'v18 fires are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS fires_no_delete BEFORE DELETE ON fires BEGIN SELECT RAISE(ABORT, 'v18 fires are append-only'); END;
 """
+# The corrected engines' fires (v18.13, v18.13+pb_fill) live in their OWN table: a v18.12 row and a corrected row can
+# never be the same row or be read by the same query. Same rules: written once, UPDATE and DELETE refused.
+_SCHEMA_VARIANT = """
+CREATE TABLE IF NOT EXISTS fires_variant (
+  id TEXT PRIMARY KEY, population TEXT NOT NULL CHECK (population <> 'v18.12'), signal_id TEXT NOT NULL, symbol TEXT NOT NULL, tf TEXT NOT NULL,
+  type TEXT NOT NULL, direction TEXT NOT NULL, bar_time INTEGER NOT NULL, bar_close INTEGER NOT NULL, recorded_at TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('LIVE','BACKFILL')), engine TEXT NOT NULL, fixes TEXT NOT NULL CHECK (fixes <> ''),
+  alert TEXT NOT NULL, payload TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS fires_variant_by_bar ON fires_variant(population, bar_time);
+CREATE TRIGGER IF NOT EXISTS fires_variant_no_update BEFORE UPDATE ON fires_variant BEGIN SELECT RAISE(ABORT, 'v18 fires are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS fires_variant_no_delete BEFORE DELETE ON fires_variant BEGIN SELECT RAISE(ABORT, 'v18 fires are append-only'); END;
+"""
+BASE_POPULATION = "v18.12"
+# population -> (the fix set, the fire kinds it records, the Forecast Journal module prefix or None).
+# v18.13+pb_fill differs from v18.13 only in WHEN a PULLBACK alert is raised, so it records the PULLBACK alerts and the
+# resting order's own FILL / CANCEL rows only (its SMART_SCALP fires are v18.13's). It has NO journal module: score-v1
+# fixes a forecast at recording and cannot honour a cancel by TREND FLIP or GAPPED THRU, so it would count entries the
+# Pine's own rules had cancelled. Its fate is in its own rows (alert -> PULLBACK_FILL or PULLBACK_CANCEL, by `ref`).
+VARIANTS = {"v18.13": (engine.V1813_FIXES, ("PULLBACK", "SMART_SCALP", "MANUAL_GATE"), "v1813"),
+            "v18.13+pb_fill": (engine.V1813_PB_FILL, ("PULLBACK", "PULLBACK_FILL", "PULLBACK_CANCEL"), None)}
 
 
 class Store:
@@ -131,13 +161,28 @@ class Store:
         self._db = sqlite3.connect(str(self.path), check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(_SCHEMA)
+        self._db.executescript(_SCHEMA_VARIANT)
 
     def close(self):
         self._db.close()
 
-    def record(self, symbol: str, tf: str, fire: dict, mode: str, engine_version: str) -> bool:
+    def record(self, symbol: str, tf: str, fire: dict, mode: str, engine_version: str, population: str = "") -> bool:
         p = fire["payload"]
         fid = f"{symbol}|{tf}|{p.get('signal_id') or fire['type'] + '-' + str(fire['bar_time'])}"
+        if population and population != BASE_POPULATION:
+            # a corrected engine's fire: its own table, its engine and its active corrections on the row
+            fixes = str(p.get("fixes") or "")
+            if not fixes or engine_version == engine.ENGINE_VERSION:
+                raise ValueError(f"a {population} row must come from a corrected engine and name its corrections")
+            with self._lock, self._db:
+                cur = self._db.execute(
+                    "INSERT OR IGNORE INTO fires_variant VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (f"{population}|{fid}", population, p.get("signal_id") or "", symbol, tf, fire["type"], fire["direction"],
+                     fire["bar_time"], fire["bar_time"] + engine.TF_SECONDS[tf], datetime.now(timezone.utc).isoformat(), mode,
+                     engine_version, fixes, fire["alert"], json.dumps(p)))
+                return cur.rowcount == 1
+        if "fixes" in p or engine_version != engine.ENGINE_VERSION:
+            raise ValueError("a corrected engine's fire can never be written among the v18.12 rows")
         with self._lock, self._db:
             cur = self._db.execute(
                 "INSERT OR IGNORE INTO fires VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -146,8 +191,10 @@ class Store:
                  fire["alert"], json.dumps(p)))
             return cur.rowcount == 1
 
-    def rows(self, symbol: str = "", tf: str = "", since: int = 0, limit: int = 500) -> list[dict]:
+    def rows(self, symbol: str = "", tf: str = "", since: int = 0, limit: int = 500, population: str = "") -> list[dict]:
         q, a = "SELECT * FROM fires WHERE bar_time >= ?", [since]
+        if population and population != BASE_POPULATION:
+            q, a = "SELECT * FROM fires_variant WHERE population = ? AND bar_time >= ?", [population, since]
         if symbol:
             q += " AND symbol = ?"; a.append(symbol)
         if tf:
@@ -159,18 +206,30 @@ class Store:
             r["payload"] = json.loads(r["payload"])
             r["bar_time_utc"] = _iso(r["bar_time"])
             r["bar_close_utc"] = _iso(r["bar_close"])
+            if "fixes" in r:
+                r["fixes"] = r["fixes"].split(",")
         return out
 
-    def counts(self) -> dict:
+    def counts(self, population: str = "") -> dict:
         with self._lock:
-            rows = self._db.execute("SELECT mode, COUNT(*) n FROM fires GROUP BY mode").fetchall()
+            if population and population != BASE_POPULATION:
+                rows = self._db.execute("SELECT mode, COUNT(*) n FROM fires_variant WHERE population = ? GROUP BY mode", [population]).fetchall()
+            else:
+                rows = self._db.execute("SELECT mode, COUNT(*) n FROM fires GROUP BY mode").fetchall()
         return {r["mode"]: r["n"] for r in rows}
 
 
-def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: float | None = None) -> dict:
-    """One pass: run the engine on every (symbol, tf) and write every fire it reports (once)."""
+def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: float | None = None,
+                variants: dict | None = None, variants_out: dict | None = None) -> dict:
+    """One pass: run the engine on every (symbol, tf) and write every fire it reports (once).
+    variants: {population: compute(sym, tf)} — the corrected engines, run on the SAME loaded bars right after the Pine
+    port and written to their own table. What they did is reported in `variants_out`, never in the returned dict
+    (which is the v18.12 pass exactly as before); a failure in one is reported there and stops nothing."""
     now = time.time() if now is None else now
     out = {"at": datetime.now(timezone.utc).isoformat(), "recorded": 0, "already_held": 0, "errors": [], "runs": 0}
+    vout = variants_out if variants_out is not None else {}
+    for pop in (variants or {}):
+        vout[pop] = {"at": out["at"], "recorded": 0, "already_held": 0, "errors": [], "runs": 0, "warmup_skipped": 0, "not_live": []}
     for tf in tfs:
         span = engine.TF_SECONDS[tf]
         for sym in symbols:
@@ -193,19 +252,75 @@ def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: 
                     out["recorded"] += 1
                 else:
                     out["already_held"] += 1
+    for pop, vcompute in (variants or {}).items():
+        v, kinds = vout[pop], VARIANTS[pop][1]
+        for tf in tfs:
+            span = engine.TF_SECONDS[tf]
+            for sym in symbols:
+                try:
+                    r = vcompute(sym, tf)
+                    v["runs"] += 1
+                    if r.get("population") != pop:
+                        raise ValueError(f"asked for {pop}, the engine answered {r.get('population')}")
+                    if not is_live(r, now):
+                        v["not_live"].append(sym)
+                        continue
+                    for f in r["fires"]:
+                        if f["type"] not in kinds:
+                            continue
+                        if f["bar"] < WARMUP_BARS:
+                            v["warmup_skipped"] += 1
+                            continue
+                        lag = (now - (f["bar_time"] + span)) / span
+                        if store.record(sym, tf, f, "LIVE" if lag <= LIVE_WINDOW_BARS else "BACKFILL", r["engine"], population=pop):
+                            v["recorded"] += 1
+                        else:
+                            v["already_held"] += 1
+                except Exception as exc:  # noqa: BLE001 — reported, never fatal, never the v18.12 pass's business
+                    v["errors"].append(f"{sym} {tf}: {type(exc).__name__}: {exc}")
+    return out
+
+
+def compare(base: list[dict], other: list[dict]) -> dict:
+    """Two fire lists of the SAME series, by kind: how many fires are identical (same bar, side and levels), changed in
+    level (same bar and side; entry / SL / TP1 / TP2 differ), changed only in another payload field, removed, added.
+    The appended engine / fixes keys and pine_ver always differ between two engines and are not compared."""
+    LEVELS, SKIP = ("entry", "sl", "tp1", "tp2"), ("engine", "fixes", "pine_ver", "order", "expires_bars")
+    out = {}
+    for kind in ("PULLBACK", "SMART_SCALP"):
+        a = {(f["bar_time"], f["direction"]): f["payload"] for f in base if f["type"] == kind}
+        b = {(f["bar_time"], f["direction"]): f["payload"] for f in other if f["type"] == kind}
+        both = a.keys() & b.keys()
+        lvl = sum(1 for k in both if any(a[k].get(x) != b[k].get(x) for x in LEVELS))
+        fields: dict = {}
+        for k in both:
+            if any(a[k].get(x) != b[k].get(x) for x in LEVELS):
+                continue
+            for x in a[k].keys() | b[k].keys():
+                if x not in SKIP and a[k].get(x) != b[k].get(x):
+                    fields[x] = fields.get(x, 0) + 1
+        other_n = sum(1 for k in both if not any(a[k].get(x) != b[k].get(x) for x in LEVELS)
+                      and any(a[k].get(x) != b[k].get(x) for x in (a[k].keys() | b[k].keys()) - set(SKIP)))
+        out[kind] = {"base": len(a), "other": len(b), "identical": len(both) - lvl - other_n, "changed_level": lvl,
+                     "changed_field": other_n, "fields": dict(sorted(fields.items())), "removed": len(a.keys() - b.keys()),
+                     "added": len(b.keys() - a.keys())}
     return out
 
 
 class Recorder:
-    def __init__(self, store: Store, compute, symbols_for, tfs: list[str], interval_s: float = 60.0):
+    def __init__(self, store: Store, compute, symbols_for, tfs: list[str], interval_s: float = 60.0, variants: dict | None = None):
         self.store, self.compute, self.symbols_for, self.tfs, self.interval_s = store, compute, symbols_for, tfs, interval_s
+        self.variants = variants or {}
         self.last: dict | None = None
+        self.last_variants: dict = {}
         self.passes = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def pass_once(self) -> dict:
-        self.last = record_pass(self.store, self.compute, self.symbols_for(), self.tfs)
+        vout: dict = {}
+        self.last = record_pass(self.store, self.compute, self.symbols_for(), self.tfs, variants=self.variants, variants_out=vout)
+        self.last_variants = vout
         self.passes += 1
         return self.last
 
@@ -262,16 +377,26 @@ class V18JournalModule:
       horizon = 48 bars (12 h on 15m, SignalMesh's signal lifetime). The Pine's own payload is kept in `detail`."""
     timeframes = ("15m",)
 
-    def __init__(self, kind: str, compute, live_now=None):
+    def __init__(self, kind: str, compute, live_now=None, population: str = BASE_POPULATION):
         assert kind in ("PULLBACK", "SMART_SCALP")
         self.kind = kind
+        self.population = population
         self.name = "v18-pullback" if kind == "PULLBACK" else "v18-smart-scalp"
         self.method_version = engine.ENGINE_VERSION
+        if population != BASE_POPULATION:
+            # a corrected engine: its OWN module names and method version — a population of its own in the journal
+            fixes, kinds, prefix = VARIANTS[population]
+            assert kind in kinds and prefix, f"{population} has no journal module for {kind}"
+            self.name = f"{prefix}-pullback" if kind == "PULLBACK" else f"{prefix}-smart-scalp"
+            self.method_version = engine.engine_name(fixes)
+        self.label = "v18" if population == BASE_POPULATION else population
         self.compute = compute
         self.live_now = live_now
 
     def forecasts(self, symbol: str, timeframe: str, bars: list[dict], get=None) -> list[dict]:
         r = self.compute(symbol, timeframe)
+        if r["engine"] != self.method_version:
+            raise ValueError(f"{self.name} records {self.method_version} only; the engine answered {r['engine']}")
         if not is_live(r, self.live_now):
             return []
         out = []
@@ -282,10 +407,14 @@ class V18JournalModule:
             p = f["payload"]
             long = f["direction"] == "BUY"
             e = p["entry"]
-            out.append({"direction": "LONG" if long else "SHORT", "pattern": f"v18 {self.kind} {f['direction']} grade {p.get('grade')}",
+            horizon = HORIZON_BARS
+            detail = {"alert": f["alert"], "engine": r["engine"], "ticker": r["ticker"], "market": r["market"]}
+            if self.population != BASE_POPULATION:
+                detail.update(population=self.population, fixes=r["fixes"])
+            out.append({"direction": "LONG" if long else "SHORT", "pattern": f"{self.label} {self.kind} {f['direction']} grade {p.get('grade')}",
                         "status": "fired", "entry_mode": "at_close" if self.kind == "SMART_SCALP" else "zone",
                         "entry_low": e, "entry_high": e, "sl": p["sl"], "tp1": p["tp1"], "tp2": p["tp2"], "invalidation": p["sl"],
-                        "horizon_bars": HORIZON_BARS, "made_bar": f["bar_time"],
+                        "horizon_bars": horizon, "made_bar": f["bar_time"],
                         "made_price": e if self.kind == "SMART_SCALP" else next(b["c"] for b in bars if b["t"] == f["bar_time"]),
-                        "detail": {"alert": f["alert"], "engine": r["engine"], "ticker": r["ticker"], "market": r["market"]}})
+                        "detail": detail})
         return out
