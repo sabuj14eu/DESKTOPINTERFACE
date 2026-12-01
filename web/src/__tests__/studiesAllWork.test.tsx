@@ -56,6 +56,10 @@ describe('all eleven pattern studies draw from the adapter\'s payload', () => {
     expect(fin.length).toBeGreaterThan(10); expect(fin.every((s) => s.k === 'hbar' || s.faded)).toBe(true);
     const dev = labels('wolfe_developing', 'st-wolfe');
     expect(dev).toContain('DEVELOPING'); expect(dev).toContain('4?'); expect(dev).not.toMatch(/entry|TP1/);
+    // price left point 5 before it could be confirmed: still drawn (it is what the adapter found), but said, on the chart and in the table
+    expect(labels('wolfe_gone', 'st-wolfe')).toContain('not recorded'); expect(wolfe).not.toContain('not recorded');
+    expect(render(<PatternReport data={scenarios.wolfe_gone.payload} on={all} symbol="TEST" tf="15m" />).container.querySelector('[data-testid=st-wolfe-gone]')?.textContent).toContain('already past');
+    expect(render(<PatternReport data={scenarios.wolfe_bull_live.payload} on={all} symbol="TEST" tf="15m" />).container.textContent).toContain('10 bars after point 5');
     const zz = labels('zigzag_leg', 'st-zigzag');
     for (const part of ['HL +', 'HH +', 'unconfirmed', 'BUY ZONE', 'SL', 'TP1', 'TP2']) expect(zz).toContain(part);
     for (const [name, id] of [['trend_pullback', 'st-s-trend'], ['asia_sweep', 'st-s-asia'], ['market_1h', 'st-s-break'], ['market_1h', 'st-s-range']] as const) {

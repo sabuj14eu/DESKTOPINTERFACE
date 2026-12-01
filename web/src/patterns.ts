@@ -34,6 +34,9 @@ export const rgbOf = (hex: string) => { const m = /^#([0-9a-f]{6})$/i.exec(hex);
 export const planColor = (id: string) => rgbOf(PATTERN_STUDIES.find((x) => x.id === id)?.color ?? '#e2e8f0');
 export const PLAN_STYLE: Record<'entry' | 'SL' | 'TP1' | 'TP2', { dash?: number[]; width: number }> = { entry: { width: 2 }, SL: { dash: [2, 3], width: 1.4 }, TP1: { dash: [8, 4], width: 1.4 }, TP2: { dash: [8, 4], width: 1.4 } };
 export const PLAN_LEGEND = 'study plans: each study in its own colour · entry solid · TP long dashes · SL dots';
+// A Wolfe wave is known only when point 5 is a confirmed pivot, ten bars after it. By then price can already be beyond the first
+// target (or the stop): the journal refuses such an entry, and the chart says so instead of showing it as a plan like any other.
+export const WOLFE_GONE = 'price was already past the target or the stop when point 5 was confirmed — not recorded';
 export const PATTERN_IDS = PATTERN_STUDIES.map((s) => s.id) as string[];
 export const PATTERN_NOTE = 'terminal studies · display only · from stored CLOSED candles of the chart timeframe · not SignalMesh engine output · confirmed Wolfe and valid Elliott setups are recorded in the Forecast Journal; the other three are context only · levels are HYPOTHETICAL ANALYSIS LEVELS · volume = MT5 tick volume';
 
@@ -44,7 +47,7 @@ export interface FibData { state: string; note?: string; direction?: 'UP' | 'DOW
 export interface AvwapAnchor { id: string; name: string; anchor_time: number; anchor_price: number; bars: number; value: number; sd: number | null; upper: number; lower: number; side: string; distance: number; distance_atr: number | null; points: { t: number; v: number }[] }
 export interface AvwapData { state: string; note?: string; anchors: AvwapAnchor[]; last?: number; reading?: string; volume_kind?: string }
 export interface WolfePattern { direction: string; side: string; points: Pt[]; entry: number; sl: number; tp1: number; tp2: number; epa: number; invalidation: number; rr1: number | null; rr2: number | null;
-  apex_time: number; expires_time: number; line_13_at_apex?: number; line_24_at_apex?: number; zone_5: number[]; made_bar: number; confirmed_at: number; status: string; status_bar: number; done: boolean; level_label: string }
+  apex_time: number; expires_time: number; line_13_at_apex?: number; line_24_at_apex?: number; zone_5: number[]; made_bar: number; confirmed_at: number; status: string; status_bar: number; done: boolean; level_label: string; lag_bars?: number; entry_in_order?: boolean }
 export interface WolfeDeveloping { direction: string; status: string; points: Pt[]; line_13_now: number; point_5_limit: number; waiting_for: string }
 export interface WolfeData { state: string; note?: string; pattern: WolfePattern | null; developing: WolfeDeveloping | null; last_finished: WolfePattern | null; log: WolfePattern[] }
 export interface ElliottCount { direction: string; dir: number; wave: number; text: string; invalidation: number; break_level: number; target_1: number; target_2: number; target_1_name: string; target_2_name: string;
@@ -127,7 +130,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       add({ k: 'seg', study: 'st-wolfe', t0: q[1].time, p0: q[1].price, t1: p.apex_time, p1: p.line_24_at_apex ?? at(q[1], q[3], p.apex_time), color: C.purple, dash: [5, 3], faded, label: 'line 2-4' });
       add({ k: 'seg', study: 'st-wolfe', t0: q[0].time, p0: q[0].price, t1: p.apex_time, p1: p.epa, color: col, dash: [2, 3], faded, label: `target line 1-4 → EPA ${f(p.epa, dp)}` });
       for (const [name, v] of [['entry', p.entry], ['SL', p.sl], ['TP1', p.tp1], ['TP2', p.tp2]] as const)
-        add({ k: 'seg', study: 'st-wolfe', t0: p.made_bar, p0: v, t1: p.expires_time, p1: v, color: planColor('st-wolfe'), ...PLAN_STYLE[name], faded, label: `Wolfe ${bull ? 'BUY' : 'SELL'} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}` : ''}` });
+        add({ k: 'seg', study: 'st-wolfe', t0: p.made_bar, p0: v, t1: p.expires_time, p1: v, color: planColor('st-wolfe'), ...PLAN_STYLE[name], faded, label: `Wolfe ${bull ? 'BUY' : 'SELL'} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}${p.entry_in_order === false ? ` · ${WOLFE_GONE}` : ''}` : ''}` });
     } else if (w.developing) {
       const q = w.developing.points;
       poly('st-wolfe', q, C.purple, { dash: [3, 4], faded: true, width: 1.4, wrap: (n) => `${n}?` });

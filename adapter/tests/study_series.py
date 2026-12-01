@@ -104,6 +104,7 @@ def scenarios():
     return {
         "wolfe_bull_live": ("15m", wolfe_live(True), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag"]),
         "wolfe_bear_live": ("15m", wolfe_live(False), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag"]),
+        "wolfe_gone": ("15m", wolfe_fast_reversal(), None, ["st-wolfe"]),
         "wolfe_finished": ("15m", wolfe_wedge(True), None, ["st-wolfe", "st-avwap", "st-vp"]),
         "wolfe_developing": ("15m", wolfe_four_points(), None, ["st-wolfe", "st-avwap", "st-vp"]),
         "zigzag_leg": ("15m", zigzag_leg(), None, ["st-zigzag", "st-elliott", "st-fib", "st-avwap", "st-vp"]),

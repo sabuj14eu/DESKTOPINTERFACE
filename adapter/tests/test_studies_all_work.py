@@ -215,7 +215,7 @@ def test_wolfe_detects_a_textbook_wedge_exactly_ten_bars_after_point_five(bull):
         p = w["pattern"]
         assert w["state"] == "OK" and p["direction"] == ("BULLISH" if bull else "BEARISH") and p["lag_bars"] == st.WW_L == 10, per
         assert p["points"][4]["time"] == b[i5]["t"] and p["made_bar"] == b[i5 + st.WW_L]["t"]
-        # THE MEASURED FAULT: the entry is the close ten bars later — on this wedge about a sixth of the way to TP1 already
+        # THE MEASURED FAULT: the entry is the close ten bars later — on this wedge a third of the way to TP1 has already
         gone = (p["entry"] - p["points"][4]["price"]) / (p["tp1"] - p["points"][4]["price"])
         assert 0.1 < gone < 0.6, (per, gone)
 

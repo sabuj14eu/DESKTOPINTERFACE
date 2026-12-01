@@ -1,4 +1,4 @@
-import { STRATEGY_OF, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
+import { STRATEGY_OF, WOLFE_GONE, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
 import { fmtTs, px } from '../util';
 
 // THE PATTERN STUDY TABLES — read-only, beside the chart, like an indicator's table. Every value comes
@@ -88,7 +88,8 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
           <div><b className={wp.side === 'LONG' ? 'good' : 'bad'}>{wp.direction} · {wp.side}</b> · CONFIRMED 5 points · <b>{wp.status}</b> {hyp}</div>
           <table className="grid sr"><thead><tr><th>Entry</th><th>SL</th><th>TP1</th><th>TP2 (EPA side)</th><th>R:R</th><th>Expires</th></tr></thead><tbody><tr className="mono">
             <td>{px(wp.entry, dec)}</td><td className="bad">{px(wp.sl, dec)}</td><td>{px(wp.tp1, dec)}</td><td>{px(wp.tp2, dec)}</td><td>{wp.rr1 ?? '—'} / {wp.rr2 ?? '—'}</td><td>{ts(wp.expires_time)} (ESTIMATE)</td></tr></tbody></table>
-          <div className="dim">{pts(wp.points, dec)} · point-5 zone {px(wp.zone_5[0], dec)} – {px(wp.zone_5[1], dec)} · EPA {px(wp.epa, dec)} · made on the bar of {ts(wp.made_bar)}</div>
+          <div className="dim">{pts(wp.points, dec)} · point-5 zone {px(wp.zone_5[0], dec)} – {px(wp.zone_5[1], dec)} · EPA {px(wp.epa, dec)} · made on the bar of {ts(wp.made_bar)}{wp.lag_bars != null ? ` — ${wp.lag_bars} bars after point 5 (a pivot is confirmed that late; the entry is that bar's close)` : ''}</div>
+          {wp.entry_in_order === false && <div className="warn" data-testid="st-wolfe-gone">{WOLFE_GONE}</div>}
         </div> : wolfe.developing ? <div className="scen" style={{ borderColor: '#c084fc' }} data-testid="st-wolfe-developing">
           <div><b>{wolfe.developing.direction}</b> · <b className="warn">{wolfe.developing.status}</b></div>
           <div className="dim">{pts(wolfe.developing.points, dec)} · line 1-3 is now at {px(wolfe.developing.line_13_now, dec)} · waiting for {wolfe.developing.waiting_for}: {px(wolfe.developing.point_5_limit, dec)}. No entry, stop or target until point 5 is confirmed.</div>
