@@ -27,6 +27,7 @@ from . import recorder as rec
 from . import smc as smc_study
 from . import studies as pattern_studies
 from . import chartread
+from . import fibplan
 from . import swingsetups
 from . import zigzag
 from . import strategies
@@ -425,7 +426,7 @@ def studies(symbol: str, tf: str = "15m"):
     out["strategies"] = _cached(f"strategies:{key}", lambda: _strategies(sym, tf, bars), ttl=600)   # the four strategies, each its own version
     out["decimals"] = decimals_for(sym, bars[-1]["c"] if bars else None)
     j = journal()
-    current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule, zigzag.ZigZagPullbackModule)}
+    current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule, zigzag.ZigZagPullbackModule, fibplan.FibPlanModule)}
     current.update({m.name: m.method_version for m in strategies.modules()})
     out["journal"] = [g for g in (j.stats() if j else []) if current.get(g["module"]) == g["method_version"] and g["symbol"] == sym and g["timeframe"] == tf]
     fr = raw.get("freshness") or {}
@@ -1127,7 +1128,7 @@ def recorder() -> rec.Recorder | None:
     if _recorder is None and j is not None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
-        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + _v18_variant_modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
+        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule(), fibplan.FibPlanModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + _v18_variant_modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
         _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
     return _recorder
 

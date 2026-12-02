@@ -169,6 +169,41 @@ def zigzag_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int = 2
             "plans": sum(1 for x in full_plans if not x["skip"]), "journal_forecasts": recorded, "refused": refused, "window_checks": window}
 
 
+def fib_plan_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int = 25) -> dict:
+    """fib-plan-v1 on every prefix of `bars` (a prefix reports exactly the whole series' plans made by its last bar, field for
+    field) and on SLIDING 500-bar windows (every plan a window would RECORD is the whole series' plan on that bar, recordable
+    there too — the window's start decides nothing); every recordable plan passes the journal's validation; every plan is an
+    A-B-C the Fibonacci study itself logged on that bar."""
+    from . import fibplan as fp
+
+    step = ps.TF_SEC[tf]
+    full = fp.plans(bars, step)
+    checks = bad = refused = window = 0
+    for n in range(ps.MIN_BARS, len(bars), stride):
+        checks += 1
+        bad += 0 if fp.plans(bars[:n], step) == [x for x in full if x["made_bar"] <= bars[n - 1]["t"]] else 1
+    whole = {x["made_bar"]: x for x in full}
+    for x in full:
+        if x["recordable"]:
+            try:
+                fj.validate({**fp._forecast(x), "symbol": symbol, "timeframe": tf, "module": fp.MODULE, "method_version": fp.VERSION})
+            except fj.ForecastRefused:
+                refused += 1
+    for s in range(0, max(1, len(bars) - 500), stride):
+        for x in fp.plans(bars[s:s + 500], step):
+            if not x["recordable"]:
+                continue
+            checks += 1
+            window += 1
+            bad += 0 if whole.get(x["made_bar"]) == x else 1
+    logged = {(e["made_bar"], e["a"]["time"], e["b"]["time"], e["c"]["time"]) for e in ps.fib_extension(bars, step)["log"] if e.get("a")}
+    checks += 1
+    bad += 0 if all((x["made_bar"], x["a"]["time"], x["b"]["time"], x["c"]["time"]) in logged for x in full) else 1
+    return {"state": "OK" if len(bars) >= ps.MIN_BARS else "NOT_AVAILABLE", "checks": checks, "disagreements": bad, "plans": len(full),
+            "passed": sum(1 for x in full if x["passed"]), "unsettled": sum(1 for x in full if not x["settled"]),
+            "journal_forecasts": sum(1 for x in full if x["recordable"]), "refused": refused, "window_checks": window}
+
+
 def strategies_audit(symbol: str, bars: list[dict], ctx: dict, tf: str, stride: int = 25) -> dict:
     """The four strategies on every prefix of `bars` (a prefix reports exactly the setups of the whole series made by its last
     bar) and on SLIDING 500-bar windows (every recordable setup of a window equals the whole series' setup on that bar);

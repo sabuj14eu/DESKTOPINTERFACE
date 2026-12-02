@@ -56,6 +56,11 @@ if "studies" in d:
     ok4 = z["state"] == "OK" and z["disagreements"] == 0 and z["checks"] > 0 and z["refused"] == 0
     print(f"{'OK  ' if ok4 else 'FAIL'} {sym:7}{tf:4} zigzag no-lookahead / no-repaint on recorded bars: {z['checks']} checks ({z['window_checks']} on sliding 500-bar windows), "
           f"{z['disagreements']} disagreements · {z['pivots']} pivots, {z['plans']} pullback plans · {z['journal_forecasts']} journal forecasts ({z['refused']} refused)")
+    fbp = audit.fib_plan_audit(sym, bars, tf, stride=40)
+    ok7 = fbp["state"] == "OK" and fbp["disagreements"] == 0 and fbp["checks"] > 0 and fbp["refused"] == 0
+    print(f"{'OK  ' if ok7 else 'FAIL'} {sym:7}{tf:4} fib-plan no-lookahead / no-repaint on recorded bars: {fbp['checks']} checks ({fbp['window_checks']} on sliding 500-bar windows), "
+          f"{fbp['disagreements']} disagreements · {fbp['plans']} plans ({fbp['passed']} entry already passed, {fbp['unsettled']} not settled) · "
+          f"{fbp['journal_forecasts']} journal forecasts ({fbp['refused']} refused)")
     conv2 = lambda doc: [{"t": k["t"], "o": k["open"], "h": k["high"], "l": k["low"], "c": k["close"], "v": float(k.get("tick_volume") or 0)} for k in doc["candles"]]  # noqa: E731
     ctx = {t: conv2(v) for t, v in (d.get("ctx") or {}).items()}
     g = audit.strategies_audit(sym, bars, ctx, tf, stride=40) if tf in ("15m", "1h", "4h") else {"state": "OK", "studies": {}, "disagreements": 0, "refused": 0}
@@ -85,7 +90,7 @@ if "studies" in d:
                            f"field changed {c['changed_field']}, removed {c['removed']}, added {c['added']}" for k, c in cmp.items())
               + ("" if vctx["h1"] else " · NOTE no 1h context file: the H1 trend reads N/A, so PULLBACK cannot arm")
               + " · DXY / US10Y / OIL are not in the export: macro reads N/A here")
-    sys.exit(0 if ok and ok2 and ok3 and ok4 and ok5 and ok6 else 1)
+    sys.exit(0 if ok and ok2 and ok3 and ok4 and ok5 and ok6 and ok7 else 1)
 tf, sym = d["tf"], d["symbol"]
 bars = [{"t": k["t"], "o": k["open"], "h": k["high"], "l": k["low"], "c": k["close"]} for k in d["candles"]][-1500:]
 m = rec.FixtureDemoModule()

@@ -164,7 +164,7 @@ def test_volume_profile_rows_poc_and_value_area():
 
 def test_too_few_bars_is_not_available():
     f = st.analyse("X", "15m", walk(30))
-    assert f["state"] == "NOT_AVAILABLE" and f["wolfe"] is None and f["recorded"] == {"wolfe": True, "elliott": True, "fib": False, "avwap": False, "vp": False}
+    assert f["state"] == "NOT_AVAILABLE" and f["wolfe"] is None and f["recorded"] == {"wolfe": True, "elliott": True, "fib": True, "avwap": False, "vp": False}
 
 
 def test_only_confirmed_wolfe_and_valid_elliott_stages_become_journal_forecasts():
@@ -219,20 +219,25 @@ def test_route_is_labelled_display_only_and_writes_nothing_itself(monkeypatch, t
     client = TestClient(create_app())                # no "with": the background recorder is not started
     d = client.get("/api/terminal/studies?symbol=GOLD&tf=15m").json()
     assert d["state"] == "OK" and d["method_version"] == st.VERSION and "not SignalMesh engine output" in d["kind"]
-    assert d["recorded"] == {"wolfe": True, "elliott": True, "fib": False, "avwap": False, "vp": False}
+    assert d["recorded"] == {"wolfe": True, "elliott": True, "fib": True, "avwap": False, "vp": False}
     assert set(d) >= {"fib", "avwap", "wolfe", "elliott", "vp", "swing", "zigzag", "strategies", "methodology", "through_close_utc", "decimals", "journal", "journal_timeframes"}
     assert d["swing"]["method_version"] == "swing-setups-v1" and d["swing"]["recorded_here"]
     assert d["vp"]["state"] == "OK" and d["avwap"]["state"] == "OK"
     assert client.get("/api/terminal/studies?symbol=GOLD&tf=1w").status_code == 400
     src = open(routes.__file__).read()
     assert '@router.post("/studies' not in src
-    # the recorder, not the route, writes — only the Wolfe, Elliott and swing-setup modules beside the daily forecast
-    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"}
+    # the recorder, not the route, writes — the Wolfe, Elliott, swing-setup, zigzag, Fibonacci-plan, strategy and v18 modules beside the daily forecast
+    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"}
     routes.recorder().pass_once()                    # one pass on the fixture series, as the background loop would
     j = client.get("/api/terminal/journal?limit=1000").json()
-    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in j["rows"])
+    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in j["rows"])
     assert all("r_multiple" in r for r in j["rows"]) and all("r_avg" in g for g in j["stats"])
-    assert j["rows"] and not any(k in r["pattern"] for r in j["rows"] for k in ("FIB", "VWAP", "PROFILE", "DEVELOPING"))
+    assert j["rows"] and not any(k in r["pattern"] for r in j["rows"] for k in ("VWAP", "PROFILE", "DEVELOPING"))
+    # a Fibonacci row is the fib-plan-v1 entry / SL / TP plan and nothing else: the extension levels themselves are never a forecast
+    assert all((r["module"] == "fib-plan") == ("FIB" in r["pattern"]) for r in j["rows"])
+    assert all(r["method_version"] == "fib-plan-v1" and r["entry_mode"] == "zone" and r["entry_low"] == r["entry_high"] for r in j["rows"] if r["module"] == "fib-plan")
+    assert d["fib"]["method_version"] == "fib-plan-v1" and isinstance(d["fib"]["plans"], list)
+    assert not any(x["status"].startswith("ENTRY ALREADY PASSED") and x["recordable"] for x in d["fib"]["plans"])
     routes.reset_for_tests()
 
 

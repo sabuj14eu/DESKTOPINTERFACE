@@ -32,6 +32,7 @@ PLAN = {"side", "word", "made_bar", "zone_low", "zone_high", "sl", "tp1", "tp2",
 READS = {
     "fib": {"state", "status", "a", "b", "c", "levels", "invalidation"},
     "fib.level": {"ratio", "price", "reached"},
+    "fib.plan": {"side", "word", "entry", "sl", "tp1", "tp2", "rr1", "rr2", "made_bar", "expires_time", "status", "done", "passed", "recordable"},
     "avwap": {"state", "anchors"},
     "avwap.anchor": {"id", "points", "value", "anchor_time", "anchor_price"},
     "wolfe": {"pattern", "developing", "last_finished"},
@@ -72,6 +73,11 @@ def check_keys(d):
         for p in (fb["a"], fb["b"], fb["c"]):
             assert PT <= set(p)
         _num(fb["invalidation"], *[lv["price"] for lv in fb["levels"]])
+    assert fb["method_version"] == "fib-plan-v1"            # the plan block is appended whether or not a set is on screen
+    for x in fb["plans"]:
+        _has(x, "fib.plan")
+        _num(x["entry"], x["sl"], x["tp1"], x["tp2"], x["made_bar"], x["expires_time"])
+        assert (x["sl"] < x["entry"] < x["tp1"] < x["tp2"]) if x["side"] == "LONG" else (x["sl"] > x["entry"] > x["tp1"] > x["tp2"])
     _has(av, "avwap")
     for a in av["anchors"]:
         _has(a, "avwap.anchor")
@@ -185,6 +191,9 @@ def test_the_drawn_series_hold_an_open_plan_for_every_study_that_draws_levels(pa
     s = payloads["wolfe_bear_live"][0]["wolfe"]["pattern"]
     assert s and s["side"] == "SHORT" and s["sl"] > s["entry"] > s["tp1"] >= s["tp2"]
     assert any(not x["done"] for x in payloads["zigzag_leg"][0]["zigzag"]["plans"])
+    fp_open = [x for x in payloads["fib_plan_open"][0]["fib"]["plans"] if not x["done"]]
+    assert fp_open and fp_open[-1]["word"] == "BUY STOP" and fp_open[-1]["status"] == "WAITING FOR ENTRY" and fp_open[-1]["recordable"]
+    assert payloads["fib_plan_passed"][0]["fib"]["plans"][-1]["status"] == "ENTRY ALREADY PASSED — not recorded"
     assert any(not x["done"] for x in payloads["market_1h"][0]["swing"]["setups"])
     assert any(not x["done"] for x in payloads["trend_pullback"][0]["strategies"]["trend-pullback"]["plans"])
     assert any(not x["done"] for x in payloads["asia_sweep"][0]["strategies"]["asia-sweep"]["plans"])
