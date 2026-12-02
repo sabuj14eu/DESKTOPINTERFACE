@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ai, AIError, newThread, QUICK } from '../ai';
 import type { AIModel, AIModels, AIPlan, AIScorecard, AITurn, ChartState } from '../ai';
 import { fmtTs, px } from '../util';
+import SimpleTradeCard, { UNPROVEN, plainStatus, sideOf } from './SimpleTradeCard';
 
 // ASK AI — chat about the chart on screen, with the user's own model (added here, stored by SignalMesh).
 // THE AI READS AND EXPLAINS. IT NEVER TRADES: there is no button here that places, stages or copies an order.
@@ -109,6 +110,14 @@ export function PlanCard({ p, decimals }: { p: AIPlan; decimals: number }) {
   return (
     <div className={`ai-plan ${ok ? '' : 'refused'}`} data-testid="ai-plan">
       <div><span className="tag">{p.label}</span> <b className={p.side === 'BUY' ? 'good' : p.side === 'SELL' ? 'bad' : ''}>{p.side}</b> {p.symbol}</div>
+      {/* the AI's plan row carries no price now; "not validated" is SignalMesh's own label for it. WAITING / OPEN are SignalMesh's
+          words and their exact meaning is not defined in this repository, so the card gives no instruction from them */}
+      <SimpleTradeCard testid="stc-ai" side={sideOf(p.side)} entry={p.entry} stop={p.sl} targets={p.tp2 != null ? [p.tp1, p.tp2] : [p.tp1]} dec={decimals}
+        life={!ok ? { stage: 'no', why: p.verdict === 'REFUSED_STALE' ? 'This plan was refused: it was built on data that is not live.' : 'This plan is not valid.' }
+          : p.outcome === 'WAITING' || p.outcome === 'OPEN' ? { stage: 'no', why: `This card cannot say whether the idea has started: SignalMesh's record only says "${p.outcome.toLowerCase()}".` }
+          : { stage: 'no', why: p.outcome === 'EXPIRED' || p.outcome === 'NO_FILL' ? `This idea is too old. Its record says: ${p.outcome.replace('_', ' ').toLowerCase()}.` : `This idea is finished. Its record says: ${plainStatus(p.outcome.replace('_', ' '))}.` }}
+        unproven={/not validated|unproven|not proven/i.test(p.label) ? `${UNPROVEN} It was written by an AI model and is not validated.` : null} />
+      <div className="stc-more">THE DETAILED ROWS</div>
       <div className="mono">entry {px(p.entry, decimals)} · SL {px(p.sl, decimals)} · TP1 {px(p.tp1, decimals)}{p.tp2 != null ? ` · TP2 ${px(p.tp2, decimals)}` : ''}</div>
       <div>{ok
         ? <>recorded · scored on closed candles: <b className={OUTCOME_TONE[p.outcome] ?? ''}>{p.outcome}</b>{p.r != null ? ` (${p.r > 0 ? '+' : ''}${p.r}R)` : ''}</>

@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import type { DailyForecast, FcSettings, Ranking } from '../forecast';
 import { fmtTs, px } from '../util';
+import SimpleTradeCard, { TOO_OLD, sideOf, unprovenFromJournal, type PriceNow } from './SimpleTradeCard';
 
 // THE STUDY REPORT — the read-only table that sits on the chart beside a forecasting study, like the
 // tables of a TradingView indicator. Everything in it comes from /forecast/*; nothing is typed in
 // and nothing is sent anywhere. It never shows a number the adapter did not calculate.
-interface Props { symbol: string; daily: DailyForecast | null; ranking: Ranking | null; showDaily: boolean; showRanking: boolean; err: string; s: FcSettings; onChange: (n: FcSettings) => void; onSymbol?: (s: string) => void; extra?: ReactNode; extraHead?: ReactNode }
+interface Props { symbol: string; daily: DailyForecast | null; ranking: Ranking | null; showDaily: boolean; showRanking: boolean; err: string; s: FcSettings; onChange: (n: FcSettings) => void; onSymbol?: (s: string) => void; extra?: ReactNode; extraHead?: ReactNode; now?: PriceNow | null }
 
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(0)}%`);
 const stateTone = (s: string) => (s.startsWith('MOVING UP') ? 'good' : s.startsWith('MOVING DOWN') ? 'bad' : s.startsWith('DONE') ? 'dim' : s.startsWith('NEAR') ? 'warn' : s.startsWith('NOT') ? 'dim' : '');
@@ -34,7 +35,7 @@ export function ForecastMethod({ daily, ranking, onClose }: { daily: DailyForeca
   );
 }
 
-export default function StudyReport({ symbol, daily, ranking, showDaily, showRanking, err, s, onChange, onSymbol, extra, extraHead }: Props) {
+export default function StudyReport({ symbol, daily, ranking, showDaily, showRanking, err, s, onChange, onSymbol, extra, extraHead, now }: Props) {
   const [method, setMethod] = useState(false);
   if (!showDaily && !showRanking && !extra) return null;
   const d = daily && daily.symbol === symbol ? daily : null;
@@ -64,6 +65,10 @@ export default function StudyReport({ symbol, daily, ranking, showDaily, showRan
             {d.scenarios.length ? d.scenarios.map((sc) => (
               <div className={`scen ${sc.side}`} key={sc.made_bar + sc.direction} data-testid="fc-scenario">
                 <div><b className={sc.side === 'bullish' ? 'good' : 'bad'}>{sc.side.toUpperCase()} SCENARIO · {sc.direction}</b> · {sc.pattern} · <b>{sc.status}</b> <span className="tag hyp">{sc.level_label}</span></div>
+                {/* the forecast payload carries no freshness word of its own: the header's price is its only witness, so a price that is not live means "do nothing" */}
+                <SimpleTradeCard testid="stc-forecast" title={`Daily forecast scenario · made ${fmtTs(sc.made_bar_utc)}`} side={sideOf(sc.direction)} entry={sc.entry} stop={sc.sl} targets={[sc.tp1, sc.tp2]} dec={dec} now={now}
+                  life={now && !now.known ? { stage: 'no', why: `${TOO_OLD} The price now is not known (${now.basis}), so this idea cannot be checked.` } : { stage: 'started' }} unproven={unprovenFromJournal(d.journal)} />
+                <div className="stc-more">THE DETAILED ROWS</div>
                 <table className="grid sr"><thead><tr><th>Entry</th><th>SL</th><th>TP1</th><th>TP2</th><th>R:R</th><th>Invalidation</th><th>Confidence</th></tr></thead>
                   <tbody><tr className="mono"><td>{px(sc.entry, dec)}</td><td className="bad">{px(sc.sl, dec)}</td><td>{px(sc.tp1, dec)}</td><td>{px(sc.tp2, dec)}</td><td>{sc.rr1 ?? '—'} / {sc.rr2 ?? '—'}</td><td>close beyond {px(sc.invalidation, dec)}</td><td>{sc.confidence}</td></tr></tbody></table>
                 <div className="dim">made on the bar of {fmtTs(sc.made_bar_utc)} · horizon: {sc.horizon} · {sc.rule} · recorded in the Forecast Journal</div>

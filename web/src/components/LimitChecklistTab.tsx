@@ -1,5 +1,6 @@
 import { api } from '../api/client';
 import { fmtTs, px, usePoll } from '../util';
+import SimpleTradeCard, { UNPROVEN, sideOf } from './SimpleTradeCard';
 
 // LIMIT CHECKLIST (limit-checklist-v1) — Shyam's seven-step checklist for a pending limit order, read by the terminal on
 // SignalMesh's stored CLOSED daily and 4h bars. A terminal study, display only: NOT a signal, not recorded, not SignalMesh
@@ -45,6 +46,12 @@ export function LimitChecklistView({ d }: { d: LimitChecklist }) {
           </table>
           {p && p.entry != null ? <div className="card" data-testid="lc-plan" style={{ marginTop: 8 }}>
             <h4>The levels the checklist gives — {d.level_label}s, not an order</h4>
+            {/* the checklist's own word decides: only CHECKLIST HOLDS is an instruction; a closed market cannot fill a pending order */}
+            <SimpleTradeCard testid="stc-checklist" side={sideOf(p.side || d.side)} entry={p.entry ?? null} stop={p.sl ?? null} targets={[p.tp1 ?? null, p.tp2 ?? null]} dec={dec}
+              now={{ price: p.price ?? null, known: p.price_is_1m === true && p.price != null, basis: p.price_is_1m === true ? p.price_basis : 'only the last 4-hour close was read, no newer price' }}
+              life={closed ? { stage: 'no', why: 'Not now: the market is closed.' } : d.verdict === 'CHECKLIST HOLDS' ? { stage: 'wait' } : { stage: 'no', why: `Not now: the checklist says ${d.verdict}.` }}
+              unproven={d.recorded ? null : `${UNPROVEN} It is a checklist made visible: it was never tested against results, and nothing is recorded.`} />
+            <div className="stc-more">THE DETAILED ROWS</div>
             <div>
               {[[p.price_is_1m === false ? 'Last 4h close — no newer price' : 'Price now', p.price], ['Entry (limit)', p.entry], ['Stop', p.sl], ['TP1', p.tp1], ['TP2', p.tp2]].map(([k, v]) => <span className="stat" key={String(k)}><span className="k">{k}</span><span className={`v ${v == null ? 'na' : ''}`}>{v == null ? 'NOT AVAILABLE' : px(v as number, dec)}</span></span>)}
               <span className="stat"><span className="k">TP1 / TP2 reward</span><span className="v">{p.rr1 != null ? `1:${p.rr1}` : '—'} / {p.rr2 != null ? `1:${p.rr2}` : '—'}</span></span>

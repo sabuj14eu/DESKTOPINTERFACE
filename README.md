@@ -23,6 +23,7 @@ repository and SignalMesh does not notice.
 | Auto check | `scripts/check.sh` | Tests + typecheck + build + read-only audit in one command (also runs in CI). |
 | Deploy | `Dockerfile`, `docker-compose.yml`, `Caddyfile.snippet` | One container beside the SignalMesh stack. |
 | Brother Sniper v18 | `adapter/signalmesh_terminal/v18/`, `web/src/v18.ts` | The TradingView v18 indicator recalculated on closed bars, in the indicators menu; its fires are recorded and collectable at `GET /api/terminal/v18/signals`. See **`docs/V18.md`**. |
+| Simple trade card | `web/src/components/SimpleTradeCard.tsx` | One card wherever a trade idea is shown: ENTRY / STOP LOSS / TAKE PROFIT in plain words, how far each is from the price now, what is lost and won, one sentence saying what to do, and "not proven" when the data says so. Display only. |
 | Docs | `docs/` | Architecture, data contract, deployment, verification plan, execution roadmap (Phase 6), **`HANDOFF.md`** (where it runs, what was learned, the opening prompt for a new window). |
 
 ## Layout (V2 — a workspace, not a fixed dashboard)

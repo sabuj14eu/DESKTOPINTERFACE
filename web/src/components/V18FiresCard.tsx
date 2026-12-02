@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { V18Latest, V18LatestFire, V18LatestPopulation } from '../v18';
 import { px } from '../util';
+import SimpleTradeCard, { TOO_OLD, UNPROVEN, lifeOfStatus, sideOf, type PriceNow, type TradeLife } from './SimpleTradeCard';
 
 // THE DECISION PANEL'S v18 CARD (Shyam, 2026-12-01: "pine alert signal [in the] decision window … if I not click v18
 // indicator then is better"). It reads the fire RECORD the server-side recorder writes for every live instrument
@@ -13,7 +14,22 @@ export const V18_CARD_WALL = "Terminal's recalculated Pine fire — not a Tradin
 const age = (min: number) => (min < 90 ? `${Math.max(0, Math.round(min))} min ago` : min < 2880 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} d ago`);
 const KIND: Record<string, string> = { PULLBACK: 'PULLBACK', SMART_SCALP: 'SMART SCALP' };
 
-function Fire({ pop, kind, f, dec }: { pop: string; kind: string; f: V18LatestFire | null | undefined; dec: number }) {
+// THE SIMPLE CARD of a fire. What to do comes from what the record itself says, in this order: the recorder's market word
+// (a market that is not live makes the idea old); the Forecast Journal's score-v1 word for this fire; else its age against the
+// journal's own horizon for a v18 fire (48 bars of 15m = 12 hours, SignalMesh's signal lifetime). A SMART SCALP enters at its
+// bar's close, a PULLBACK is a limit that waits (v18/service.py) — so without a journal row the first has started, the second waits.
+export const V18_LIFE_MIN = 720;
+export function fireLife(f: V18LatestFire, market: string): TradeLife {
+  if (market !== 'LIVE') return { stage: 'no', why: `${TOO_OLD} The market data is not live (${market.replace(/_/g, ' ').toLowerCase()}), so this is the last fire recorded, not a current one.` };
+  if (f.journal) return lifeOfStatus(f.journal.result, f.journal.finished);
+  if (f.age_min > V18_LIFE_MIN) return { stage: 'no', why: `${TOO_OLD} It is ${(f.age_min / 60).toFixed(1)} hours old and a signal lives 12 hours.` };
+  return { stage: f.type === 'SMART_SCALP' ? 'started' : 'wait' };
+}
+/** parity_proven is false for every engine today; the sentence says WHY in the engine's own terms */
+export const fireUnproven = (b: Pick<V18LatestPopulation, 'tradingview_twin' | 'parity_proven'>, f: V18LatestFire) => (b.parity_proven ? null
+  : `${UNPROVEN} ${b.tradingview_twin ? 'It is this terminal\'s copy of the TradingView indicator, and the copy has not been checked against TradingView\'s real signals.' : 'It comes from a corrected rule that no TradingView script runs, and it has not been tested on enough real trades.'}${f.mode === 'BACKFILL' ? ' It was also calculated afterwards from stored bars, not seen live.' : ''}`);
+
+function Fire({ pop, kind, f, dec, b, now }: { pop: string; kind: string; f: V18LatestFire | null | undefined; dec: number; b: V18LatestPopulation; now?: PriceNow | null }) {
   const id = `v18card-${pop}-${kind}`;
   if (f === undefined) return null;
   if (f === null) return <div className="dim" data-testid={id}><b>{KIND[kind]}</b> — no fire recorded</div>;
@@ -23,6 +39,8 @@ function Fire({ pop, kind, f, dec }: { pop: string; kind: string; f: V18LatestFi
       <div style={{ fontSize: 11 }}><b>{KIND[kind]}</b> <b className={f.direction === 'BUY' ? 'good' : 'bad'}>{f.direction}</b>
         <span> · grade {f.grade ?? '—'}{f.score != null ? ` · score ${f.score}` : ''}</span>
         <span className={`pill ${f.mode === 'LIVE' ? 'good' : 'muted'}`} style={{ float: 'right' }} title="LIVE = first recorded within 2 bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled.">{f.mode}</span></div>
+      <SimpleTradeCard testid={`${id}-simple`} side={sideOf(f.direction)} entry={f.entry} stop={f.sl} targets={[f.tp1, f.tp2]} dec={dec} now={now} life={fireLife(f, b.market)} unproven={fireUnproven(b, f)} />
+      <div className="stc-more">THE DETAILED ROWS</div>
       <div className="plan4">
         <div><span className="lab">ENTRY</span><span className="mono">{px(f.entry, dec)}</span></div><div><span className="lab">SL</span><span className="mono bad">{px(f.sl, dec)}</span></div>
         <div><span className="lab">TP1</span><span className="mono">{px(f.tp1, dec)}</span></div><div><span className="lab">TP2</span><span className="mono">{px(f.tp2, dec)}</span></div>
@@ -34,19 +52,19 @@ function Fire({ pop, kind, f, dec }: { pop: string; kind: string; f: V18LatestFi
     </div>);
 }
 
-function Block({ b, dec, recorderOff }: { b: V18LatestPopulation; dec: number; recorderOff: boolean }) {
+function Block({ b, dec, recorderOff, now }: { b: V18LatestPopulation; dec: number; recorderOff: boolean; now?: PriceNow | null }) {
   const none = Object.values(b.fires).every((f) => f === null);
   return (
     <div className="lane" data-testid={`v18card-${b.population}`} title={`engine ${b.engine}${b.fixes.length ? ` · corrections: ${b.fixes.join(', ')}` : ''}`}>
       <div className="lane-head"><b>{b.label}</b><span style={{ flex: 1 }} />
         <span className={b.market === 'LIVE' ? 'dim' : 'warn'} data-testid={`v18card-${b.population}-market`}>{b.market === 'LIVE' ? 'market live' : b.market === 'STALE' ? 'STALE MARKET' : b.market === 'UNKNOWN' ? (recorderOff ? 'recorder off' : 'no recorder pass yet') : b.market.replace(/_/g, ' ')}</span></div>
       {b.market !== 'LIVE' && b.market_note && <div className="warn" style={{ fontSize: 10.5 }}>{b.market_note}{none ? '' : ' — the fires below are the last ones recorded, not current'}</div>}
-      {Object.keys(b.fires).map((k) => <Fire key={k} pop={b.population} kind={k} f={b.fires[k]} dec={dec} />)}
+      {Object.keys(b.fires).map((k) => <Fire key={k} pop={b.population} kind={k} f={b.fires[k]} dec={dec} b={b} now={now} />)}
       <div className="dim" style={{ fontSize: 10 }}>{b.tradingview_twin ? 'parity with TradingView\'s real fires: NOT proven' : 'no TradingView twin — judged only on its own live record'} · recorded: {b.counts.LIVE ?? 0} LIVE, {b.counts.BACKFILL ?? 0} BACKFILL (all instruments)</div>
     </div>);
 }
 
-export default function V18FiresCard({ symbol, decimals }: { symbol: string; decimals: number }) {
+export default function V18FiresCard({ symbol, decimals, now }: { symbol: string; decimals: number; now?: PriceNow | null }) {
   const [d, setD] = useState<V18Latest | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -68,7 +86,7 @@ export default function V18FiresCard({ symbol, decimals }: { symbol: string; dec
       {ok && ok.recorder.state === 'OFF' && <div className="warn" data-testid="v18-card-state"><b>RECORDER OFF</b> — {ok.recorder.note}</div>}
       {ok && ok.recorder.state === 'RUNNING' && <div className="dim" style={{ fontSize: 10 }} data-testid="v18-card-state">recorder running · last pass {ok.recorder.last_pass_at ? ok.recorder.last_pass_at.slice(11, 19) + ' UTC' : 'not yet'} · the chart's v18 indicator does not have to be on</div>}
       {ok && ok.config_error && <div className="bad" style={{ fontSize: 10.5 }}>{ok.config_error}</div>}
-      {ok && ok.populations.map((b) => <Block key={b.population} b={b} dec={decimals} recorderOff={!!off} />)}
+      {ok && ok.populations.map((b) => <Block key={b.population} b={b} dec={decimals} recorderOff={!!off} now={now} />)}
       <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>Information only. Not the SignalMesh plan above, not a broker order; no button acts on it.</div>
     </div>);
 }

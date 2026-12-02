@@ -3,6 +3,7 @@ import type { BrainPlan, DecisionView, DeskRead, Health, LaneCard, SideState, Ve
 import { fmtAge, fmtHM, fmtTs, px, toneOf } from '../util';
 import { ExecutionLine, PLAN_STATE_NOTE, PLAN_STATE_TITLE } from './Readiness';
 import V18FiresCard from './V18FiresCard';
+import SimpleTradeCard, { TOO_OLD, UNPROVEN, priceNowOf, sideOf, type TradeLife } from './SimpleTradeCard';
 
 function SideCard({ s, d }: { s: SideState | undefined; d: DecisionView }) {
   if (!s) return null;
@@ -16,6 +17,24 @@ function SideCard({ s, d }: { s: SideState | undefined; d: DecisionView }) {
       {s.lane && <div className="dim" style={{ fontSize: 10 }}>{s.lane}</div>}
     </div>
   );
+}
+
+// WHAT TO DO with a mirrored plan row, from the row's own words only (signal-ref: bucket, status, stale; the card's LIVE / STALE).
+export function planLife(bp: BrainPlan): TradeLife {
+  const b = bp.signal!;
+  if (bp.state !== 'LIVE' || b.stale || b.bucket === 'EXPIRED') return { stage: 'no', why: `${TOO_OLD} It is ${b.age_h ?? 'an unknown number of'} hours old and a plan lives 12 hours.` };
+  if (b.bucket === 'REJECTED') return { stage: 'no', why: 'This idea was rejected.' };
+  if (b.bucket === 'PENDING') return { stage: 'no', why: 'Not yet: this idea is still waiting to be approved.' };
+  if (b.bucket !== 'ACTIVE') return { stage: 'no', why: `This idea is not active (its status is "${b.status || 'not stated'}").` };
+  return { stage: 'wait' };
+}
+/** SignalMesh's own plan state decides: only READY is an instruction (the same rule as the manual ticket). */
+export function currentLife(d: DecisionView): TradeLife {
+  if (d.levels.some((l) => l.stale)) return { stage: 'no', why: TOO_OLD };
+  if (d.summary === 'READY') return { stage: 'wait' };
+  if (d.summary === 'INVALIDATED') return { stage: 'no', why: 'SignalMesh says this plan is no longer valid.' };
+  if (d.summary === 'WAIT') return { stage: 'no', why: 'Not yet: SignalMesh says WAIT, the plan is not ready.' };
+  return { stage: 'no', why: 'SignalMesh does not know the state of this plan.' };
 }
 
 // The plan card's title. The panel shows the newest plan of EVERY sender, as it always did; the word "brain" is printed only when the
@@ -108,6 +127,7 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
   const cur = d.levels.length > 0;
   const lv = (k: string) => d.levels.find((l) => l.key === k)?.value ?? null;
   const ref = d.price.engine_reference;
+  const now = priceNowOf(d.price?.last_closed_1m);   // the header's price: the simple cards measure every level from it, only while it is LIVE
   return (
     <div className="panel">
       <div className="section-title">SignalMesh decision · {d.symbol}</div>
@@ -133,6 +153,8 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
         {d.brain_plan.signal ? (() => { const b = d.brain_plan.signal!; const stale = d.brain_plan.state === 'STALE'; return <>
           <div className={stale ? 'muted' : toneOf(b.direction)} style={{ fontSize: 15, fontWeight: 800 }}>{b.direction || 'UNKNOWN'}{b.grade ? ` · grade ${b.grade}` : ''}</div>
           <div data-testid="plan-sender" className={d.brain_plan.brain ? 'accent' : 'warn'} style={{ fontSize: 11, fontWeight: 700, margin: '2px 0 3px' }} title={`${b.sender?.note ?? ''} · signal-sender-v1: read from the row's own system field (${b.system || 'empty'}), nothing else`}>sender: {b.sender?.name ?? (b.system || 'not stated')}{d.brain_plan.brain ? '' : ' — its own plan, not judged by the council'}</div>
+          <SimpleTradeCard testid="stc-plan" side={sideOf(b.direction)} entry={b.entry} stop={b.sl} targets={[b.tp1, b.tp2]} dec={dec} now={now} life={planLife(d.brain_plan)} />
+          <div className="stc-more">THE DETAILED ROWS</div>
           <div className="plan4" style={{ opacity: stale ? 0.55 : 1 }}>
             <div><span className="lab">ENTRY</span><span className="mono">{px(b.entry, dec)}</span></div><div><span className="lab">SL</span><span className="mono bad">{px(b.sl, dec)}</span></div>
             <div><span className="lab">TP1</span><span className="mono">{px(b.tp1, dec)}</span></div><div><span className="lab">TP2</span><span className="mono">{px(b.tp2, dec)}</span></div>
@@ -144,7 +166,7 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
       </div>
 
       {/* the terminal's own recalculated v18 fires — a card of its own (dashed border), after SignalMesh's plan card, far from the execution card */}
-      <V18FiresCard symbol={d.symbol} decimals={dec} />
+      <V18FiresCard symbol={d.symbol} decimals={dec} now={now} />
 
       <div className="card" data-testid="desk-lanes">
         <h4>Desk lanes <span className="pill muted" style={{ float: 'right' }} title="the platform's own research lanes — frozen engines, paper only, never an executable plan">PAPER</span></h4>
@@ -152,6 +174,8 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
           <div className="lane" key={l.label + l.engine} title={`${l.engine} · ${l.verdict}`}>
             <div className="lane-head"><b>{l.label}</b><span className="dim"> {l.tf}</span><span style={{ flex: 1 }} />
               <b className={has ? toneOf(l.decision) : 'warn'}>{has ? (l.order_type || l.decision) : l.decision}</b></div>
+            {has ? <SimpleTradeCard testid="stc-lane" side={sideOf(l.order_type || l.decision)} entry={l.entry} stop={l.sl} targets={[l.tp1, l.tp2]} dec={dec} now={now}
+              unproven={l.paper ? `${UNPROVEN} It is a paper plan: a research idea of SignalMesh's desk that was never placed as a real order.` : null} /> : null}
             {has ? <div className="plan4">
               <div><span className="lab">ENTRY</span><span className="mono">{px(l.entry, dec)}</span></div><div><span className="lab">SL</span><span className="mono bad">{px(l.sl, dec)}</span></div>
               <div><span className="lab">TP1</span><span className="mono">{px(l.tp1, dec)}</span></div><div><span className="lab">TP2</span><span className="mono">{px(l.tp2, dec)}</span></div>
@@ -179,6 +203,7 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
 
       <div className="card" style={{ opacity: cur ? 1 : 0.85 }}>
         <h4>Current levels {cur ? <span className="good">({d.levels[0].origin}{d.levels[0].sender ? ` · ${d.levels[0].sender}` : ''})</span> : <span className="dim">(none)</span>}</h4>
+        {cur ? <SimpleTradeCard testid="stc-current" side={sideOf(d.signal?.direction || d.order_type)} entry={lv('entry')} stop={lv('sl')} targets={[lv('tp1'), lv('tp2')]} dec={dec} now={now} life={currentLife(d)} /> : null}
         {cur ? (
           <div className="levels">
             <div><span className="lab">ENTRY</span><span className="val accent">{px(lv('entry'), dec)}</span></div>
