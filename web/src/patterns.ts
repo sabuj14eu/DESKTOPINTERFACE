@@ -2,8 +2,9 @@
 // The terminal's own DISPLAY-ONLY studies in the chart's "indicators" menu. The adapter calculates
 // them from SignalMesh's stored CLOSED candles of the chart's timeframe (studies.py,
 // pattern-studies-v1); this file only decides what to draw and paints it. They are not SignalMesh
-// engine output and feed nothing. Confirmed Wolfe and valid Elliott setups are recorded server-side in
-// the terminal's own Forecast Journal; the other three are kept nowhere. Every entry / stop / target is a
+// engine output and feed nothing. Confirmed Wolfe and valid Elliott setups and the Fibonacci entry / SL / TP
+// plan (fib-plan-v1) are recorded server-side in the terminal's own Forecast Journal; anchored VWAP, the volume
+// profile and the Fibonacci levels themselves are kept nowhere. Every entry / stop / target is a
 // HYPOTHETICAL ANALYSIS LEVEL. All are OFF by default and remembered in the workspace.
 // Swing setups (swing-setups-v1) come in the same payload under `swing` and are journalled too.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
@@ -11,7 +12,7 @@ import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logi
 export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range';
 export interface PatternStudy { id: PatternId; name: string; short: string; color: string; what: string }
 export const PATTERN_STUDIES: PatternStudy[] = [
-  { id: 'st-fib', name: 'Fibonacci extension — targets from the last swing', short: 'Fib ext', color: '#fbbf24', what: 'levels C + ratio × (B − A) from the last three confirmed swing pivots, with which are reached' },
+  { id: 'st-fib', name: 'Fibonacci extension — targets from the last swing, with an entry / SL / TP plan', short: 'Fib ext', color: '#fbbf24', what: 'levels C + ratio × (B − A) from the last three confirmed swing pivots, with which are reached; and a plan made when C is confirmed: BUY / SELL STOP entry at B, SL at C, TP1 at the 1.0 extension, TP2 at 1.618; recorded in the Forecast Journal (fib-plan-v1) — unproven' },
   { id: 'st-avwap', name: 'Anchored VWAP — from swing high, swing low, day start', short: 'AVWAP', color: '#38bdf8', what: 'tick-volume-weighted average price since each anchor, with a one-deviation band in the table' },
   { id: 'st-wolfe', name: 'Wolfe wave — 5-point wedge, EPA target', short: 'Wolfe', color: '#c084fc', what: 'five alternating pivots in a converging wedge: points 1-5, lines 1-3 / 2-4 / 1-4, entry, SL, TP1, TP2; a four-point wedge reads DEVELOPING' },
   { id: 'st-elliott', name: 'Elliott wave — impulse count and alternative', short: 'Elliott', color: '#34d399', what: 'impulse count 1-5 on confirmed pivots with invalidation and targets, an alternative count, A-B-C after a finished five' },
@@ -46,12 +47,25 @@ export const studyTag = (id: string) => { const st = PATTERN_STUDIES.find((x) =>
 // target (or the stop): the journal refuses such an entry, and the chart says so instead of showing it as a plan like any other.
 export const WOLFE_GONE = 'price was already past the target or the stop when point 5 was confirmed — not recorded';
 export const PATTERN_IDS = PATTERN_STUDIES.map((s) => s.id) as string[];
-export const PATTERN_NOTE = 'terminal studies · display only · from stored CLOSED candles of the chart timeframe · not SignalMesh engine output · confirmed Wolfe and valid Elliott setups are recorded in the Forecast Journal; the other three are context only · levels are HYPOTHETICAL ANALYSIS LEVELS · volume = MT5 tick volume';
+export const PATTERN_NOTE = 'terminal studies · display only · from stored CLOSED candles of the chart timeframe · not SignalMesh engine output · confirmed Wolfe and valid Elliott setups and the Fibonacci entry / SL / TP plan are recorded in the Forecast Journal; anchored VWAP, the volume profile and the Fibonacci levels themselves are context only · levels are HYPOTHETICAL ANALYSIS LEVELS · volume = MT5 tick volume';
 
 // ---- adapter payload (pattern-studies-v1)
 export interface Pt { name: string; kind: 'H' | 'L'; price: number; time: number }
+// fib-plan-v1 (fibplan.py): the entry / SL / TP plan of one A-B-C, appended to the `fib` block. `passed` = price had already traded
+// through B when C was confirmed: shown faded with its status, never recorded. `recordable` = the journal records it.
+export interface FibPlan { side: 'LONG' | 'SHORT'; word: string; name: string; entry: number; sl: number; tp1: number; tp2: number; rr1: number | null; rr2: number | null;
+  a: { price: number; time: number }; b: { price: number; time: number }; c: { price: number; time: number }; made_bar: number; confirmed_at: number; expires_time: number; lag_bars: number;
+  horizon_bars: number; passed: boolean; settled: boolean; recordable: boolean; status: string; done: boolean; events: { event: string; bar: number; price: number }[] }
 export interface FibData { state: string; note?: string; direction?: 'UP' | 'DOWN'; a?: Pt; b?: Pt; c?: Pt; leg?: number; retrace_pct?: number | null; made_bar?: number; confirmed_at?: number;
-  levels?: { ratio: number; price: number; reached: boolean }[]; status?: string; invalidation?: number; invalidated_bar?: number | null; next_level?: { ratio: number; price: number } | null; rule?: string }
+  levels?: { ratio: number; price: number; reached: boolean }[]; status?: string; invalidation?: number; invalidated_bar?: number | null; next_level?: { ratio: number; price: number } | null; rule?: string;
+  plans?: FibPlan[]; method_version?: string; plan_module?: string; plan_recorded_on?: string[]; plan_recorded_here?: boolean; plan_note?: string; plan_horizon_bars?: number }
+/** Which Fibonacci plan gets its four lines: the newest one not finished; else the newest plan of all when its entry had already passed (faded, said). */
+export const fibPlanShown = (plans: FibPlan[] | undefined): { plan: FibPlan | null; gone: boolean } => {
+  const P = plans ?? []; const open = [...P].reverse().find((x) => !x.done) ?? null;
+  if (open) return { plan: open, gone: false };
+  const last = P.length ? P[P.length - 1] : null;
+  return last && last.passed ? { plan: last, gone: true } : { plan: null, gone: false };
+};
 export interface AvwapAnchor { id: string; name: string; anchor_time: number; anchor_price: number; bars: number; value: number; sd: number | null; upper: number; lower: number; side: string; distance: number; distance_atr: number | null; points: { t: number; v: number }[] }
 export interface AvwapData { state: string; note?: string; anchors: AvwapAnchor[]; last?: number; reading?: string; volume_kind?: string }
 export interface WolfePattern { direction: string; side: string; points: Pt[]; entry: number; sl: number; tp1: number; tp2: number; epa: number; invalidation: number; rr1: number | null; rr2: number | null;
@@ -131,6 +145,15 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       level: 'target', ...studyTag('st-fib'), label: `FIB ${lv.ratio} · ${f(lv.price, dp)}${lv.reached ? ' ✓ reached' : ''}` });
     add({ k: 'seg', study: 'st-fib', t0: fb.c.time, p0: fb.invalidation!, t1: null, p1: fb.invalidation!, color: PLAN_COLOR.SL, dash: PLAN_STYLE.SL.dash, faded: dead, level: 'invalid', ...studyTag('st-fib'),
       label: `${dead ? 'INVALIDATED' : 'invalid on a close beyond'} C ${f(fb.invalidation!, dp)}` });
+  }
+  if (on('st-fib') && fb && fb.plans?.length) {
+    // fib-plan-v1: every plan in the loaded bars is one small faded mark on the bar that MADE it (the bar that confirmed C), with its
+    // outcome; the newest one not finished gets its entry / SL / TP lines up to its expiry. A plan whose entry had already passed when
+    // C was confirmed is drawn faded and says so — it is never recorded.
+    const { plan: shown, gone } = fibPlanShown(fb.plans);
+    for (const x of fb.plans) if (x !== shown) add({ k: 'mark', study: 'st-fib', t: x.made_bar, p: x.entry, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side === 'LONG', faded: true });
+    if (shown) for (const [name, v] of [['entry', shown.entry], ['SL', shown.sl], ['TP1', shown.tp1], ['TP2', shown.tp2]] as const)
+      plan('st-fib', name, shown.made_bar, shown.expires_time, v, `${name === 'entry' ? `${shown.word} entry` : name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${shown.status}` : ''}`, gone);
   }
   const w = d.wolfe;
   if (on('st-wolfe') && w) {

@@ -1,4 +1,4 @@
-import { STRATEGY_OF, WOLFE_GONE, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
+import { STRATEGY_OF, WOLFE_GONE, fibPlanShown, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
 import { fmtTs, px } from '../util';
 
 // THE PATTERN STUDY TABLES — read-only, beside the chart, like an indicator's table. Every value comes
@@ -12,7 +12,7 @@ export function PatternMethod({ data, onClose }: { data: PatternData | null; onC
     <div className="modal-bg" onClick={onClose}>
       <div className="modal about" onClick={(e) => e.stopPropagation()} data-testid="st-method-panel">
         <div style={{ display: 'flex', alignItems: 'center' }}><h3 style={{ margin: 0 }}>Pattern studies — how they are calculated</h3><span style={{ flex: 1 }} /><button onClick={onClose}>✕</button></div>
-        <p className="warn" style={{ fontSize: 12 }}>Display-only studies calculated by this terminal from SignalMesh's stored CLOSED candles of the chart's timeframe. They are not SignalMesh engine output. They produce no BUY / SELL signal, change no SignalMesh decision, entry, stop-loss, take-profit or statistic, and place no order. A CONFIRMED Wolfe wave and a VALID Elliott stage are recorded in the terminal's own Forecast Journal (append-only, scored from closed bars); a developing Wolfe, an unknown or alternative Elliott count, Fibonacci extension, anchored VWAP and the volume profile are context only and kept nowhere. Every entry, stop and target shown is a HYPOTHETICAL ANALYSIS LEVEL. Volume is MT5 tick volume (activity), not traded volume.</p>
+        <p className="warn" style={{ fontSize: 12 }}>Display-only studies calculated by this terminal from SignalMesh's stored CLOSED candles of the chart's timeframe. They are not SignalMesh engine output. They produce no BUY / SELL signal, change no SignalMesh decision, entry, stop-loss, take-profit or statistic, and place no order. A CONFIRMED Wolfe wave, a VALID Elliott stage and the Fibonacci entry / SL / TP plan (fib-plan-v1) are recorded in the terminal's own Forecast Journal (append-only, scored from closed bars); a developing Wolfe, an unknown or alternative Elliott count, a Fibonacci plan whose entry had already passed, the Fibonacci extension levels themselves, anchored VWAP and the volume profile are context only and kept nowhere. Every entry, stop and target shown is a HYPOTHETICAL ANALYSIS LEVEL. Volume is MT5 tick volume (activity), not traded volume.</p>
         <h4>Method ({data?.method_version ?? 'pattern-studies-v1'})</h4>
         {data ? <div className="kv wide">{Object.entries(data.methodology).map(([k, v]) => <span key={k} style={{ display: 'contents' }}><span className="k">{k.replace(/_/g, ' ')}</span><span>{v}</span></span>)}</div>
           : <div className="dim">switch a pattern study on to load the method text</div>}
@@ -61,7 +61,7 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
   return (
     <section data-testid="st-report">
       {d.freshness && d.freshness.state !== 'LIVE' && <div className="scen bearish" data-testid="st-stale"><b className="bad">DATA {d.freshness.state}</b> — the newest closed bar ended {fmtTs(d.through_close_utc)}{d.freshness.age_min != null ? ` (${Math.round(d.freshness.age_min)} min old, limit ${d.freshness.limit_min ?? '—'})` : ''}. Everything below is calculated from that bar: it is the last known picture, not a live market. No new setup is made or recorded until a new bar closes.</div>}
-      <div className="dim">pattern studies · {symbol} {tf} · {d.bars_used} closed bars through {fmtTs(d.through_close_utc)} · Wolfe and Elliott are recorded in the Forecast Journal; the others are context only</div>
+      <div className="dim">pattern studies · {symbol} {tf} · {d.bars_used} closed bars through {fmtTs(d.through_close_utc)} · Wolfe, Elliott and the Fibonacci plan are recorded in the Forecast Journal; anchored VWAP, the volume profile and the Fibonacci levels are context only</div>
       {on('st-fib') && fib && <div data-testid="st-fib-report">
         <h5>FIBONACCI EXTENSION <span className="dim">· last three confirmed swings</span></h5>
         {fib.state !== 'OK' ? <div className="dim" data-testid="st-fib-state">NONE — {fib.note}</div> : <>
@@ -71,6 +71,19 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
           </tbody></table>
           <div className="dim">{fib.rule} at {px(fib.invalidation, dec)}{fib.invalidated_bar ? ` — happened on the bar of ${ts(fib.invalidated_bar)}` : ''} · C confirmed {ts(fib.confirmed_at)}</div>
         </>}
+        {fib.plans && <div data-testid="st-fib-plan">
+          <h5>FIBONACCI PLAN <span className="dim">· {fib.method_version} · made on the bar that confirms C · stop entry at B, SL at C, TP1 = the 1.0 extension, TP2 = the 1.618 extension · {fib.plan_note}</span></h5>
+          {fib.plans.length === 0 ? <div className="dim" data-testid="st-fib-plan-state">NONE — no A-B-C with C between A and B was confirmed in the loaded bars, so there is no entry / SL / TP plan</div> : <>
+            <table className="grid sr" data-testid="st-fib-plan-table"><thead><tr><th>Made</th><th>Plan</th><th>Entry (B)</th><th>SL (C)</th><th>TP1 (1.0)</th><th>TP2 (1.618)</th><th>R:R</th><th>Expires</th><th>Status</th></tr></thead><tbody>
+              {[...fib.plans].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono" data-testid={x === fibPlanShown(fib.plans).plan ? 'st-fib-plan-shown' : undefined}>
+                <td>{ts(x.made_bar)}</td><td className={x.side === 'LONG' ? 'good' : 'bad'}><b>{x.word}</b></td>
+                <td>{px(x.entry, dec)}</td><td className="bad">{px(x.sl, dec)}</td><td>{px(x.tp1, dec)}</td><td>{px(x.tp2, dec)}</td><td>{x.rr1 ?? '—'} / {x.rr2 ?? '—'}</td><td>{ts(x.expires_time)}</td>
+                <td className={x.done ? 'dim' : 'warn'}>{x.status}{!x.passed && !x.recordable ? ' · not recorded (its A-B-C starts at the first pivot of the loaded bars)' : ''}</td></tr>)}
+            </tbody></table>
+            <div className="dim">{fib.plans.length} plan(s) in the loaded bars, {fib.plans.filter((x) => x.passed).length} with the entry already passed when C was confirmed (shown, never recorded) · the entry must be reached within {fib.plan_horizon_bars} bars of the confirming bar · before the fill a close beyond C cancels the plan, after it a touch of C is the stop · status = the journal's own scorer (score-v1) on these bars · {hyp}</div>
+          </>}
+          <Record d={d} module="fib-plan" />
+        </div>}
       </div>}
       {on('st-avwap') && avwap && <div data-testid="st-avwap-report">
         <h5>ANCHORED VWAP <span className="dim">· tick-volume weighted</span></h5>

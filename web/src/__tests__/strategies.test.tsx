@@ -51,12 +51,12 @@ describe('plan lines: the colour says the level, the tag says the study', () => 
     for (const word of ['entry white', 'stop loss red', 'take profit green', 'same in every study', 'tag']) expect(PLAN_LEGEND).toContain(word);
   });
 
-  it('every study that draws a plan uses those three colours: Wolfe, swing setups, ZigZag, the four strategies; Elliott and Fibonacci follow the same red / green', async () => {
+  it('every study that draws a plan uses those three colours: Wolfe, the Fibonacci plan, swing setups, ZigZag, the four strategies; Elliott and the Fibonacci levels follow the same red / green', async () => {
     const { PLAN_COLOR, studyTag } = await import('../patterns');
     const doc = (await import('./fixtures/study_payloads.json')).default as unknown as { scenarios: Record<string, { payload: PatternData }> };
     type Seg = { k: string; study: string; color: string; label?: string; tag?: string; tagColor?: string; level?: string };
     const segs = Object.values(doc.scenarios).flatMap((s) => buildPatternShapes(() => true, s.payload).shapes.filter((x) => x.k === 'seg') as Seg[]);
-    const planners = ['st-wolfe', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range'];
+    const planners = ['st-wolfe', 'st-fib', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range'];
     for (const id of planners) for (const level of ['entry', 'SL', 'TP1', 'TP2'] as const) {
       const mine = segs.filter((s) => s.study === id && s.level === level);
       expect(mine.length, `${id} ${level}`).toBeGreaterThan(0);
