@@ -9,7 +9,7 @@ import { api } from '../api/client';
 import { usePoll } from '../util';
 import type { Workspace } from '../workspace';
 import { FUTURE_NOTE, GAP_NOTE, IMPACT_TITLE, SEE_ALL, clusterMarks, emptyLine, figure, filterEvents, flagOf, fmtEventTime, freshnessLine, groupMarks, impactClass, impactRank, impactWord,
-  isReleased, markText, toolbarState, whenText, type CalEvent, type CalendarData, type PlacedMark } from '../events';
+  isReleased, markText, toolbarState, whenText, type ActualCoverage, type CalEvent, type CalendarData, type PlacedMark } from '../events';
 
 export const MARK_PX = 18;          // a mark's diameter
 const MIN_GAP_PX = MARK_PX + 4;     // marks closer than this merge into one with a count
@@ -33,9 +33,10 @@ export function Flag({ currency }: { currency: string }) {
   return f.flag ? <span className="ev-flag" title={f.code} aria-label={f.code}>{f.flag}</span> : <span className="ev-code" title="no flag is shown for this currency: the code is SignalMesh's own">{f.code}</span>;
 }
 
-export function Figure({ e, field, now }: { e: CalEvent; field: 'actual' | 'forecast' | 'previous'; now: number }) {
-  const f = figure(e, field, now);
-  return <b className={f.unknown ? 'dim' : 'mono'} title={f.title} data-testid={`event-${field}`}>{f.text}</b>;
+/** `coverage` = the adapter's counted actual_coverage. `spell` (the card) also prints what a NONE dash means; the table keeps the dash and says it once, above. */
+export function Figure({ e, field, now, coverage, spell }: { e: CalEvent; field: 'actual' | 'forecast' | 'previous'; now: number; coverage?: ActualCoverage; spell?: boolean }) {
+  const f = figure(e, field, now, coverage);
+  return <b className={f.unknown ? 'dim' : 'mono'} title={f.title} data-testid={`event-${field}`}>{f.text}{spell && f.note ? ` ${f.note}` : ''}</b>;
 }
 
 /** The switch and the two filters, for the chart toolbar. */
@@ -58,14 +59,14 @@ export function EventControls({ opts, onOpts, cal, error, symbol }: { opts: Work
 }
 
 /** One event inside the card. */
-function CardEvent({ e, now, showTime }: { e: CalEvent; now: number; showTime: boolean }) {
+function CardEvent({ e, now, showTime, coverage }: { e: CalEvent; now: number; showTime: boolean; coverage?: ActualCoverage }) {
   return (
     <div className={'ev-row' + (isReleased(e, now) ? ' released' : '')} data-testid="event-row">
       {showTime && <div className="dim ev-time">{fmtEventTime(e.epoch)}</div>}
       <div className="ev-title"><Flag currency={e.currency} /> <b>{e.title}</b></div>
       <div className="ev-meta"><ImpactBars impact={e.impact} /> <span className={`imp-${impactClass(impactRank(e.impact))}`}>{impactWord(e.impact)}</span> · <span className="muted" data-testid="event-when">{whenText(e.epoch, now)}</span>
         {e.for_symbol === true ? <span className="muted"> · mapped to this symbol</span> : null}</div>
-      <div className="ev-figs"><span>Actual <Figure e={e} field="actual" now={now} /></span><span>Forecast <Figure e={e} field="forecast" now={now} /></span><span>Prior <Figure e={e} field="previous" now={now} /></span></div>
+      <div className="ev-figs"><span>Actual <Figure e={e} field="actual" now={now} coverage={coverage} spell /></span><span>Forecast <Figure e={e} field="forecast" now={now} /></span><span>Prior <Figure e={e} field="previous" now={now} /></span></div>
     </div>);
 }
 
@@ -77,7 +78,7 @@ export function EventCard({ mark, cal, now, onSeeAll, onClose, style }: { mark: 
       <div className="ev-head"><b>Economic events</b><span className="muted"> · {same ? fmtEventTime(ev[0].epoch) : `${ev.length} events at this mark`}</span>
         {onClose && <button className="ev-close" onClick={onClose} aria-label="close" data-testid="event-card-close">×</button>}</div>
       {stale && <div className="warn ev-note" data-testid="event-stale">{stale}</div>}
-      <div className="ev-list">{ev.map((e) => <CardEvent key={String(e.id)} e={e} now={now} showTime={!same} />)}
+      <div className="ev-list">{ev.map((e) => <CardEvent key={String(e.id)} e={e} now={now} showTime={!same} coverage={cal.actual_coverage} />)}
         {mark.gap && <div className="dim ev-note">{GAP_NOTE}</div>}
         {mark.future && <div className="dim ev-note">{FUTURE_NOTE}</div>}
         {cal.is_fixture && <div className="dim ev-note">FIXTURE DATA — not a calendar</div>}
