@@ -6,6 +6,9 @@
 export interface CalEvent {
   id: number | string; title: string; currency: string; impact: string; event_time: string; epoch: number; minutes_to?: number | null;
   forecast: string | null; previous: string | null; actual: string | null; released?: boolean; affected_symbols: string[]; for_symbol: boolean | null;
+  // platform 5.244, optional: SignalMesh's macro engine's reading of the OFFICIAL series for this exact release (US indicators it tracks only).
+  // Beside the feed's `actual`, never in place of it. Absent = the engine has none for this row.
+  official_actual?: { value: number; unit?: string; source?: string; period?: string | null; indicator?: string } | null;
 }
 export interface CalendarData {
   state: 'OK' | 'NOT_BUILT' | 'NOT_READ'; rule: string; platform_rule?: string | null; symbol: string | null; read_at: string; is_fixture: boolean;
@@ -117,6 +120,17 @@ export const NO_ACTUAL_TITLE = 'UNKNOWN — the event time has passed and the fe
 export const NOT_SENT_NOTE = '(not sent by this calendar feed)';
 export const NOT_SENT_TEXT = `— ${NOT_SENT_NOTE}`;
 export const NOT_SENT_TITLE = 'UNKNOWN — this calendar feed has sent no actual value for any released event in this read. Not zero.';
+/** The official-series figure of a released event the feed sent no actual for, or null. The number is SignalMesh's (its macro engine,
+ *  from the official series); it is printed with its source in brackets so it is never read as the feed's headline. */
+export function officialFigure(e: CalEvent): { text: string; title: string } | null {
+  const o = e.official_actual;
+  if (!o || typeof o.value !== 'number' || !Number.isFinite(o.value) || !o.source) return null;
+  const abs = Math.abs(o.value);
+  const num = (abs >= 100 ? o.value.toFixed(0) : abs >= 10 ? o.value.toFixed(1) : o.value.toFixed(2)).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  const who = String(o.source).split(/[:\s]/)[0] || 'official';
+  return { text: `${num}${o.unit ?? ''} (${who})`,
+    title: `NOT the feed's figure — the feed sent no actual. SignalMesh's reading of the official series ${o.source}${o.indicator ? ` for ${o.indicator}` : ''}, for this exact release. Computed from the series, so the last digit can differ from the headline.` };
+}
 /** One figure of the card or the table: the feed's string exactly as sent; null is "—" with a title that says what the dash means.
  *  `coverage` is the adapter's counted actual_coverage; only NONE changes anything, and only for a released event's actual. */
 export function figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', nowSec: number, coverage?: ActualCoverage): { text: string; title: string; unknown: boolean; note?: string } {
@@ -124,6 +138,8 @@ export function figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', n
   if (v !== null && v !== undefined && String(v) !== '') return { text: String(v), title: "the feed's own string, as sent", unknown: false };
   if (field === 'actual') {
     if (!isReleased(e, nowSec)) return { text: '—', title: NOT_YET_TITLE, unknown: true };
+    const off = officialFigure(e);
+    if (off) return { ...off, unknown: false };
     return coverage === 'NONE' ? { text: '—', title: NOT_SENT_TITLE, unknown: true, note: NOT_SENT_NOTE } : { text: '—', title: NO_ACTUAL_TITLE, unknown: true };
   }
   return { text: '—', title: UNKNOWN_TITLE, unknown: true };
@@ -132,6 +148,11 @@ export function figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', n
 export function actualCoverageLine(d: Pick<CalendarData, 'state' | 'actual_coverage' | 'released_count'> | null | undefined): string {
   if (!d || d.state !== 'OK' || d.actual_coverage !== 'NONE') return '';
   return `This calendar feed has sent no actual value for any of the ${d.released_count ?? 0} released events in view — Actual is UNKNOWN here, not zero.`;
+}
+/** The one line the table prints when at least one row shows an official-series figure in place of the feed's missing actual; '' otherwise. */
+export function officialLine(d: Pick<CalendarData, 'state' | 'events'> | null | undefined): string {
+  if (!d || d.state !== 'OK' || !d.events.some((e) => (e.actual === null || e.actual === '') && officialFigure(e))) return '';
+  return 'An Actual with a source in brackets, like (FRED), is not the feed\'s: it is SignalMesh\'s reading of the official US series for that release. Other currencies have no such source.';
 }
 
 /** The line a card or a table prints when the calendar's FETCH is not fresh; '' when it is FRESH. */

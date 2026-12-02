@@ -3,7 +3,7 @@
 // SignalMesh's rows as sent: the figures are the feed's own strings, "—" is UNKNOWN (never zero), and a calendar that is
 // not FRESH never reads as "no events".
 import { api } from '../api/client';
-import { actualCoverageLine, emptyLine, fmtEventTime, freshnessLine, impactClass, impactRank, impactWord, isReleased, whenText, type CalendarData } from '../events';
+import { actualCoverageLine, officialLine, emptyLine, fmtEventTime, freshnessLine, impactClass, impactRank, impactWord, isReleased, whenText, type CalendarData } from '../events';
 import { fmtAge, fmtTs, usePoll } from '../util';
 import { Figure, Flag, ImpactBars } from './EventMarks';
 
@@ -25,6 +25,7 @@ export function EventsTableView({ data, symbol, now }: { data: CalendarData; sym
       </div>
       {noActuals && <div className="note warn" style={{ padding: '2px 0 4px' }} data-testid="events-no-actuals"
         title={`counted over this calendar read (the last ${data.hours_back} h; the table shows the last 24 h of it): ${data.released_count} released events, ${data.actuals_seen} with an actual. ${data.actual_coverage_rule ?? ''}`}>{noActuals}</div>}
+      {officialLine(data) && <div className="note dim" style={{ padding: '2px 0 4px' }} data-testid="events-official">{officialLine(data)}</div>}
       {empty ? <div className={'note ' + (data.state === 'NOT_READ' ? 'bad' : data.state === 'OK' && data.calendar_fresh ? 'dim' : 'warn')} data-testid="events-empty">{empty}</div> : (
         <table className="grid"><thead><tr><th>Time (UTC)</th><th>When</th><th>Ccy</th><th>Event</th><th>Impact</th><th>Actual</th><th>Forecast</th><th>Prior</th><th title="SignalMesh maps this event to the chart's symbol (its affected_symbols)">For {symbol}?</th></tr></thead>
           <tbody>{rows.map((e) => (

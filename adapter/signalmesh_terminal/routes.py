@@ -879,7 +879,8 @@ CALENDAR_ACTUALS_MIN_RELEASED = 5   # fewer released events than this in one ans
 CALENDAR_ACTUALS_RULE = ("actual_coverage is COUNTED from this answer, never assumed: released = the event's time is not after this read; "
                          "SOME = at least one released event carries a non-empty actual; "
                          f"NONE = {CALENDAR_ACTUALS_MIN_RELEASED} or more released events and not one carries an actual (this feed has sent none in this window); "
-                         f"UNKNOWN = fewer than {CALENDAR_ACTUALS_MIN_RELEASED} released events — too few to say. A missing actual is UNKNOWN, never zero; nothing is filled in from elsewhere")
+                         f"UNKNOWN = fewer than {CALENDAR_ACTUALS_MIN_RELEASED} released events — too few to say. A missing actual is UNKNOWN, never zero; the feed's `actual` is never filled in. "
+                         "A row's separate `official_actual` (platform 5.244) is SignalMesh's reading of the official series, counted nowhere here")
 
 
 def actual_coverage(events: list[dict], now_epoch: float) -> dict:
@@ -932,6 +933,7 @@ def calendar(symbol: str = "", hours_back: int = 168, hours_ahead: int = 168):
             "calendar": {**{k: cal.get(k) for k in ("age_min", "max_age_min", "last_post_at", "source")}, "state": state},
             "calendar_fresh": fresh, "empty_means": "NO_EVENTS_IN_WINDOW" if fresh else "UNKNOWN",
             "maybe_truncated": len(raw["events"]) >= CALENDAR_ROW_CAP,
+            "official": raw.get("official") if isinstance(raw.get("official"), dict) else None,
             "note": note, "platform_note": raw.get("note")}
 
 

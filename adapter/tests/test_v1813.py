@@ -399,7 +399,10 @@ def test_the_collect_routes_default_answer_is_what_it_was(box, monkeypatch):
     for url in ("/api/terminal/v18/signals", "/api/terminal/v18/signals?engine=v18.12"):
         got = c.get(url)
         assert got.status_code == 200 and got.content == json.dumps(was, separators=(",", ":"), ensure_ascii=False).encode(), url
-    assert list(rec.last) == ["at", "recorded", "already_held", "errors", "runs", "warmup_skipped"]
+    # `warmup_skipped` is written only when a pass skipped a warm-up fire, and the fixture's bars move with the
+    # wall clock: some hours there is one, some hours none. The other keys and their order are the contract.
+    keys = ["at", "recorded", "already_held", "errors", "runs"]
+    assert list(rec.last) in (keys, keys + ["warmup_skipped"])
     row = was["rows"][0]
     assert list(row) == ["id", "signal_id", "symbol", "tf", "type", "direction", "bar_time", "bar_close", "recorded_at", "mode", "engine", "alert",
                          "payload", "bar_time_utc", "bar_close_utc"]
