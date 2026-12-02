@@ -5,6 +5,35 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.24.0 — 2026-12-02
+
+### Changes
+- **One simple card wherever a trade idea is shown** (Shyam, 2 Dec: "show ENTRY, STOP LOSS and TAKE PROFIT so simply that a five-year-old understands … nothing false"). What was wrong: every place printed the same three prices its own way — "SL", "TP1", "R:R 0.73 / 1.32", four small numbers in a row — with no word on how far the price is, what is lost, what is won, or what to do; and an expired or unproven idea looked exactly like a fresh, tested one unless the small print was read. Now one component (`web/src/components/SimpleTradeCard.tsx`, one block in `styles.css`) is used in all of them:
+  - three big rows, the word always printed and one colour each: **ENTRY** blue, **STOP LOSS** red, **TAKE PROFIT** green ("TAKE PROFIT 1" / "TAKE PROFIT 2" when there are two). Each row: the price, and how far it is from the price now, in price and in percent, "above the price now" / "below the price now". BUY / SELL is a full word on a neutral light chip with an arrow, never one of the three colours;
+  - "If it goes wrong you lose: …", "If it goes right you win: …" (entry to stop, entry to target, in price and as a percent of the entry) and "You can win 2.0 times what you risk";
+  - one sentence: "Wait for the price to come down to 4,120.50, then buy. Get out at 4,105.00 if it goes wrong. Take your win at 4,150.00."
+- **Where it is**: the daily forecast scenario; the Fibonacci plan; Wolfe wave; Elliott count; swing setups; ZigZag pullback; the four strategies (trend pullback, Asia sweep, break and retest, range reversion); the v18 card (each fire of each engine); SignalMesh's latest plan card; SignalMesh's current levels; each desk lane that has a plan; the limit checklist's plan; the AI plan card. A study that lists several plans shows the card for the plan the chart draws (the newest one not finished, else the newest) and keeps its whole table under it. **Every technical row, warning and freshness label that was there is still there**, under the card, headed "THE DETAILED ROWS".
+- **Nothing is calculated that a decision uses.** The card reads the levels it is given and changes none; the only arithmetic is subtraction and division of the prices printed on it. No engine, level, gate, status or rounding was touched (the adapter has no change in this release).
+  - A level that was not sent reads **"not given"** — nothing is put in its place. The Elliott count sends an invalidation price and two targets but no entry price: its ENTRY row says "not given" and the card says "Do nothing yet. No entry price is given."
+  - **The price now** is the header's price — the last closed 1-minute bar of the instrument — and is used only while its own freshness word is LIVE. Otherwise every distance reads **"price now not known"**, never a number. The limit checklist uses its own price and only when it is a fresh 1-minute close.
+  - A zone entry (ZigZag, the strategies) is shown as the zone, "4,262.46 to 4,268.96"; no middle price is made up. What is lost and won is then given for both edges of the zone.
+  - **Money is never shown**: no idea in the terminal carries a lot size or an account value, and the card says so ("Shown in price, not in money").
+  - **"Do nothing."** replaces the instruction whenever the data itself says the idea is over: a study plan the journal's scorer calls expired, invalidated or finished; a study made from a bar that is not LIVE; a v18 fire on a market that is not live, or finished in the journal, or older than the 12 hours a v18 fire lives in the journal (48 bars of 15m, `v18/service.py`); a SignalMesh plan that is STALE, expired, rejected or still pending; SignalMesh levels whose plan state is not READY (the manual ticket's own rule); a limit checklist whose word is not CHECKLIST HOLDS, or a closed market; an AI plan that was refused or is finished. Also when the price now is already on the wrong side of the stop loss, or the prices are not in the right order for the side.
+  - An idea entered at its bar's close (swing setup, Wolfe, daily forecast scenario, a v18 SMART SCALP) or one the record calls entered reads "This idea has already started at … Do not jump in late."
+  - **"NOT PROVEN"** is printed on the card from what the data carries: a journalled study counts its own LIVE finished rows in the Forecast Journal ("0 finished so far. Under 20 is luck; about 100 are needed to judge" — never the word "proven", whatever the count); a plan the journal does not record says it will never be tested; a v18 fire says the copy has not been checked against TradingView (`parity_proven` false), and v18.13 that no TradingView script runs it; a desk lane says it is a paper plan; the limit checklist says it was never tested against results; the AI plan says it is not validated (SignalMesh's own label).
+- `web/e2e/simple-trade-card.mjs` checks the card in a real browser on the fixture adapter and, with `OUT=`, saves the pictures in `docs/screenshots/simple-trade-card-*.png` (LOCAL · TEST FIXTURES in the toolbar — not a market).
+
+### Fixed bugs
+- None.
+
+### Outstanding issues
+- **SignalMesh's own plan rows carry no proof status**, so the latest plan card and the current levels print no "not proven" sentence — and none that says proven. Everything is DEMO; a status field would have to come from SignalMesh.
+- The daily forecast payload has no freshness word of its own; its card uses the header's price as the only witness and says "Do nothing" when that price is not live.
+- The AI plan's outcome words WAITING and OPEN are SignalMesh's and are not defined in this repository, so that card gives no instruction from them ("This card cannot say whether the idea has started").
+- **Not changed, on purpose**: tables that list many rows (Forecast Journal, Active / Pending Signals, Trade History, positions and orders, the v18.12 | v18.13 fire lists, the Outlook track record), the Pine's own five v18 tables (printed as the engine sends them), the signal information drawer, the manual ticket text (the adapter's), the one-line desk lane candidate of the Pending tab, and the chart's lines — a study's entry line is still white and SignalMesh's take-profit lines still violet (2.20.0, pinned by `e2e/studies.mjs`); only the card uses blue / red / green. Shyam's to decide.
+- The card is tall: with several studies on, the report on the chart scrolls. The fold button (▾) is unchanged.
+- Not seen on the box, and not seen with production data: only unit tests and the fixture adapter in a local browser.
+
 ## 2.23.0 — 2026-12-02
 
 ### Changes

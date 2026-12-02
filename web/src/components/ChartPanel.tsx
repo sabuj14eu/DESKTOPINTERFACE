@@ -9,6 +9,7 @@ import { SMC_FEATURES, SmcPrimitive, buildShapes, smcTfFor, type SmcData, type S
 import SmcBar from './SmcBar';
 import StudyReport, { ForecastMethod } from './StudyReport';
 import PatternReport, { PatternMethod } from './PatternReport';
+import { priceNowOf } from './SimpleTradeCard';
 import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
 import { NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PLAN_LEVELS, PatternPrimitive, buildPatternShapes, type PatternData, type PatternId } from '../patterns';
@@ -487,6 +488,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const toggleAuto = () => { const c = chart.current; if (!c) return; const next = !c.priceScale('right').options().autoScale; c.priceScale('right').applyOptions({ autoScale: next }); setAuto(next); };
 
   const f = series?.freshness;
+  // the simple trade cards measure every level from the header's price: the last closed 1-minute bar of THIS instrument, usable only while LIVE
+  const priceNow = priceNowOf(decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null);
   const lb = series?.last_bar;
   const dec = series?.decimals ?? decision?.decimals ?? 2;
   const h = hover;
@@ -593,10 +596,10 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
                   {keys.map((k) => <span key={k}>{k} <b className={toneOf(String(w[k]))}>{String(w[k])}</b> </span>)}
                 </div>) : null; })()}
           </div>)}
-        <StudyReport symbol={symbol} daily={fcDaily} ranking={fcRank} showDaily={fcDailyOn} showRanking={fcRankOn} err={fcErr || stErr || crErr} s={fc} onChange={onFc} onSymbol={onSymbol}
+        <StudyReport now={priceNow} symbol={symbol} daily={fcDaily} ranking={fcRank} showDaily={fcDailyOn} showRanking={fcRankOn} err={fcErr || stErr || crErr} s={fc} onChange={onFc} onSymbol={onSymbol}
           extraHead={<>{crOn ? <button onClick={() => setCrMethod(true)} data-testid="cr-method" title="what the chart read is and how each row is read">ⓘ chart read</button> : null}
             {stOn ? <button onClick={() => setStMethod(true)} data-testid="st-method" title="how the pattern studies are calculated">ⓘ patterns</button> : null}</>}
-          extra={crOn || stOn ? <>{crOn ? <ChartReadReport data={crData} symbol={symbol} tf={tf} /> : null}{stOn ? <PatternReport data={stData} on={stIs} symbol={symbol} tf={tf} /> : null}</> : null} />
+          extra={crOn || stOn ? <>{crOn ? <ChartReadReport data={crData} symbol={symbol} tf={tf} /> : null}{stOn ? <PatternReport data={stData} on={stIs} symbol={symbol} tf={tf} now={priceNow} /> : null}</> : null} />
         {crMethod && <ChartReadMethod data={crData} onClose={() => setCrMethod(false)} />}
         {stMethod && <PatternMethod data={stData} onClose={() => setStMethod(false)} />}
         {fcMethod && <ForecastMethod daily={fcDaily} ranking={fcRank} onClose={() => setFcMethod(false)} />}

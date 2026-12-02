@@ -1,5 +1,6 @@
 import { STRATEGY_OF, WOLFE_GONE, fibPlanShown, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
 import { fmtTs, px } from '../util';
+import SimpleTradeCard, { TOO_OLD, UNPROVEN, lifeOfStatus, sideOf, staleLife, unprovenFromJournal, type PriceNow } from './SimpleTradeCard';
 
 // THE PATTERN STUDY TABLES — read-only, beside the chart, like an indicator's table. Every value comes
 // from /studies (pattern-studies-v1); nothing is typed in and nothing is sent anywhere. The page records
@@ -28,10 +29,22 @@ export function PatternMethod({ data, onClose }: { data: PatternData | null; onC
   );
 }
 
-function Count({ c, dec, title }: { c: ElliottCount; dec: number; title: string }) {
+// THE SIMPLE CARD of a study (SimpleTradeCard): the plan the chart draws — the newest one not finished, else the newest of all,
+// which then reads "Do nothing". The table under it keeps every plan and every technical word.
+const newest = <T extends { done: boolean }>(xs: T[]): T | null => [...xs].reverse().find((x) => !x.done) ?? (xs.length ? xs[xs.length - 1] : null);
+const MORE = <div className="stc-more">THE DETAILED ROWS</div>;
+/** the study's own "not proven" sentence, from the Forecast Journal counts of ITS module on this instrument and timeframe */
+const unproven = (d: PatternData, module: string) => unprovenFromJournal((d.journal ?? []).filter((x) => x.module === module), (d.journal_timeframes ?? []).includes(d.tf));
+
+function Count({ c, dec, title, now, fresh, unprovenText }: { c: ElliottCount; dec: number; title: string; now?: PriceNow | null; fresh?: string; unprovenText: string }) {
+  const setup = !!c.setup && c.setup !== 'NONE';
   return (
     <div className={`scen ${c.dir === 1 ? 'bullish' : 'bearish'}`}>
       <div><b className={c.dir === 1 ? 'good' : 'bad'}>{title} · {c.direction}</b> · {c.text} {hyp}</div>
+      {/* the count sends an invalidation price and two targets but NO entry price: the entry row says so, nothing is put in its place */}
+      <SimpleTradeCard testid="stc-elliott" title={`Elliott wave · ${title.toLowerCase()}`} side={c.target_1 > c.invalidation ? 'BUY' : c.target_1 < c.invalidation ? 'SELL' : null} entry={null} stop={c.invalidation} targets={[c.target_1, c.target_2]} dec={dec} now={now}
+        life={staleLife(fresh, setup ? { stage: 'wait' } : { stage: 'no', why: 'The study says there is no trade setup yet.' })} unproven={unprovenText} />
+      {MORE}
       {c.count_status && <table className="grid sr" data-testid="st-elliott-status"><tbody>
         <tr><td>PIVOTS</td><td>{c.pivots_status}</td></tr>
         <tr><td>COUNT</td><td className={c.wave === 6 ? 'good' : 'warn'}><b>{c.count_status}</b></td></tr>
@@ -52,12 +65,14 @@ function Record({ d, module }: { d: PatternData; module: string }) {
 }
 const pts = (q: Pt[], dec: number) => q.map((p) => `${p.name}: ${px(p.price, dec)}`).join('   ');
 
-export default function PatternReport({ data, on, symbol, tf }: { data: PatternData | null; on: (id: PatternId) => boolean; symbol: string; tf: string }) {
+export default function PatternReport({ data, on, symbol, tf, now }: { data: PatternData | null; on: (id: PatternId) => boolean; symbol: string; tf: string; now?: PriceNow | null }) {
   const d = data && data.symbol === symbol && data.tf === tf ? data : null;
   if (!d) return <section data-testid="st-report"><h5>PATTERN STUDIES · {symbol}</h5><div className="dim">loading…</div></section>;
   if (d.state !== 'OK') return <section data-testid="st-report"><h5>PATTERN STUDIES · {symbol} · {tf}</h5><div className="warn" data-testid="st-state">NOT AVAILABLE — {d.note}</div></section>;
   const dec = d.decimals; const { fib, avwap, wolfe, elliott, vp } = d;
   const wp = wolfe?.pattern ?? null;
+  const fresh = d.freshness?.state;
+  const fx = fib?.plans?.length ? (fibPlanShown(fib.plans).plan ?? fib.plans[fib.plans.length - 1]) : null;
   return (
     <section data-testid="st-report">
       {d.freshness && d.freshness.state !== 'LIVE' && <div className="scen bearish" data-testid="st-stale"><b className="bad">DATA {d.freshness.state}</b> — the newest closed bar ended {fmtTs(d.through_close_utc)}{d.freshness.age_min != null ? ` (${Math.round(d.freshness.age_min)} min old, limit ${d.freshness.limit_min ?? '—'})` : ''}. Everything below is calculated from that bar: it is the last known picture, not a live market. No new setup is made or recorded until a new bar closes.</div>}
@@ -74,6 +89,9 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
         {fib.plans && <div data-testid="st-fib-plan">
           <h5>FIBONACCI PLAN <span className="dim">· {fib.method_version} · made on the bar that confirms C · stop entry at B, SL at C, TP1 = the 1.0 extension, TP2 = the 1.618 extension · {fib.plan_note}</span></h5>
           {fib.plans.length === 0 ? <div className="dim" data-testid="st-fib-plan-state">NONE — no A-B-C with C between A and B was confirmed in the loaded bars, so there is no entry / SL / TP plan</div> : <>
+            {fx && <SimpleTradeCard testid="stc-fib" title={`Fibonacci plan · made ${ts(fx.made_bar)}`} side={sideOf(fx.side)} entry={fx.entry} stop={fx.sl} targets={[fx.tp1, fx.tp2]} dec={dec} now={now}
+              life={staleLife(fresh, lifeOfStatus(fx.status, fx.done))} unproven={fx.passed || !fx.recordable ? `${UNPROVEN} This one is not recorded, so it will never be tested.` : unproven(d, 'fib-plan')} />}
+            {MORE}
             <table className="grid sr" data-testid="st-fib-plan-table"><thead><tr><th>Made</th><th>Plan</th><th>Entry (B)</th><th>SL (C)</th><th>TP1 (1.0)</th><th>TP2 (1.618)</th><th>R:R</th><th>Expires</th><th>Status</th></tr></thead><tbody>
               {[...fib.plans].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono" data-testid={x === fibPlanShown(fib.plans).plan ? 'st-fib-plan-shown' : undefined}>
                 <td>{ts(x.made_bar)}</td><td className={x.side === 'LONG' ? 'good' : 'bad'}><b>{x.word}</b></td>
@@ -99,6 +117,10 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
         <h5>WOLFE WAVE <span className="dim">· 5 alternating pivots in a wedge</span></h5>
         {wp ? <div className={`scen ${wp.side === 'LONG' ? 'bullish' : 'bearish'}`} data-testid="st-wolfe-pattern">
           <div><b className={wp.side === 'LONG' ? 'good' : 'bad'}>{wp.direction} · {wp.side}</b> · CONFIRMED 5 points · <b>{wp.status}</b> {hyp}</div>
+          <SimpleTradeCard testid="stc-wolfe" title={`Wolfe wave · made ${ts(wp.made_bar)}`} side={sideOf(wp.side)} entry={wp.entry} stop={wp.sl} targets={[wp.tp1, wp.tp2]} dec={dec} now={now}
+            life={staleLife(fresh, wp.entry_in_order === false ? { stage: 'no', why: `${TOO_OLD} The price was already past the target or the stop when the pattern was confirmed.` } : lifeOfStatus(wp.status, wp.done))}
+            unproven={wp.entry_in_order === false ? `${UNPROVEN} This one is not recorded, so it will never be tested.` : unproven(d, 'wolfe-wave')} />
+          {MORE}
           <table className="grid sr"><thead><tr><th>Entry</th><th>SL</th><th>TP1</th><th>TP2 (EPA side)</th><th>R:R</th><th>Expires</th></tr></thead><tbody><tr className="mono">
             <td>{px(wp.entry, dec)}</td><td className="bad">{px(wp.sl, dec)}</td><td>{px(wp.tp1, dec)}</td><td>{px(wp.tp2, dec)}</td><td>{wp.rr1 ?? '—'} / {wp.rr2 ?? '—'}</td><td>{ts(wp.expires_time)} (ESTIMATE)</td></tr></tbody></table>
           <div className="dim">{pts(wp.points, dec)} · point-5 zone {px(wp.zone_5[0], dec)} – {px(wp.zone_5[1], dec)} · EPA {px(wp.epa, dec)} · made on the bar of {ts(wp.made_bar)}{wp.lag_bars != null ? ` — ${wp.lag_bars} bars after point 5 (a pivot is confirmed that late; the entry is that bar's close)` : ''}</div>
@@ -113,15 +135,18 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
       {on('st-elliott') && elliott && <div data-testid="st-elliott-report">
         <h5>ELLIOTT WAVE <span className="dim">· impulse count on confirmed pivots</span></h5>
         {elliott.count ? <>
-          <Count c={elliott.count} dec={dec} title="MAIN COUNT" />
+          <Count c={elliott.count} dec={dec} title="MAIN COUNT" now={now} fresh={fresh} unprovenText={unproven(d, 'elliott-wave')} />
           {elliott.abc.length ? <div className="dim">correction so far: {pts(elliott.abc, dec)}</div> : null}
-          {elliott.alternative ? <Count c={elliott.alternative} dec={dec} title="ALTERNATIVE" /> : <div className="dim">alternative count: NONE — {elliott.note}</div>}
+          {elliott.alternative ? <Count c={elliott.alternative} dec={dec} title="ALTERNATIVE" now={now} fresh={fresh} unprovenText={`${UNPROVEN} An alternative count is context only: it is recorded nowhere, so it will never be tested.`} /> : <div className="dim">alternative count: NONE — {elliott.note}</div>}
         </> : <div className="warn" data-testid="st-elliott-state">UNKNOWN — {elliott.note}</div>}
         <Record d={d} module="elliott-wave" />
       </div>}
       {on('st-swing') && d.swing && <div data-testid="st-swing-report">
         <h5>SWING SETUPS <span className="dim">· {d.swing.method_version} · candle pattern on a confirmed swing · made on the bar that confirms the swing (5 bars after it), never on the swing bar</span></h5>
         {d.swing.state !== 'OK' ? <div className="dim" data-testid="st-swing-state">{d.swing.state} — {d.swing.note}</div> : <>
+          {(() => { const x = newest(d.swing!.setups); return x ? <SimpleTradeCard testid="stc-swing" title={`Swing setup · made ${ts(x.made_bar)}`} side={sideOf(x.signal_word)} entry={x.entry} stop={x.sl} targets={[x.tp1, x.tp2]} dec={dec} now={now}
+            life={staleLife(fresh, lifeOfStatus(x.status, x.done))} unproven={unproven(d, 'swing-setup')} /> : null; })()}
+          {MORE}
           <table className="grid sr" data-testid="st-swing-table"><thead><tr><th>Confirmed</th><th>Setup</th><th>Entry</th><th>SL</th><th>TP1 (1R)</th><th>TP2</th><th>Status</th></tr></thead><tbody>
             {[...d.swing.setups].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono">
               <td>{ts(x.made_bar)}</td>
@@ -137,6 +162,9 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
         <h5>ZIGZAG <span className="dim">· {d.zigzag.method_version} · pivots on a {d.zigzag.params?.reversal_atr} ATR reversal, each known only from its confirming bar (+n = bars later) · the last leg is unconfirmed</span></h5>
         {d.zigzag.state !== 'OK' ? <div className="dim" data-testid="st-zigzag-state">{d.zigzag.state} — {d.zigzag.note}</div> : <>
           <div>structure: <b>{d.zigzag.structure ?? 'UNKNOWN'}</b> · last pivots: <span className="mono">{d.zigzag.pivots.slice(-6).map((p) => `${p.label} ${px(p.price, dec)} (+${p.lag_bars})`).join('  ')}</span></div>
+          {(() => { const x = newest(d.zigzag!.plans); return x ? <SimpleTradeCard testid="stc-zigzag" title={`ZigZag pullback · made ${ts(x.made_bar)}`} side={sideOf(x.side)} entry={[x.zone_low, x.zone_high]} stop={x.sl} targets={[x.tp1, x.tp2]} dec={dec} now={now}
+            life={staleLife(fresh, lifeOfStatus(x.status, x.done))} unproven={unproven(d, 'zigzag-pullback')} /> : null; })()}
+          {MORE}
           <table className="grid sr" data-testid="st-zigzag-table"><thead><tr><th>Made</th><th>Plan (best entry = pullback)</th><th>Entry zone</th><th>SL</th><th>TP1</th><th>TP2</th><th>Status</th></tr></thead><tbody>
             {[...d.zigzag.plans].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono">
               <td>{ts(x.made_bar)}</td><td className={x.side === 'LONG' ? 'good' : 'bad'}><b>{x.word}</b> after {x.after}</td>
@@ -151,6 +179,9 @@ export default function PatternReport({ data, on, symbol, tf }: { data: PatternD
         <h5>{sd.title.toUpperCase()} <span className="dim">· {sd.method_version} · {sd.rule}</span></h5>
         <div className="dim">differs from the text: {sd.deviations} · {sd.indicators}</div>
         {sd.state !== 'OK' ? <div className="dim" data-testid={`${pid}-state`}>{sd.state} — {sd.note}</div> : <>
+          {(() => { const x = newest(sd.plans); return x ? <SimpleTradeCard testid={`stc-${pid}`} title={`${sd.title} · made ${ts(x.made_bar)}`} side={sideOf(x.side)} entry={[x.zone_low, x.zone_high]} stop={x.sl} targets={[x.tp1, x.tp2]} dec={dec} now={now}
+            life={staleLife(fresh, lifeOfStatus(x.status, x.done))} unproven={x.recordable === false ? `${UNPROVEN} This one is not recorded, so it will never be tested.` : unproven(d, sd.module)} /> : null; })()}
+          {MORE}
           <table className="grid sr" data-testid={`${pid}-table`}><thead><tr><th>Made</th><th>Setup</th><th>Entry</th><th>SL</th><th>TP1</th><th>TP2</th><th>Status</th></tr></thead><tbody>
             {[...sd.plans].reverse().slice(0, 8).map((x) => <tr key={x.made_bar + x.side} className="mono">
               <td>{ts(x.made_bar)}</td><td className={x.side === 'LONG' ? 'good' : 'bad'}><b>{x.word}</b></td>

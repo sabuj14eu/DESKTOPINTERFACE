@@ -1,6 +1,8 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
 
+> **2026-12-02 (late) — 2.24.0 BUILT IN THE WORKING TREE, NOT COMMITTED, NOT ON THE BOX: the simple trade card.** One card (`web/src/components/SimpleTradeCard.tsx`) wherever a trade idea is shown — ENTRY blue, STOP LOSS red, TAKE PROFIT green, distance from the price now, what is lost and won, one sentence, "Do nothing" for an idea that is over, "NOT PROVEN" from the data's own flags. Display only: no engine, level, gate or adapter file changed. What is not covered and why: RELEASES 2.24.0, Outstanding issues. Seen only on the fixture adapter.
+>
 > **2026-12-02 (20:00 UTC) — 2.23.0 BUILT, NOT ON THE BOX** (official actuals for US events beside the feed's; needs platform 5.244). 2.22.0 IS on the box (Shyam's paste: health reports 2.22.0; its acceptance count line was not seen).
 >
 > **(earlier note) 2026-12-02 — 2.22.0 BUILT.** 2.21.0 IS on the box (Shyam's paste: update finished, 4366 checks 0 FAIL, history check all OK; the event marks show after a hard refresh — calendar state OK, FRESH, 132-152 events). 2.22.0: the Fibonacci study's entry / SL / TP plan (`fib-plan-v1`: STOP entry at B, SL at C, TP1 1.0 ext, TP2 1.618 ext; own journal module `fib-plan`; the rule is the lead's reading — Shyam's to change) and the event card's "not sent by this calendar feed" for Actual. RELEASES 2.22.0 has the details.

@@ -364,3 +364,27 @@ table.grid td.ov-wrap, .ov-wrap { white-space: normal; max-width: 420px; }
 button.ev-mark.imp-high, button.ev-mark.imp-medium, button.ev-mark.imp-low, button.ev-mark.imp-unstated { color: var(--text); }
 .ev-code { font: 700 9.5px var(--sans); border: 1px solid var(--line-2); border-radius: 3px; padding: 0 3px; color: var(--muted); }
 .ev-controls select { padding: 1px 4px; font-size: 11px; } tr.ev-released td { opacity: .7; }
+
+/* ---------- THE SIMPLE TRADE CARD (SimpleTradeCard.tsx) — one look wherever a trade idea is shown ----------
+   ENTRY blue · STOP LOSS red · TAKE PROFIT green; the word is always printed, the colour only repeats it. BUY / SELL is a
+   neutral light chip with an arrow, so it is never mistaken for one of the three levels. The card paints its own dark
+   background, so the three colours have the same contrast in every panel (checked by simpleTradeCard.test.tsx: over 4.5:1). */
+.stc { --stc-bg: #0b1220; --stc-entry: #60a5fa; --stc-stop: #fb7185; --stc-target: #4ade80; --stc-text: #e2e8f0; --stc-soft: #cbd5e1; --stc-warn: #fbbf24;
+  background: var(--stc-bg); color: var(--stc-text); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 8px 8px; margin: 5px 0 6px; font-family: var(--sans); font-size: 12.5px; line-height: 1.4; white-space: normal; text-align: left; }
+.stc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.stc-side { background: var(--stc-text); color: var(--stc-bg); font-size: 15px; font-weight: 800; letter-spacing: .04em; padding: 1px 9px; border-radius: 4px; white-space: nowrap; }
+.stc-title { font-weight: 700; color: var(--stc-text); }
+.stc-now { flex: 1 1 100%; color: var(--stc-soft); font-size: 12px; }
+.stc-row { display: grid; grid-template-columns: minmax(8.4em, auto) 1fr; column-gap: 10px; align-items: baseline; margin-top: 5px; padding: 4px 8px 5px; border-left: 6px solid currentColor; border-radius: 3px; }
+.stc-entry { color: var(--stc-entry); background: rgba(96,165,250,.10); } .stc-stop { color: var(--stc-stop); background: rgba(251,113,133,.10); } .stc-target { color: var(--stc-target); background: rgba(74,222,128,.10); }
+.stc-word { font-size: 15px; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+.stc-price { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 700; text-align: right; }
+.stc-price.stc-na { font-family: var(--sans); font-size: 14px; font-style: italic; }
+.stc-dist { grid-column: 1 / -1; color: var(--stc-soft); font-size: 12px; }
+.stc-money { margin-top: 7px; font-size: 13px; }
+.stc-lose::before { content: '✕ '; color: var(--stc-stop); font-weight: 800; } .stc-win::before { content: '✓ '; color: var(--stc-target); font-weight: 800; }
+.stc-ratio { font-weight: 700; } .stc-note { color: var(--stc-soft); font-size: 11px; }
+.stc-do { margin-top: 7px; padding: 6px 8px; border: 1px solid var(--stc-soft); border-radius: 4px; font-size: 14px; line-height: 1.45; }
+.stc-no .stc-do { border-style: dashed; } .stc-no .stc-row { opacity: .6; }
+.stc-unproven { margin-top: 6px; padding: 5px 8px; border: 1px solid var(--stc-warn); border-radius: 4px; background: rgba(251,191,36,.10); color: var(--stc-warn); font-size: 12.5px; }
+.stc-more { color: var(--muted); font-size: 10.5px; letter-spacing: .06em; margin: 2px 0 1px; }
