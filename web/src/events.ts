@@ -12,7 +12,11 @@ export interface CalendarData {
   as_of?: string | null; from?: string | null; to?: string | null; hours_back: number; hours_ahead: number; events: CalEvent[]; count: number;
   calendar: { state: string; age_min: number | null; max_age_min: number | null; last_post_at: string | null; source: string | null };
   calendar_fresh: boolean; empty_means: 'NO_EVENTS_IN_WINDOW' | 'UNKNOWN'; maybe_truncated: boolean; note: string; platform_note?: string | null;
+  // counted by the adapter from this answer (routes.actual_coverage): how many RELEASED events carry an actual at all.
+  // SOME = at least one · NONE = five or more released and not one actual · UNKNOWN = too few released events to say (or an older adapter)
+  actuals_seen?: number; released_count?: number; actual_coverage?: ActualCoverage; actual_coverage_rule?: string;
 }
+export type ActualCoverage = 'SOME' | 'NONE' | 'UNKNOWN';
 export type ImpactFilter = 'all' | 'high';
 export type ScopeFilter = 'all' | 'symbol';
 export interface EventFilters { impact: ImpactFilter; scope: ScopeFilter }
@@ -108,12 +112,26 @@ export const isReleased = (e: CalEvent, nowSec: number) => e.epoch <= nowSec;
 export const UNKNOWN_TITLE = 'UNKNOWN — the feed sent no value. Not zero.';
 export const NOT_YET_TITLE = 'not yet released';
 export const NO_ACTUAL_TITLE = 'UNKNOWN — the event time has passed and the feed has sent no actual. Not zero.';
-/** One figure of the card or the table: the feed's string exactly as sent; null is "—" with a title that says what the dash means. */
-export function figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', nowSec: number): { text: string; title: string; unknown: boolean } {
+// When the adapter has COUNTED that this calendar feed sent no actual for any released event of the read (actual_coverage NONE),
+// a released event's dash says so: "not sent yet for this event" and "this feed never sends actuals" are different things.
+export const NOT_SENT_NOTE = '(not sent by this calendar feed)';
+export const NOT_SENT_TEXT = `— ${NOT_SENT_NOTE}`;
+export const NOT_SENT_TITLE = 'UNKNOWN — this calendar feed has sent no actual value for any released event in this read. Not zero.';
+/** One figure of the card or the table: the feed's string exactly as sent; null is "—" with a title that says what the dash means.
+ *  `coverage` is the adapter's counted actual_coverage; only NONE changes anything, and only for a released event's actual. */
+export function figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', nowSec: number, coverage?: ActualCoverage): { text: string; title: string; unknown: boolean; note?: string } {
   const v = e[field];
   if (v !== null && v !== undefined && String(v) !== '') return { text: String(v), title: "the feed's own string, as sent", unknown: false };
-  if (field === 'actual') return { text: '—', title: isReleased(e, nowSec) ? NO_ACTUAL_TITLE : NOT_YET_TITLE, unknown: true };
+  if (field === 'actual') {
+    if (!isReleased(e, nowSec)) return { text: '—', title: NOT_YET_TITLE, unknown: true };
+    return coverage === 'NONE' ? { text: '—', title: NOT_SENT_TITLE, unknown: true, note: NOT_SENT_NOTE } : { text: '—', title: NO_ACTUAL_TITLE, unknown: true };
+  }
   return { text: '—', title: UNKNOWN_TITLE, unknown: true };
+}
+/** The one line the News & Events table prints when the feed has sent no actual for any released event of the read; '' otherwise. */
+export function actualCoverageLine(d: Pick<CalendarData, 'state' | 'actual_coverage' | 'released_count'> | null | undefined): string {
+  if (!d || d.state !== 'OK' || d.actual_coverage !== 'NONE') return '';
+  return `This calendar feed has sent no actual value for any of the ${d.released_count ?? 0} released events in view — Actual is UNKNOWN here, not zero.`;
 }
 
 /** The line a card or a table prints when the calendar's FETCH is not fresh; '' when it is FRESH. */

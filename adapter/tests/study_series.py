@@ -55,6 +55,24 @@ def zigzag_leg(per=14):
     return legs([104, 100, 110, 104, 116, 112.5], per)
 
 
+# ---- Fibonacci plan (fib-plan-v1): lead-in pivots, then A low 100, B high 110, C low 104; `after` = the move away from C
+def fib_abc(after):
+    out = []
+    for a, b, per in [(108, 104, 14), (104, 107, 14), (107, 100, 14), (100, 110, 14), (110, 104, 14), *after]:
+        out += legs([a, b], per, t0=T0 + len(out) * STEP)
+    return out
+
+
+def fib_plan_open():
+    """C confirmed, price still under B: the BUY STOP plan is waiting for its entry."""
+    return fib_abc([(104, 109, 7)])
+
+
+def fib_plan_passed():
+    """Price leaves C so fast that it trades through B before C is confirmed: the entry is already behind price."""
+    return fib_abc([(104, 116, 5), (116, 118, 10)])
+
+
 # ---- Strategy 1: a HH from a HL whose 61.8% retracement sits on the high the leg broke; daily EMA50 above EMA200
 def trend_pullback():
     b = legs([103, 95, 108, 100, 121, 116], 14, step=3600)
@@ -108,6 +126,8 @@ def scenarios():
         "wolfe_finished": ("15m", wolfe_wedge(True), None, ["st-wolfe", "st-avwap", "st-vp"]),
         "wolfe_developing": ("15m", wolfe_four_points(), None, ["st-wolfe", "st-avwap", "st-vp"]),
         "zigzag_leg": ("15m", zigzag_leg(), None, ["st-zigzag", "st-elliott", "st-fib", "st-avwap", "st-vp"]),
+        "fib_plan_open": ("15m", fib_plan_open(), None, ["st-fib"]),
+        "fib_plan_passed": ("15m", fib_plan_passed(), None, ["st-fib"]),
         "trend_pullback": ("1h", tp, tp_ctx, ["st-s-trend", "st-zigzag", "st-avwap", "st-vp"]),
         "asia_sweep": ("15m", az, az_ctx, ["st-s-asia", "st-avwap", "st-vp"]),
         "market_1h": ("1h", mw, mw_ctx, ["st-s-asia", "st-s-break", "st-s-range", "st-swing", "st-zigzag", "st-avwap", "st-vp"]),

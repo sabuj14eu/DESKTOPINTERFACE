@@ -27,6 +27,7 @@ from . import recorder as rec
 from . import smc as smc_study
 from . import studies as pattern_studies
 from . import chartread
+from . import fibplan
 from . import swingsetups
 from . import zigzag
 from . import strategies
@@ -425,7 +426,7 @@ def studies(symbol: str, tf: str = "15m"):
     out["strategies"] = _cached(f"strategies:{key}", lambda: _strategies(sym, tf, bars), ttl=600)   # the four strategies, each its own version
     out["decimals"] = decimals_for(sym, bars[-1]["c"] if bars else None)
     j = journal()
-    current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule, zigzag.ZigZagPullbackModule)}
+    current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule, zigzag.ZigZagPullbackModule, fibplan.FibPlanModule)}
     current.update({m.name: m.method_version for m in strategies.modules()})
     out["journal"] = [g for g in (j.stats() if j else []) if current.get(g["module"]) == g["method_version"] and g["symbol"] == sym and g["timeframe"] == tf]
     fr = raw.get("freshness") or {}
@@ -874,6 +875,29 @@ def _calendar_raw(back: int, ahead: int) -> dict:
     return cache().get_or_compute(f"news_calendar:{back}:{ahead}", fn, ttl_for=lambda v: CALENDAR_TTL_S if v["ok"] else CALENDAR_NOT_BUILT_TTL_S)
 
 
+CALENDAR_ACTUALS_MIN_RELEASED = 5   # fewer released events than this in one answer is too few to say the feed sends no actuals
+CALENDAR_ACTUALS_RULE = ("actual_coverage is COUNTED from this answer, never assumed: released = the event's time is not after this read; "
+                         "SOME = at least one released event carries a non-empty actual; "
+                         f"NONE = {CALENDAR_ACTUALS_MIN_RELEASED} or more released events and not one carries an actual (this feed has sent none in this window); "
+                         f"UNKNOWN = fewer than {CALENDAR_ACTUALS_MIN_RELEASED} released events — too few to say. A missing actual is UNKNOWN, never zero; nothing is filled in from elsewhere")
+
+
+def actual_coverage(events: list[dict], now_epoch: float) -> dict:
+    """How many RELEASED events of one calendar answer carry an actual at all. An event is released when its own time
+    (epoch) is not after `now_epoch`; a row with no usable epoch counts only when the platform itself says released."""
+    released = seen = 0
+    for e in events:
+        t = e.get("epoch")
+        is_released = (t <= now_epoch) if isinstance(t, (int, float)) and not isinstance(t, bool) else e.get("released") is True
+        if not is_released:
+            continue
+        released += 1
+        a = e.get("actual")
+        seen += a is not None and str(a).strip() != ""
+    state = "SOME" if seen > 0 else "NONE" if released >= CALENDAR_ACTUALS_MIN_RELEASED else "UNKNOWN"
+    return {"actuals_seen": seen, "released_count": released, "actual_coverage": state}
+
+
 @router.get("/calendar")
 def calendar(symbol: str = "", hours_back: int = 168, hours_ahead: int = 168):
     """The economic calendar for the chart's event marks and the News & Events table. The platform's rows, reshaped by nothing."""
@@ -881,7 +905,8 @@ def calendar(symbol: str = "", hours_back: int = 168, hours_ahead: int = 168):
     back, ahead = max(0, min(int(hours_back), CALENDAR_MAX_H)), max(1, min(int(hours_ahead), CALENDAR_MAX_H))
     base = {"rule": CALENDAR_RULE, "symbol": sym or None, "hours_back": back, "hours_ahead": ahead, "read_at": _now(), "is_fixture": provider().is_fixture,
             "events": [], "count": 0, "calendar": {"state": "UNKNOWN", "age_min": None, "max_age_min": None, "last_post_at": None, "source": None},
-            "calendar_fresh": False, "empty_means": "UNKNOWN", "maybe_truncated": False}
+            "calendar_fresh": False, "empty_means": "UNKNOWN", "maybe_truncated": False,
+            "actuals_seen": 0, "released_count": 0, "actual_coverage": "UNKNOWN", "actual_coverage_rule": CALENDAR_ACTUALS_RULE}
     try:
         got = _calendar_raw(back, ahead)
     except ProviderError as exc:
@@ -903,7 +928,7 @@ def calendar(symbol: str = "", hours_back: int = 168, hours_ahead: int = 168):
         events.append({**e, "affected_symbols": affected, "for_symbol": (sym in {str(a).upper() for a in affected}) if sym else None})
     note = "" if fresh else f"calendar {state} — list may be incomplete" + ("" if events else "; an empty list is UNKNOWN, not \"no events\"")
     return {**base, "state": "OK", "platform_rule": raw.get("rule"), "as_of": raw.get("as_of"), "from": raw.get("from"), "to": raw.get("to"),
-            "events": events, "count": len(events),
+            "events": events, "count": len(events), **actual_coverage(events, time.time()),
             "calendar": {**{k: cal.get(k) for k in ("age_min", "max_age_min", "last_post_at", "source")}, "state": state},
             "calendar_fresh": fresh, "empty_means": "NO_EVENTS_IN_WINDOW" if fresh else "UNKNOWN",
             "maybe_truncated": len(raw["events"]) >= CALENDAR_ROW_CAP,
@@ -1127,7 +1152,7 @@ def recorder() -> rec.Recorder | None:
     if _recorder is None and j is not None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
-        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + _v18_variant_modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
+        modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule(), fibplan.FibPlanModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + _v18_variant_modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
         _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
     return _recorder
 

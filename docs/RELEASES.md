@@ -5,6 +5,22 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.22.0 — 2026-12-02
+
+### Changes
+- **The Fibonacci study shows an entry / SL / TP plan** (Shyam, 2 Dec: "Fib indicators do not show entry, sl, tp"). Rule `fib-plan-v1`, made at the close of the bar that confirms pivot C of an A-B-C, in the direction of the A→B leg: **entry a STOP order at B** (the continuation is confirmed when price trades back through the end of the first leg), **stop loss at C** (the study's own invalidation level — before the fill a close beyond C cancels the plan, after it a touch of C is the stop), **TP1 the 1.0 extension, TP2 the 1.618 extension** — levels the study already drew. The entry must be reached within 60 bars (the ZigZag plan's horizon, imported, not a new number). A plan whose entry price had already traded when C was confirmed is shown faded as "ENTRY ALREADY PASSED — not recorded". Lines use the common scheme (white entry, red stop, green targets) with the "Fib ext" tag; older plans are one faded mark with their outcome; the study table lists the plans with R:R and status. Recorded in the Forecast Journal as its own module `fib-plan` on 15m, 1h and 4h, scored by score-v1. **Unproven: judged only on its own recorded live rows; under 20 is luck, about 100 to judge.** The rule is the lead's reading of the request — Shyam's to change.
+  - The plan is built on a window-independent pick: the study's own A-B-C list can differ in its OLDEST pivot between loaded windows (4 of 6,524 sets on seeded series), so a plan is recorded only when its three pivots lie after the list's first entry; 0 disagreements on sliding 500-bar windows. The Fibonacci extension levels themselves are unchanged.
+  - Known limit (score-v1's, not changed): a bar that opens entirely beyond B without trading at it does not count as a fill; a real stop order would fill at the gap.
+- **The economic-event card says when the calendar feed never sends "Actual".** The adapter counts the released events in a read and how many carry an actual value; when at least five are released and none has one, a released event's Actual reads "— (not sent by this calendar feed)" and the table says so in one line. Otherwise the wording is unchanged; a future event still reads "not yet released". Nothing is filled in from elsewhere.
+
+### Fixed bugs
+- None.
+
+### Outstanding issues
+- Real "Actual" values need a calendar source that publishes them; the platform's calendar is fed by the bot side's hourly fetch of a weekly public file. Whether that file ever carries an actual is not yet witnessed on the box (the count in SignalMesh's `economic_events` decides).
+- `recorded.fib` in the studies payload now reads true (the plan is recorded; the levels remain context only).
+- The acceptance script's new fib-plan checks ran here only in the dry run (0 FAIL); the box's `scripts/update.sh --history` is their first run on real candles.
+
 ## 2.21.0 — 2026-12-01
 
 ### Changes

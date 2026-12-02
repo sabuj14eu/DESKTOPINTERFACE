@@ -826,7 +826,7 @@ _rk = term("/api/terminal/forecast/ranking")
 check("the ranking lists every instrument in the market watch, once", sorted(term("/api/terminal/instruments")["watch"]), sorted(r["symbol"] for r in _rk["rows"]))
 check("an instrument without enough history is NOT AVAILABLE, never ranked on a guess", True, all((r["rank"] is None) == (r["used_pct"] is None) for r in _rk["rows"]))
 print(f"  NOTE asset ranking: {sum(1 for r in _rk['rows'] if r['rank'])} ranked, {sum(1 for r in _rk['rows'] if not r['rank'])} not available · {_rk['go_trade']}")
-check("only the daily-forecast, Wolfe, Elliott, swing-setup, zigzag-pullback, the four strategies, the two v18 modules and the corrected v18.13 modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"})
+check("only the daily-forecast, Wolfe, Elliott, swing-setup, zigzag-pullback, fib-plan, the four strategies, the two v18 modules and the corrected v18.13 modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"})
 
 # 10. pattern studies — Fibonacci extension, anchored VWAP, Wolfe, Elliott, volume profile: display only; Wolfe and Elliott are journalled.
 #     Every price they are built on is looked up in the ENGINE's own closed candles, and the sums are redone here.
@@ -853,7 +853,7 @@ for _s in [x for x in (SYMBOLS or ["GOLD", "SILVER"]) if x in ("GOLD", "SILVER")
             continue
         _by = {ts_epoch(k["ts"]): k for k in _ec}
         check(f"{_s} {_tf} pattern studies are through the engine's newest closed bar", ts_epoch(_ec[-1]["ts"]), _p["through_bar"])
-        check(f"{_s} {_tf} pattern studies are labelled display only; only Wolfe and Elliott are recorded", True, _p["recorded"] == {"wolfe": True, "elliott": True, "fib": False, "avwap": False, "vp": False} and "not SignalMesh engine output" in _p["kind"] and _p["level_label"] == "HYPOTHETICAL ANALYSIS LEVEL")
+        check(f"{_s} {_tf} pattern studies are labelled display only; Wolfe, Elliott and the Fibonacci plan are recorded, anchored VWAP and the profile are not", True, _p["recorded"] == {"wolfe": True, "elliott": True, "fib": True, "avwap": False, "vp": False} and "not SignalMesh engine output" in _p["kind"] and _p["level_label"] == "HYPOTHETICAL ANALYSIS LEVEL")
 
         def _on_engine(pt):                     # a pivot's price is the engine bar's own high / low at that time
             k = _by.get(pt["time"])
@@ -869,6 +869,26 @@ for _s in [x for x in (SYMBOLS or ["GOLD", "SILVER"]) if x in ("GOLD", "SILVER")
             _up = _fb["direction"] == "UP"
             check(f"{_s} {_tf} a Fibonacci level reads reached only when an engine bar after C traded it", True,
                   all(l["reached"] == (bool(_after) and (max(k["high"] for k in _after) >= l["price"] if _up else min(k["low"] for k in _after) <= l["price"])) for l in _fb["levels"]))
+        # fib-plan-v1: every plan's levels are redone from its own A, B, C; those are the engine's own highs / lows; the plan is made
+        # five engine bars after C; and "entry already passed" is exactly "an engine bar from C to the confirming bar traded B"
+        _fp = _fb.get("plans") or []
+        check(f"{_s} {_tf} the Fibonacci block names its plan method", "fib-plan-v1", _fb.get("method_version"))
+        if _fp:
+            def _plan_ok(x):
+                up = x["side"] == "LONG"
+                leg = x["b"]["price"] - x["a"]["price"]
+                ka, kb, kc = (_by.get(x[n]["time"]) for n in "abc")
+                if not (ka and kb and kc) or x["made_bar"] not in _by:
+                    return False
+                on = abs((ka["low"] if up else ka["high"]) - x["a"]["price"]) < 1e-9 and abs((kb["high"] if up else kb["low"]) - x["b"]["price"]) < 1e-9 and abs((kc["low"] if up else kc["high"]) - x["c"]["price"]) < 1e-9
+                lv = abs(x["entry"] - x["b"]["price"]) < 1e-9 and abs(x["sl"] - x["c"]["price"]) < 1e-9 and abs(x["tp1"] - (x["c"]["price"] + leg)) < 1e-6 and abs(x["tp2"] - (x["c"]["price"] + 1.618 * leg)) < 1e-6
+                since = [k for k in _ec if x["c"]["time"] < ts_epoch(k["ts"]) <= x["made_bar"]]
+                gone = any((k["high"] >= x["entry"]) if up else (k["low"] <= x["entry"]) for k in since)
+                return on and lv and (leg > 0) == up and len(since) == 5 and gone == x["passed"] and (x["status"].startswith("ENTRY ALREADY PASSED") == x["passed"]) and not (x["passed"] and x["recordable"])
+            check(f"{_s} {_tf} every Fibonacci plan: A, B, C are engine highs / lows, entry = B, SL = C, TP1 / TP2 = C + 1.0 / 1.618 x leg, made 5 bars after C, 'already passed' redone from engine bars", True, all(_plan_ok(x) for x in _fp))
+            check(f"{_s} {_tf} a Fibonacci plan's expiry is its confirming bar plus the zigzag horizon", True, all(x["expires_time"] == x["made_bar"] + x["horizon_bars"] * (_p["through_close"] - _p["through_bar"]) for x in _fp))
+        else:
+            NOT_TESTED.append(f"{_s} {_tf} Fibonacci plan (no A-B-C plan in the loaded bars)")
         for _w in [x for x in (_ww["pattern"], _ww["last_finished"]) if x]:
             _pts += _w["points"]
             check(f"{_s} {_tf} Wolfe {_w['direction']}: TP1 / TP2 are point 4 and the EPA, SL is beyond point 5", True,
@@ -904,12 +924,14 @@ for _s in [x for x in (SYMBOLS or ["GOLD", "SILVER"]) if x in ("GOLD", "SILVER")
               f"Wolfe {_ww['state']} ({len(_ww['log'])} in the loaded bars) · Elliott {_el['state']}{' — ' + _el['count']['text'] if _el['count'] else ' — ' + str(_el.get('note'))} · "
               f"volume profile {_vp['state']}{' POC ' + format(_vp['poc'], '.' + str(_p['decimals']) + 'f') if _vp['state'] == 'OK' else ''}")
 _jr = term("/api/terminal/journal", limit=1000)
-_pat = [r for r in _jr["rows"] if r["module"] in ("wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert")]
-check("Fibonacci, anchored VWAP and the volume profile record nothing: only Wolfe, Elliott, swing-setup and zigzag-pullback rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in _jr["rows"]))
+_pat = [r for r in _jr["rows"] if r["module"] in ("wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert")]
+check("anchored VWAP, the volume profile and the Fibonacci LEVELS record nothing: only Wolfe, Elliott, swing-setup, zigzag-pullback, fib-plan and strategy rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in _jr["rows"]))
 check("no developing Wolfe, wave-4 or unclear Elliott count is in the journal", True, all(r["status"] == "confirmed" and "DEVELOPING" not in r["pattern"] and "WAVE 4" not in r["pattern"] and "alt" not in r["pattern"].lower() for r in _pat))
 check("every Wolfe / Elliott journal row has its levels in order and a result in R only from recorded events", True,
       all(((r["sl"] < r["entry_low"] <= r["entry_high"] < r["tp1"] <= r["tp2"]) if r["direction"] == "LONG" else (r["sl"] > r["entry_high"] >= r["entry_low"] > r["tp1"] >= r["tp2"]))
           and (r["r_multiple"] is None or any(o["event"] in ("TP1", "TP2", "SL") for o in r["outcomes"])) for r in _pat))
+check("every Fibonacci journal row is a fib-plan-v1 stop entry at one price with its invalidation at the stop", True,
+      all(r["method_version"] == "fib-plan-v1" and r["entry_mode"] == "zone" and r["entry_low"] == r["entry_high"] and r["invalidation"] == r["sl"] and r["pattern"].startswith("FIB EXT ") for r in _jr["rows"] if r["module"] == "fib-plan"))
 check("forecast ids are unique", len(_jr["rows"]), len({r["id"] for r in _jr["rows"]}))
 check("every Wolfe / Elliott row names its bar, expiry, method and origin", True, all(r.get("made_bar_utc") and r.get("expires_utc") and r.get("method_version") and r.get("origin") in ("LIVE", "BACKFILL") for r in _pat))
 check("Elliott rows of the current method are triggered wave-3 setups or finished fives only", True,
@@ -917,7 +939,7 @@ check("Elliott rows of the current method are triggered wave-3 setups or finishe
 _old = [r for r in _pat if r["module"] == "elliott-wave" and r["method_version"] != "elliott-setups-v2"]
 if _old:
     print(f"  NOTE {len(_old)} Elliott rows were recorded by 2.7.0's first method (pattern-studies-v1: stages, not triggered setups). They are kept — the journal is append-only — and their hit rate is shown apart, under that method name")
-print(f"  NOTE Wolfe / Elliott / swing setups in the journal: {len(_pat)} rows shown · " + (" · ".join(f"{g['module']} {g['symbol']} {g['timeframe']} {g['origin']}: {g['finished']} finished, avg R {g['r_avg']}" for g in _jr["stats"] if g["module"] in ("wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "trend-pullback", "asia-sweep", "break-retest", "range-revert"))[:300] or "none yet"))
+print(f"  NOTE Wolfe / Elliott / swing setups in the journal: {len(_pat)} rows shown · " + (" · ".join(f"{g['module']} {g['symbol']} {g['timeframe']} {g['origin']}: {g['finished']} finished, avg R {g['r_avg']}" for g in _jr["stats"] if g["module"] in ("wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert"))[:300] or "none yet"))
 check("execution stays disabled", False, term("/api/terminal/execution/modes")["can_place"])
 
 # chart read (chart-read-v1) — a read of closed bars: every swing label and candle pattern is looked up in the ENGINE's own bars,

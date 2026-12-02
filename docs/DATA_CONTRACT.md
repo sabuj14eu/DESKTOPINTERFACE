@@ -229,7 +229,7 @@ writes nothing and there is no write route. Every entry / stop / target is a `HY
 
 | Key | Content |
 |---|---|
-| `fib` | `state` OK / NONE; `direction` UP / DOWN; `a`, `b`, `c` (pivot kind, price, bar time); `levels[]` (`ratio`, `price`, `reached`); `status` ACTIVE / INVALIDATED; `invalidation` = C; `next_level`; `log[]` of every set with the bar that made it |
+| `fib` | `state` OK / NONE; `direction` UP / DOWN; `a`, `b`, `c` (pivot kind, price, bar time); `levels[]` (`ratio`, `price`, `reached`); `status` ACTIVE / INVALIDATED; `invalidation` = C; `next_level`; `log[]` of every set with the bar that made it; since fib-plan-v1 also `plans[]` and `method_version` (section fib-plan-v1 below) |
 | `avwap` | `state` OK / NONE / NOT_AVAILABLE (no tick volume); `anchors[]`: `id` swing-high / swing-low / day, `anchor_time`, `value`, `sd`, `upper`, `lower`, `side`, `distance`, `distance_atr`, `points[]` (bar time, VWAP) |
 | `wolfe` | `state` OK / DEVELOPING / NONE; `pattern` (five `points`, `entry`, `sl`, `tp1`, `tp2`, `epa`, `rr1`, `rr2`, `apex_time`, `expires_time`, `status`, `status_bar`, `made_bar`); `developing` (four points, `point_5_limit`, no levels); `last_finished`; `log[]` |
 | `elliott` | `state` OK / UNKNOWN; `count` and `alternative` (`direction`, `wave` 3-6, `text`, `invalidation`, `break_level`, `target_1`, `target_2`, `ratios`, `points`, `confirmation`); `abc[]`; `log[]` of STAGE / FAILED / ENDED / UNCLEAR events with their bar |
@@ -245,7 +245,9 @@ entry = close of the detecting bar, `sl`, `tp1`, `tp2`, `invalidation` = `sl`, `
 apex) and a valid Elliott stage ("ELLIOTT … WAVE 3 setup", "… WAVE 5 running", "… 5 WAVES DONE — A-B-C"; entry = close of the stage
 bar, `sl` = the stage's invalidation, the stage's two targets, `horizon_bars` = twice the bars the count has taken). Not recorded:
 a developing Wolfe, an unknown / failed / alternative Elliott count, the wave-4 stage, a setup whose entry is not between stop and
-TP1, anything made in the first 120 loaded bars, and nothing at all from Fibonacci, anchored VWAP or the volume profile.
+TP1, anything made in the first 120 loaded bars, and nothing at all from anchored VWAP, the volume profile or the Fibonacci
+extension LEVELS. (The Fibonacci entry / SL / TP plan is its own method and journal module: `fib-plan-v1` below; `recorded.fib`
+is `true` since that method exists.)
 
 **r-v1 — result in R** (`r_multiple` on a journal row, `r_avg` / `r_n` / `r_total` on a hit-rate group; derived from the recorded
 events at read time, never stored): TP2 = `rr2`, TP1 without TP2 = `rr1`, SL before any target = −1, expired after entry or never
@@ -280,6 +282,45 @@ v2 pivot rule: highest of the 10 bars before it, then a 2 x ATR(14) fall before 
 
 **Journalled** as module `zigzag-pullback`, method `zigzag-v2`, on 15m / 1h / 4h: entry_mode `zone` (entry_low / entry_high = the zone), `invalidation` = `sl`,
 `horizon_bars` 60. Not recorded: plans in the first 150 loaded bars or before 4 pivots, and plans whose confirming bar closed beyond the zone.
+
+## fib-plan-v1 — the Fibonacci extension study's entry / SL / TP plan (display + journal)
+
+`fibplan.py`. APPENDED to the `fib` block of `GET /studies`; every `pattern-studies-v1` key of that block is unchanged
+(`state`, `direction`, `a`, `b`, `c`, `levels[]`, `status`, `invalidation`, `next_level`, `log[]`, `rule`, …).
+Terminal's own rule, **unproven — judged only on its own recorded live rows; under 20 is luck, about 100 to judge**.
+
+| Key added to `fib` | Meaning |
+|---|---|
+| `method_version` | `fib-plan-v1` (the block's levels stay `pattern-studies-v1`, named at the top of the payload) |
+| `plans[]` | EVERY plan in the loaded bars, oldest first — also when `fib.state` is `NONE` |
+| `plan_module`, `plan_recorded_on`, `plan_recorded_here` | `fib-plan`; `["15m","1h","4h"]`; whether this timeframe is one of them |
+| `plan_horizon_bars`, `plan_note` | 60 (zigzag-v2's `HORIZON`, imported, not a new number); the "unproven" sentence above |
+
+One plan: `side` LONG / SHORT, `word` BUY STOP / SELL STOP, `name`, `entry` (= B), `sl` (= C), `tp1` (= C + 1.0 × leg), `tp2`
+(= C + 1.618 × leg), `rr1`, `rr2` (from entry B and stop C), `a` / `b` / `c` (`price`, `time`), `leg`, `retrace_pct`, `made_bar`
+(the bar that CONFIRMS C, 5 bars after it), `confirmed_at`, `lag_bars`, `close_at_made`, `horizon_bars`, `expires_time`
+(= `made_bar` + 60 bars), `passed`, `settled`, `recordable`, `status`, `done`, `events[]` (`event`, `bar`, `price` — score-v1's own
+ENTRY / TP1 / TP2 / SL / INVALIDATED / EXPIRED on the loaded bars), `level_label`.
+
+Rule: made at the close of the bar that confirms pivot C when the three newest alternating pivots (strength 5) are an A-B-C with
+C strictly between A and B; direction = the A→B leg; one plan per A-B-C. Entry = a STOP order at B, filled by the first later
+closed bar whose range holds B. Before the fill a CLOSE beyond C = `INVALIDATED before entry`; after it a touch of C is the stop
+(the stop wins a bar that touches both; TP2 implies TP1). Not reached within 60 bars = `EXPIRED — entry never reached`.
+`passed` = a bar from C to the confirming bar already traded at or through B: status `ENTRY ALREADY PASSED — not recorded`,
+`done` true, never journalled. Other statuses: `WAITING FOR ENTRY`, `ENTERED · open`, `TP1 HIT · open for TP2`, `TP2 HIT`,
+`SL HIT`, `TP1 HIT, THEN SL`, `EXPIRED after entry`, `TP1 HIT, THEN EXPIRED`.
+
+Not a function of where the loaded window starts: `settled` is true when A, B and C are pivots the window appended to its
+alternating list after the list's first entry (that first entry can differ between windows; everything after it cannot).
+`recordable` = `settled` and not `passed`. `studies.fib_extension` itself (the levels on screen) keeps its old behaviour, where
+the first set of a window can read an A another window would not; and it may fall back to "the three pivots before" — the plan
+never does. Limits: a bar that opens beyond B without trading at it does not fill (score-v1 fills only when a bar's range
+holds the entry); a set the study accepts by distance but whose C is not between A and B gets no plan.
+
+**Journalled** as module `fib-plan`, method `fib-plan-v1`, on 15m / 1h / 4h: `pattern` = `name` ("FIB EXT BUY STOP at B · targets
+1 / 1.618"), entry_mode `zone` with `entry_low` = `entry_high` = B, `invalidation` = `sl` = C, `horizon_bars` 60, `made_price` =
+the confirming bar's close, `detail` {a, b, c, retrace_pct, lag_bars, order, rule}. LIVE and BACKFILL apart, as everywhere.
+Audit: `audit.fib_plan_audit` (prefixes and sliding 500-bar windows; `scripts/history_check.py` prints its line).
 
 ## desk-evidence-v1 — the platform's lane history, evidence verdicts, break word and verdict board (reshape only, PAPER)
 
@@ -425,6 +466,7 @@ clamped to the platform's own cap (336 h). No impact filter is sent upstream: th
 | `calendar` | the platform's fetch clock: `state` (`FRESH` · `STALE` · `EMPTY` · `UNKNOWN`), `age_min`, `max_age_min`, `last_post_at`, `source`. A missing block is `UNKNOWN`, never assumed fresh |
 | `calendar_fresh`, `empty_means` | `empty_means` is `NO_EVENTS_IN_WINDOW` only when the calendar is FRESH; otherwise `UNKNOWN`. A screen may say "no events" only for the first |
 | `note` | `calendar STALE — list may be incomplete` (with the state word) when not FRESH; empty when FRESH |
+| `released_count`, `actuals_seen`, `actual_coverage`, `actual_coverage_rule` | COUNTED from this answer, never assumed: how many events are released (their `epoch` is not after the read; a row with no usable epoch counts only when the platform's own `released` is true), and how many of those carry a non-empty `actual`. `actual_coverage` = `SOME` (`actuals_seen` > 0) · `NONE` (`released_count` ≥ 5 and `actuals_seen` = 0: this feed sent no actual for any released event in the window) · `UNKNOWN` (fewer than 5 released events — too few to say; also every `NOT_BUILT` / `NOT_READ` answer). On `NONE` the card's released Actual reads `— (not sent by this calendar feed)` and the table says it once above the rows; on `SOME` / `UNKNOWN` the wording is unchanged. No value is filled in from elsewhere |
 | `maybe_truncated` | the platform returns at most 500 rows, oldest first; `true` when exactly that many came back, so later rows may be missing |
 | `minutes_to`, `released` | as of the platform's `as_of`, and the answer is cached — the screen computes "in N h" / "released N h ago" from `epoch` against its own clock |
 

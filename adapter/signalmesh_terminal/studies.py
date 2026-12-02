@@ -8,9 +8,10 @@ WHAT IS RECORDED (Shyam, 2026-11-11). A CONFIRMED Wolfe wave and a VALID Elliott
 an entry, a stop and two targets are forecasts: WolfeModule and ElliottModule hand them to the
 terminal's own append-only forecast journal (journal.py), server-side at every closed bar, and the
 journal's scorer marks what closed candles later did to them. A DEVELOPING Wolfe, an UNKNOWN or
-failed Elliott count and the alternative count are never recorded. Fibonacci extension, anchored
-VWAP and the volume profile are context tools: calculated when the chart asks, kept nowhere, no
-hit rate.
+failed Elliott count and the alternative count are never recorded. Anchored VWAP and the volume
+profile are context tools: calculated when the chart asks, kept nowhere, no hit rate. The Fibonacci
+extension LEVELS are context too; since fib-plan-v1 (fibplan.py, its own version and journal module)
+the A-B-C also carries an entry / SL / TP plan, appended to the `fib` block as `plans` and recorded.
 
 RULES EVERY FUNCTION OBEYS
 
@@ -65,7 +66,8 @@ METHODOLOGY = {
                "wave-5 end, targets 38.2% and 61.8% of the move); entry = close of that bar, horizon = twice the bars the count has taken (terminal's own rule — Pine "
                "names none). A 1-2 count that has not triggered, the wave-4 pullback and the wave-5 'do not add late' stage are not setups and are not recorded. "
                "A setup whose entry is not between its stop and its first target is not recorded. Never recorded: a developing Wolfe, an unknown, "
-               f"failed or alternative Elliott count, and anything made in the first {JOURNAL_WARMUP} loaded bars (the walk has not settled there)",
+               f"failed or alternative Elliott count, and anything made in the first {JOURNAL_WARMUP} loaded bars (the walk has not settled there). "
+               "The Fibonacci entry / SL / TP plan is its own method and journal module: see fibonacci plan",
     "fibonacci_extension": f"terminal's own: the last three alternating swing pivots (strength {FIB_L}) are A, B, C when C is a pullback that holds inside A-B (when the newest pivot went beyond A, the three before it); levels = C + ratio x (B - A) for "
                            f"{', '.join(str(r) for r in FIB_RATIOS)}; upward when A is a low. A level is REACHED when a later closed bar trades it; "
                            "the set is INVALIDATED when a bar closes beyond C. A new pivot makes a new set",
@@ -530,12 +532,15 @@ def volume_profile(b: list[dict]) -> dict:
 
 # ------------------------------------------------------------------ all five, one payload
 def analyse(symbol: str, tf: str, b: list[dict], source: str = "", day_start: int | None = None) -> dict:
+    from . import fibplan            # fib-plan-v1 reads this module's constants and zigzag's horizon, so it is imported here, not at the top
+
     step = TF_SEC.get(tf, 900)
     base = {"symbol": symbol, "tf": tf, "kind": "TERMINAL STUDY — display only, not SignalMesh engine output", "method_version": VERSION,
-            "methodology": METHODOLOGY, "level_label": LEVEL_LABEL,
-            "recorded": {"wolfe": True, "elliott": True, "fib": False, "avwap": False, "vp": False},
-            "recorded_note": ("confirmed Wolfe waves and valid Elliott stages are recorded in the terminal's own Forecast Journal and scored from closed bars; "
-                              "a developing Wolfe, an unknown or alternative Elliott count, Fibonacci, anchored VWAP and the volume profile are context only and kept nowhere"),
+            "methodology": {**METHODOLOGY, **fibplan.METHODOLOGY}, "level_label": LEVEL_LABEL,
+            "recorded": {"wolfe": True, "elliott": True, "fib": True, "avwap": False, "vp": False},
+            "recorded_note": ("confirmed Wolfe waves, valid Elliott stages and the Fibonacci entry / SL / TP plan (fib-plan-v1) are recorded in the terminal's own Forecast "
+                              "Journal and scored from closed bars; a developing Wolfe, an unknown or alternative Elliott count, a Fibonacci plan whose entry had already "
+                              "passed, the Fibonacci extension levels themselves, anchored VWAP and the volume profile are context only and kept nowhere"),
             "source": source, "bars_used": len(b), "calculated_at": datetime.now(timezone.utc).isoformat(),
             "through_bar": b[-1]["t"] if b else None, "through_close": b[-1]["t"] + step if b else None,
             "through_close_utc": _iso(b[-1]["t"] + step) if b else None}
@@ -544,7 +549,8 @@ def analyse(symbol: str, tf: str, b: list[dict], source: str = "", day_start: in
                 "atr": None, "fib": None, "avwap": None, "wolfe": None, "elliott": None, "vp": None}
     atr = atr_rma(b)
     return {**base, "state": "OK", "note": "", "atr": atr[-1], "last_close": b[-1]["c"],
-            "fib": fib_extension(b, step), "avwap": anchored_vwap(b, atr[-1], day_start if step < 86400 else None),
+            # fib_extension's own keys are pattern-studies-v1 and untouched; fib-plan-v1 APPENDS plans + its method_version to the block
+            "fib": {**fib_extension(b, step), **fibplan.block(symbol, tf, b)}, "avwap": anchored_vwap(b, atr[-1], day_start if step < 86400 else None),
             "wolfe": wolfe(b, atr, step), "elliott": elliott(b, atr, step), "vp": volume_profile(b)}
 
 

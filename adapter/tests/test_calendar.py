@@ -137,3 +137,61 @@ def test_the_production_read_is_a_get_of_the_calendar_route():
     p._get = lambda path, params=None: calls.append((path, params)) or {}
     p.news_calendar(24, 72)
     assert calls == [("/api/v1/news/calendar", {"hours_back": 24, "hours_ahead": 72})]
+
+
+# ------------------------------------------------------------------ does this feed send an actual at all? counted, never assumed
+def _rows(real, n_released, n_with_actual, n_future=2):
+    """`n_released` rows an hour or more in the past (the first `n_with_actual` carry an actual), `n_future` rows ahead."""
+    import time
+    now = int(time.time())
+    row = real["events"][0]
+    out = [dict(row, id=i, epoch=now - 3600 * (i + 1), released=True, actual=("1.%d%%" % i if i < n_with_actual else None)) for i in range(n_released)]
+    return out + [dict(row, id=900 + i, epoch=now + 3600 * (i + 1), released=False, actual=None) for i in range(n_future)]
+
+
+def test_actual_coverage_is_counted_some_none_unknown(client, monkeypatch):
+    real = routes.provider().news_calendar(168, 168)
+    # SOME: one released event with an actual is enough, however many have none
+    d = _with(monkeypatch, client, lambda b, a: {**real, "events": _rows(real, 9, 1)})
+    assert (d["actual_coverage"], d["actuals_seen"], d["released_count"]) == ("SOME", 1, 9)
+    # NONE: five or more released events and not one actual
+    d = _with(monkeypatch, client, lambda b, a: {**real, "events": _rows(real, 5, 0)})
+    assert (d["actual_coverage"], d["actuals_seen"], d["released_count"]) == ("NONE", 0, 5)
+    d = _with(monkeypatch, client, lambda b, a: {**real, "events": _rows(real, 40, 0)})
+    assert (d["actual_coverage"], d["actuals_seen"], d["released_count"]) == ("NONE", 0, 40)
+    # UNKNOWN: fewer than five released events is too few to say — never NONE, never assumed
+    for n in (0, 1, 4):
+        d = _with(monkeypatch, client, lambda b, a, n=n: {**real, "events": _rows(real, n, 0)})
+        assert (d["actual_coverage"], d["actuals_seen"], d["released_count"]) == ("UNKNOWN", 0, n), n
+    assert routes.CALENDAR_ACTUALS_MIN_RELEASED == 5 and "never assumed" in d["actual_coverage_rule"]
+
+
+def test_actual_coverage_counts_only_released_events_and_only_real_values(client, monkeypatch):
+    real = routes.provider().news_calendar(168, 168)
+    rows = _rows(real, 6, 0, n_future=3)
+    rows[0]["actual"] = ""            # an empty string is not a value
+    rows[1]["actual"] = "   "
+    rows[-1]["actual"] = "9.9%"       # a FUTURE row carrying a value is not a released actual
+    d = _with(monkeypatch, client, lambda b, a: {**real, "events": rows})
+    assert (d["actual_coverage"], d["actuals_seen"], d["released_count"]) == ("NONE", 0, 6)
+    rows[2]["actual"] = "0"           # a real zero from the feed IS a value
+    d = _with(monkeypatch, client, lambda b, a: {**real, "events": rows})
+    assert (d["actual_coverage"], d["actuals_seen"]) == ("SOME", 1)
+    # a row with no usable time counts as released only when the platform itself says so
+    odd = [dict(r, epoch=None) for r in _rows(real, 5, 0, n_future=2)]
+    d = _with(monkeypatch, client, lambda b, a: {**real, "events": odd})
+    assert d["released_count"] == 5 and d["actual_coverage"] == "NONE"
+    # nothing is filled in: every actual in the answer is the platform's own value
+    assert [e["actual"] for e in d["events"]] == [e["actual"] for e in odd]
+
+
+def test_actual_coverage_on_the_fixture_and_when_the_calendar_was_not_read(client, monkeypatch):
+    d = _get(client)
+    released = [e for e in d["events"] if e["released"]]
+    assert d["released_count"] == len(released) and d["actuals_seen"] == sum(1 for e in released if e["actual"] not in (None, ""))
+    assert d["actual_coverage"] == ("SOME" if d["actuals_seen"] else "NONE" if d["released_count"] >= 5 else "UNKNOWN")
+
+    def down(b, a):
+        raise ProviderError("SignalMesh unreachable: ConnectError", state="DOWN")
+    d = _with(monkeypatch, client, down)
+    assert (d["actual_coverage"], d["actuals_seen"], d["released_count"]) == ("UNKNOWN", 0, 0)
