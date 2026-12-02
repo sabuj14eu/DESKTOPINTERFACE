@@ -5,6 +5,20 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.23.0 — 2026-12-02
+
+### Changes
+- **Official "Actual" figures for US events** (Shyam, 2 Dec: "news come but actual did not update"). With SignalMesh 5.244 a released event can carry `official_actual`: the platform's macro engine's reading of the official series for that exact release (US indicators it tracks only). When the feed sent no actual, the card and the table print it with its source in brackets, for example `165K (FRED)`; the tooltip says it is not the feed's figure and names the series. The feed's own actual, when there is one, always wins and is never marked. The table explains the bracket in one line, only when a row uses it.
+- Events of other currencies are unchanged: no official source exists for them here, and the dash still says so.
+
+### Fixed bugs
+- A v18.13 test asserted a key that the fixture writes only in some hours of the day (the fixture's bars move with the clock). It now accepts both shapes.
+
+### Outstanding issues
+- Needs SignalMesh 5.244; against an older platform nothing changes.
+- The figure is computed from the series (a month-on-month % from an index), so its last digit can differ from the headline number.
+- Not seen on the box yet: whether every US row the engine holds lines up with its calendar row is first shown after the update.
+
 ## 2.22.0 — 2026-12-02
 
 ### Changes
