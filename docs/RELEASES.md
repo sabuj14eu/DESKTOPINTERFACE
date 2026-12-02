@@ -12,6 +12,7 @@ in `README.md`. The same history is shown inside the terminal: click the version
 - Events of other currencies are unchanged: no official source exists for them here, and the dash still says so.
 
 ### Fixed bugs
+- **An event mark could sit on top of a v18 table's fold button** and take its click (both layers had the same stacking order; found by the browser test at an hour when a fixture event fell under the pivot table). The v18 tables are now above the marks.
 - A v18.13 test asserted a key that the fixture writes only in some hours of the day (the fixture's bars move with the clock). It now accepts both shapes.
 
 ### Outstanding issues
