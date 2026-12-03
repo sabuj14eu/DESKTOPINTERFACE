@@ -1062,6 +1062,8 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                 ("news_window", inNewsWindow), ("vwap_side", vwapSide), ("rr2", ("n2", (T2 - E) / (E - SL))),
                 ("level_src", st["pbBuySrc"])] + _tail(v88T) + extra
                 + (pbRest + [("expires_bars", pbExpiry - (i - st["pbBuyArmBar"]))] if fxPb else [])))
+            if not fxPb:
+                fires[-1]["payload"][SAME_BAR_KEY] = st["pbBuyArmBar"] == i
             st["tradesToday"] += 1
             st["pbLastFire"] = i
             st["pbFiresHr"] += 1
@@ -1080,6 +1082,8 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
                 ("news_window", inNewsWindow), ("vwap_side", vwapSide), ("rr2", ("n2", (E - T2) / (SL - E))),
                 ("level_src", st["pbSellSrc"])] + _tail(v88T) + extra
                 + (pbRest + [("expires_bars", pbExpiry - (i - st["pbSellArmBar"]))] if fxPb else [])))
+            if not fxPb:
+                fires[-1]["payload"][SAME_BAR_KEY] = st["pbSellArmBar"] == i
             st["tradesToday"] += 1
             st["pbLastFire"] = i
             st["pbFiresHr"] += 1
@@ -1507,6 +1511,14 @@ def _render(fields: list) -> tuple[str, dict]:
             parts.append(f'"{k}":"{v}"')
             out[k] = v
     return "{" + ",".join(parts) + "}", out
+
+
+# ADDED by the terminal to its own parsed record of a PULLBACK fire (`payload`), never to the Pine's alert string: true
+# when the level was armed on the very bar that fired it. The Pine can do that (line 1488: ta.lowest(low, 24) includes
+# the current bar, so a bar can arm on its own low and satisfy the tap rule of line 1585 in the same pass) and its
+# payload does not say so. Append-only: no Pine key is renamed or removed; `alert` stays the Pine's string, verbatim.
+# Not written by the pb_fill design, whose rule is to alert on the arm bar.
+SAME_BAR_KEY = "armed_and_fired_same_bar"
 
 
 def _fire(i: int, t: int, kind: str, side: str, fields: list) -> dict:

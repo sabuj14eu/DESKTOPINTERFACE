@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SMC_DEFAULT, SMC_FEATURES, SMC_TFS, SMC_TF_LABEL, SMC_TF_MIN, smcAll, smcTfFor, type SmcData, type SmcFeature, type SmcSettings } from '../smc';
+import { SMC_BOS_NOTE, SMC_CAN_CHANGE_NOTE, SMC_DEFAULT, SMC_FEATURES, SMC_TFS, SMC_TF_LABEL, SMC_TF_MIN, smcAll, smcTfFor, type SmcData, type SmcFeature, type SmcSettings } from '../smc';
 import { fmtTs } from '../util';
 
 /** SMART MONEY CONCEPTS — one independent switch per study, each with its own analysis timeframe. */
@@ -14,7 +14,7 @@ export default function SmcBar({ s, onChange, chartTf, data, counts, error }: { 
       {SMC_FEATURES.map((f) => { const tf = smcTfFor(s, f.id, chartTf); const st = data[tf]?.state; return (
         <span className={'smc-item' + (s.on[f.id] ? ' on' : '')} key={f.id}>
           <button className={s.on[f.id] ? 'on' : ''} data-testid={`smc-${f.id}`} aria-pressed={s.on[f.id]} onClick={() => onChange({ ...s, on: { ...s.on, [f.id]: !s.on[f.id] } })}
-            title={`${f.name} — ${s.on[f.id] ? 'ON' : 'OFF'}${s.on[f.id] && st && st !== 'OK' ? ` · ${SMC_TF_LABEL[tf]}: ${st}` : ''}`}>{s.on[f.id] ? '●' : '○'} {f.short}{s.on[f.id] ? <span className="cnt">{counts[f.id]}</span> : null}</button>
+            title={`${f.name}${f.id === 'bos' || f.id === 'choch' ? ' (the SMC study\'s definition, not the v18 indicator\'s)' : ''} — ${s.on[f.id] ? 'ON' : 'OFF'}${s.on[f.id] && st && st !== 'OK' ? ` · ${SMC_TF_LABEL[tf]}: ${st}` : ''}`}>{s.on[f.id] ? '●' : '○'} {f.short}{s.on[f.id] ? <span className="cnt">{counts[f.id]}</span> : null}</button>
           <select value={s.tf[f.id] !== 'chart' && SMC_TF_MIN[s.tf[f.id]] >= SMC_TF_MIN[base] ? s.tf[f.id] : 'chart'} aria-label={`${f.name} timeframe`} data-testid={`smc-tf-${f.id}`}
             onChange={(e) => onChange({ ...s, tf: { ...s.tf, [f.id]: e.target.value } })} title="analysis timeframe for this study (the chart's own, or a higher one)">
             <option value="chart">{SMC_TF_LABEL[base]}</option>
@@ -33,6 +33,8 @@ export default function SmcBar({ s, onChange, chartTf, data, counts, error }: { 
         <label title="zone opacity">opacity <input type="range" min={5} max={50} value={Math.round(s.opacity * 100)} onChange={(e) => onChange({ ...s, opacity: Number(e.target.value) / 100 })} style={{ width: 70 }} aria-label="Zone opacity" /></label>
         <button onClick={() => setMethod(true)} data-testid="smc-method" title="how every overlay is calculated, and when">ⓘ method</button>
       </span>
+      {(s.on.sr || s.on.liq) && <span className="warn" style={{ fontSize: 10.5 }} data-testid="smc-note-change">{SMC_CAN_CHANGE_NOTE}</span>}
+      {(s.on.bos || s.on.choch) && <span className="dim" style={{ fontSize: 10.5 }} data-testid="smc-note-bos">{SMC_BOS_NOTE}</span>}
       {error && <span className="bad">{error}</span>}
       {method && <div className="modal-bg" onClick={() => setMethod(false)}>
         <div className="modal about" onClick={(e) => e.stopPropagation()} data-testid="smc-method-panel">

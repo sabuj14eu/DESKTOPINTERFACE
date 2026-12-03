@@ -192,6 +192,8 @@ The terminal's own calculation, in `adapter/signalmesh_terminal/smc.py`, from Si
 
 * Closed candles only. Every structure has `confirmed_at` = the close of the bar that established it; a swing pivot is confirmed L bars after it (external L=5, internal L=2).
 * No lookahead and no repaint of confirmed structures: `tests/test_smc.py` analyses every prefix of a series and requires the same structures as the full analysis, up to that prefix's last close.
+* **Liquidity and S/R rows CAN CHANGE after the fact.** They are regrouped on every pass from the newest ATR tolerance, the newest swings and the last close, so a row can move, merge or be renamed; the prefix test above does not cover them and a second test shows that they do change. Their chart labels end with "can change later" and the toolbar says so while either is on. Previous day / week / session levels come from closed bars and are not marked.
+* **BOS / CHoCH here are smc-v1's own definition, not the v18 indicator's.** Different levels, different bars. On the chart smc-v1's labels start with "SMC" and the v18 drawing's with "v18".
 * A close beyond a swing is a break (BOS, or CHoCH when against the trend so far); a wick beyond with a close back is a liquidity sweep. Never the same event.
 * Status moves forward only and names its bar: FVG fresh → partial → mitigated; order block fresh → tested → invalidated; liquidity unswept → swept / broken; inducement potential → swept / broken.
 * `sr` clusters and equal-high / equal-low grouping are derived from the confirmed swings at each bar close.

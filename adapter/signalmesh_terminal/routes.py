@@ -1513,6 +1513,8 @@ def v18_latest(symbol: str):
             f.update({k: p.get(k) for k in ("entry", "sl", "tp1", "tp2", "rr", "grade")})
             f["rr2"] = p.get("rr2")
             f["score"] = p.get("score")
+            # ADDED by the terminal's engine to its record of a PULLBACK fire; None on a row recorded before the key existed
+            f["armed_and_fired_same_bar"] = p.get(v18_engine.SAME_BAR_KEY) if kind == "PULLBACK" else None
             f["age_min"] = round((now - row["bar_close"]) / 60, 1)
             f["journal"] = None                       # score-v1: what later closed bars did to it, if the journal holds this fire
             module = (f"{prefix}-pullback" if kind == "PULLBACK" else f"{prefix}-smart-scalp") if prefix else None

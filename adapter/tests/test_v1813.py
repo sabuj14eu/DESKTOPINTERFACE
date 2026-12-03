@@ -46,6 +46,11 @@ def test_without_a_correction_the_engine_is_the_v1812_port_byte_for_byte(name):
     ticker, bars, ctx, mintick = S.plain(name)
     for kw in ({}, {"fixes": None}, {"fixes": ()}, {"fixes": frozenset()}):
         r = engine.run(ticker, "15m", bars, ctx, mintick=mintick, **kw)
+        # The known-answer release ADDED one key to the terminal's parsed record of a PULLBACK fire (armed_and_fired_same_bar). The hashes are
+        # NOT re-made: with that one key taken out, the output is still the bytes of commit 4575e15 — nothing else moved.
+        assert all(engine.SAME_BAR_KEY in f["payload"] for f in r["fires"] if f["type"] == "PULLBACK")
+        for f in r["fires"]:
+            f["payload"].pop(engine.SAME_BAR_KEY, None)
         assert hashlib.sha256(json.dumps(r, sort_keys=True, default=str).encode()).hexdigest() == GOLDEN[name], kw
     assert r["engine"] == "v18.12-terminal-1" and "fixes" not in r and "population" not in r
 
@@ -502,6 +507,9 @@ def test_the_decision_card_reads_the_record_per_population_and_says_what_it_is(b
         assert f and f["engine"] == blk["engine"] == row["engine"] and f["signal_id"] == row["signal_id"] and f["mode"] in ("LIVE", "BACKFILL")
         assert (f["entry"], f["sl"], f["tp1"], f["tp2"], f["rr"], f["grade"]) == tuple(row["payload"][k] for k in ("entry", "sl", "tp1", "tp2", "rr", "grade"))
         assert f["age_min"] >= 0 and f["bar_close"] == f["bar_time"] + 900
+        # the same-bar flag is the record's own, a plain true / false on every newly recorded PULLBACK fire
+        assert f["armed_and_fired_same_bar"] is row["payload"]["armed_and_fired_same_bar"] and isinstance(f["armed_and_fired_same_bar"], bool)
+        assert "armed_and_fired_same_bar" not in json.loads(row["alert"])          # the Pine's string is untouched
         assert f["journal"] is None or (f["journal"]["rule"] == "score-v1" and f["journal"]["module"] == ("v18-pullback" if not pop else "v1813-pullback"))
         assert f["journal"] or f["journal_note"]
         assert blk["fires"]["SMART_SCALP"] is None or blk["fires"]["SMART_SCALP"]["type"] == "SMART_SCALP"

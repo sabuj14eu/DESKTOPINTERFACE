@@ -11,7 +11,9 @@ RULES EVERY FUNCTION OBEYS
     carries `confirmed_at` = the close time of bar j. Nothing dated before its confirmation
     exists on the chart. A swing pivot needs L closed bars AFTER it, so it is confirmed L bars
     late — that delay is the price of not repainting.
-  * CONFIRMED STRUCTURES DO NOT REPAINT. What bars 0..j establish is the same whether bar j is
+  * CONFIRMED STRUCTURES DO NOT REPAINT (swings, breaks, gaps, order blocks, inducement). LIQUIDITY AND S/R ROWS CAN
+    CHANGE AFTER THE FACT: they are regrouped on every pass from the newest ATR, the newest swings and the last close.
+    What bars 0..j establish is the same whether bar j is
     the newest bar or history (tests/test_smc.py computes on every prefix and compares).
     Only the STATUS of a structure moves forward in time (fresh -> tested -> invalidated …),
     and each status carries the bar that caused it.
@@ -45,23 +47,27 @@ from datetime import datetime, timedelta, timezone
 
 RULE = ("smc-v1: display-only studies computed by the terminal from stored CLOSED candles; no lookahead; "
         "confirmed structures do not repaint; a close breaks, a wick sweeps; never an input to the SignalMesh "
-        "engine, its levels, signals or statistics; not the Pine sensor's structure")
+        "engine, its levels, signals or statistics; not the Pine sensor's structure; liquidity and S/R rows CAN CHANGE "
+        "after the fact (they are regrouped on every pass); BOS / CHoCH here are this study's definition, not the v18 indicator's")
 TF_MIN = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
 ANALYSIS_TFS = ("5m", "15m", "30m", "1h", "4h", "1d", "1w")
 L_EXTERNAL, L_INTERNAL = 5, 2
 MIN_BARS = 30
 METHODOLOGY = {
     "swings": f"fractal pivots on closed bars: external L={L_EXTERNAL}, internal L={L_INTERNAL}; confirmed L bars after the pivot (no repaint)",
-    "structure": "a CLOSE beyond the newest confirmed unbroken swing = break: CHoCH when it is against the trend so far, else BOS; "
+    "structure": "smc-v1's OWN definition — NOT the v18 indicator's BOS / CHoCH, which uses other levels and can mark other bars: "
+                 "a CLOSE beyond the newest confirmed unbroken swing = break: CHoCH when it is against the trend so far, else BOS; "
                  "external (L=5) and internal (L=2) tracked separately; `pending` = the level whose break would be the next BOS / CHoCH",
     "fvg": "3-candle imbalance, bullish low[i] > high[i-2], bearish high[i] < low[i-2]; kept when >= 0.2 x ATR(14); "
            "fresh / partial (price entered) / mitigated (price crossed the whole gap)",
     "order_blocks": "last opposite-coloured candle within 10 bars before the origin of the leg that made a BOS/CHoCH; strength = leg size in ATR; "
                     "fresh / tested (price returned into it) / invalidated (a close through it)",
     "liquidity": "confirmed swing highs = buy-side (BSL), swing lows = sell-side (SSL); 2+ within 0.1 x ATR = equal highs/lows; "
-                 "swept = wick beyond and close back; broken = close beyond. Previous day/week from closed daily bars, sessions from closed 1h bars",
+                 "swept = wick beyond and close back; broken = close beyond. Previous day/week from closed daily bars, sessions from closed 1h bars. "
+                 "These rows CAN CHANGE after the fact: the grouping uses the NEWEST ATR and the newest swings, so a later bar can move, merge or rename a row",
     "inducement": "newest internal swing against the external trend, inside the external range; potential / swept / broken",
-    "sr": "external swing prices clustered within 0.3 x ATR; 1 touch weak, 2 normal, 3+ strong; below last close support, above resistance",
+    "sr": "external swing prices clustered within 0.3 x ATR; 1 touch weak, 2 normal, 3+ strong; below last close support, above resistance. "
+          "These rows CAN CHANGE after the fact: the clusters use the NEWEST ATR and swings, and support / resistance follows the last close",
 }
 
 
