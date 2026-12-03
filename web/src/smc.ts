@@ -11,6 +11,12 @@ export const SMC_FEATURES: { id: SmcFeature; name: string; short: string }[] = [
   { id: 'ob', name: 'Order Blocks', short: 'Order Blocks' }, { id: 'liq', name: 'Liquidity', short: 'Liquidity' },
   { id: 'idm', name: 'Inducement', short: 'Inducement' },
 ];
+/** smc-v1 regroups its liquidity and S/R rows on every pass (newest ATR, newest swings, last close), so a row can move, merge or be
+ *  renamed after the fact. Every such chart label ends with this, and the toolbar says it in a sentence. */
+export const SMC_CAN_CHANGE = 'can change later';
+export const SMC_CAN_CHANGE_NOTE = 'S/R and Liquidity lines can change later: a new swing, the newest ATR or the last close can move, merge or rename them. Display only.';
+/** Two different BOS / CHoCH can be on one chart; the SMC study's labels start with "SMC", the v18 drawing's with "v18" (v18.ts). */
+export const SMC_BOS_NOTE = 'BOS and CHoCH here are the SMC study\'s own definition, not the v18 indicator\'s. Lines marked "SMC" and labels marked "v18" can mark different bars.';
 export const SMC_TFS = ['5m', '15m', '30m', '1h', '4h', '1d', '1w'] as const;
 export const SMC_TF_MIN: Record<string, number> = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1d': 1440, '1w': 10080 };
 export const SMC_TF_LABEL: Record<string, string> = { '5m': 'M5', '15m': 'M15', '30m': 'M30', '1h': 'H1', '4h': 'H4', '1d': 'D1', '1w': 'W1' };
@@ -78,9 +84,9 @@ export function buildShapes(s: SmcSettings, chartTf: string, data: Record<string
       .sort((a, b) => (b.touches ?? 0) - (a.touches ?? 0) || Math.abs((a.level ?? 0) - ref) - Math.abs((b.level ?? 0) - ref)).slice(0, s.history ? 14 : 8);
     for (const z of rows) {
       const col = z.kind === 'support' ? C.sup : C.res; const weak = z.strength === 'weak';
-      add(weak ? { feature: 'sr', kind: 'line', t0: z.time ?? 0, t1: null, lo: z.level!, hi: z.level!, color: col, dash: [2, 4], width: 1, label: `${L(z.tf)} prev swing ${z.kind === 'support' ? 'low' : 'high'} ${px(z.level!, dd.decimals)} · weak`, labelAt: 'right' }
+      add(weak ? { feature: 'sr', kind: 'line', t0: z.time ?? 0, t1: null, lo: z.level!, hi: z.level!, color: col, dash: [2, 4], width: 1, label: `${L(z.tf)} prev swing ${z.kind === 'support' ? 'low' : 'high'} ${px(z.level!, dd.decimals)} · weak · ${SMC_CAN_CHANGE}`, labelAt: 'right' }
         : { feature: 'sr', kind: 'zone', t0: z.time ?? 0, t1: null, lo: z.low, hi: z.high, color: col, fill: s.opacity * (z.strength === 'strong' ? 1.15 : 0.8), width: z.strength === 'strong' ? 1.5 : 1,
-          label: `${L(z.tf)} ${z.kind === 'support' ? 'SUPPORT' : 'RESISTANCE'} ${px(z.level!, dd.decimals)} · ${z.strength} ×${z.touches}`, labelAt: 'right' });
+          label: `${L(z.tf)} ${z.kind === 'support' ? 'SUPPORT' : 'RESISTANCE'} ${px(z.level!, dd.decimals)} · ${z.strength} ×${z.touches} · ${SMC_CAN_CHANGE}`, labelAt: 'right' });
     }
   }
   if (s.on.fvg && (d = of('fvg'))) {
@@ -110,23 +116,24 @@ export function buildShapes(s: SmcSettings, chartTf: string, data: Record<string
     const pick = [...recent(ev.filter((e) => e.scope === 'external'), s.history ? 16 : 5), ...recent(ev.filter((e) => e.scope === 'internal'), s.history ? 12 : 3)];
     for (const e of pick) {
       add({ feature: f, kind: 'line', t0: e.swing_time, t1: e.time ?? null, lo: e.level, hi: e.level, color: e.dir === 'bull' ? C.bull : C.bear, width: e.scope === 'external' ? 1.6 : 1,
-        dash: f === 'choch' ? [6, 3] : e.scope === 'internal' ? [2, 3] : undefined, label: `${e.scope === 'internal' ? 'i' : ''}${type} ${L(e.tf)} ${px(e.level, dd.decimals)}`, labelAt: 'mid' });
+        dash: f === 'choch' ? [6, 3] : e.scope === 'internal' ? [2, 3] : undefined, label: `SMC ${e.scope === 'internal' ? 'i' : ''}${type} ${L(e.tf)} ${px(e.level, dd.decimals)}`, labelAt: 'mid' });
     }
     for (const e of d.pending.filter((p) => p.type === type && sideOk(p.dir) && p.scope === 'external')) {
       add({ feature: f, kind: 'line', t0: e.swing_time, t1: null, lo: e.level, hi: e.level, color: e.dir === 'bull' ? C.bull : C.bear, width: 1, dash: [1, 5], faded: true,
-        label: `${L(e.tf)} ${type}? ${px(e.level, dd.decimals)} · unconfirmed`, labelAt: 'right' });
+        label: `SMC ${L(e.tf)} ${type}? ${px(e.level, dd.decimals)} · unconfirmed`, labelAt: 'right' });
     }
   }
   if (s.on.liq) {
     d = of('liq');
     const rows: SmcLevel[] = [...(d ? d.liquidity : []), ...(keyLevels ?? [])].filter((l) => sideOk(l.dir));
+    const regrouped = new Set<SmcLevel>(d ? d.liquidity : []);      // the study's own rows; previous day / week / session levels come from closed bars and are not marked
     const ref = d?.last_close ?? 0; const dec = d?.decimals ?? 2;
     const live = rows.filter((l) => l.status === 'unswept').sort((a, b) => Math.abs(a.level - ref) - Math.abs(b.level - ref)).slice(0, 10);
     const old = s.history ? recent(rows.filter((l) => l.status !== 'unswept'), 10) : recent(rows.filter((l) => l.status === 'swept'), 3);
     for (const l of [...live, ...old]) {
       const open = l.status === 'unswept';
       add({ feature: 'liq', kind: 'line', t0: l.time ?? 0, t1: open ? null : (l.status_at ?? null), lo: l.level, hi: l.level, color: C.liq, width: (l.touches ?? 1) > 1 ? 1.6 : 1, dash: open ? [5, 3] : [1, 3], faded: !open,
-        label: `${L(l.tf)} ${l.side} ${l.kind} ${px(l.level, dec)} · ${l.status === 'unswept' ? 'unswept' : l.status === 'swept' ? 'SWEPT (wick)' : 'broken (close)'}`, labelAt: 'right' });
+        label: `${L(l.tf)} ${l.side} ${l.kind} ${px(l.level, dec)} · ${l.status === 'unswept' ? 'unswept' : l.status === 'swept' ? 'SWEPT (wick)' : 'broken (close)'}${regrouped.has(l) ? ` · ${SMC_CAN_CHANGE}` : ''}`, labelAt: 'right' });
     }
   }
   if (s.on.idm && (d = of('idm'))) {

@@ -19,6 +19,8 @@ const KIND: Record<string, string> = { PULLBACK: 'PULLBACK', SMART_SCALP: 'SMART
 // journal's own horizon for a v18 fire (48 bars of 15m = 12 hours, SignalMesh's signal lifetime). A SMART SCALP enters at its
 // bar's close, a PULLBACK is a limit that waits (v18/service.py) — so without a journal row the first has started, the second waits.
 export const V18_LIFE_MIN = 720;
+/** Shown only when the fire record carries armed_and_fired_same_bar: true (PULLBACK, v18.12 / v18.13). */
+export const V18_SAME_BAR = 'This signal was armed and fired on the same bar.';
 export function fireLife(f: V18LatestFire, market: string): TradeLife {
   if (market !== 'LIVE') return { stage: 'no', why: `${TOO_OLD} The market data is not live (${market.replace(/_/g, ' ').toLowerCase()}), so this is the last fire recorded, not a current one.` };
   if (f.journal) return lifeOfStatus(f.journal.result, f.journal.finished);
@@ -46,6 +48,7 @@ function Fire({ pop, kind, f, dec, b, now }: { pop: string; kind: string; f: V18
         <div><span className="lab">TP1</span><span className="mono">{px(f.tp1, dec)}</span></div><div><span className="lab">TP2</span><span className="mono">{px(f.tp2, dec)}</span></div>
       </div>
       <div className="dim" style={{ fontSize: 10.5 }}>R:R {f.rr ?? '—'}{f.rr2 != null ? ` / ${f.rr2}` : ''} · {f.tf} bar {f.bar_time_utc.slice(0, 16).replace('T', ' ')} UTC · closed <b data-testid={`${id}-age`}>{age(f.age_min)}</b> · <span className="mono">{f.signal_id}</span></div>
+      {f.armed_and_fired_same_bar === true && <div className="warn" style={{ fontSize: 10.5 }} data-testid={`${id}-samebar`}>{V18_SAME_BAR} The entry was set on that bar, and the low of that same bar (the high, for a SELL) had already reached it.</div>}
       <div className="dim" style={{ fontSize: 10.5 }} data-testid={`${id}-journal`} title="score-v1: what later CLOSED bars did to these levels, from the terminal's Forecast Journal">
         {j ? <>score-v1: <b className={/TP/.test(j.result) && !/SL/.test(j.result) ? 'good' : /^SL/.test(j.result) ? 'bad' : ''}>{j.result}</b>{j.r_multiple != null ? ` · ${j.r_multiple >= 0 ? '+' : ''}${j.r_multiple}R` : ''}{j.finished ? '' : ' · not finished'}</>
           : <>score-v1: not available — {f.journal_note}</>}</div>

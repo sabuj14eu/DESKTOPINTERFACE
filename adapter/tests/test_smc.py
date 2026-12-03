@@ -141,3 +141,24 @@ def test_routes_and_engine_independence(client):
     after = client.get("/api/terminal/decision?symbol=GOLD").json()
     for k in ("engine_status", "summary", "entry", "sl", "tp1", "tp2", "levels", "brain_plan", "lanes", "sides", "grade", "score"):
         assert before[k] == after[k]                                              # the studies change nothing the engine says
+
+
+def test_liquidity_and_sr_rows_can_change_after_the_fact_and_the_method_says_so():
+    """The no-repaint test above covers swings, breaks, gaps, order blocks and inducement — NOT the liquidity and S/R rows.
+    Those are re-grouped on every pass from three things that move: the newest ATR (the grouping tolerance), the newest
+    swings (a later swing joins a group and moves its level and its count) and the last close (support / resistance is
+    "below / above the last close"). So a row a shorter history showed can be absent, moved or renamed in a longer one.
+    That is display only, and it is SAID: in the rule line, in the method text of both studies, and on the chart labels."""
+    S = lambda r, f, keys: {tuple(row[k] for k in keys) for row in r[f]}
+    changed = {"liquidity": 0, "sr": 0}
+    for seed in (1, 2, 7, 23):
+        bars = walk(seed=seed)
+        full = smc.analyse("X", "15m", bars)
+        for n in (60, 82, 120, 200, 260):
+            part = smc.analyse("X", "15m", bars[:n])
+            changed["liquidity"] += len(S(part, "liquidity", ("side", "kind", "level", "touches", "time")) - S(full, "liquidity", ("side", "kind", "level", "touches", "time")))
+            changed["sr"] += len(S(part, "sr", ("kind", "level", "touches", "time")) - S(full, "sr", ("kind", "level", "touches", "time")))
+    assert changed["liquidity"] > 0 and changed["sr"] > 0, changed       # they DO change: this is the documented behaviour
+    assert "CAN CHANGE" in smc.METHODOLOGY["liquidity"] and "CAN CHANGE" in smc.METHODOLOGY["sr"]
+    assert "liquidity and S/R rows CAN CHANGE" in smc.RULE
+    assert "do not repaint" in smc.RULE                                    # still true of the confirmed structures above

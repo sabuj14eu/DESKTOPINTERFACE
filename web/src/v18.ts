@@ -34,9 +34,14 @@ export interface V18Row { id: string; signal_id: string; symbol: string; tf: str
 export interface V18Record { as_of: string; wall: string; engine: string; pine_ver: string; live_rule: string; state: string; note?: string; population?: string; fixes?: string[];
   counts?: Record<string, number>; recorder?: { running: boolean; last?: { at?: string; errors?: string[]; not_live?: string[] } | null } | null; rows: V18Row[] }
 // The Decision panel's card (GET /api/terminal/v18/latest): the newest recorded fire of each kind, per engine.
+/** The Pine's own BOS / CHoCH labels, named as v18's at draw time — the SMC toolbar has a different BOS / CHoCH (smc.ts labels start "SMC").
+ *  The engine's text is not changed; every other label is drawn as sent. */
+export const v18LabelText = (t: string) => (/^(BOS|CHoCH) /.test(t) ? `v18 ${t}` : t);
 export interface V18LatestFire { signal_id: string; tf: string; type: string; direction: string; bar_time: number; bar_close: number; bar_time_utc: string; bar_close_utc: string;
   mode: 'LIVE' | 'BACKFILL'; engine: string; recorded_at: string; entry: number | null; sl: number | null; tp1: number | null; tp2: number | null; rr: number | null; rr2: number | null;
   grade: string | null; score: number | null; age_min: number; journal_note: string;
+  /** PULLBACK only, ADDED key: the setup was armed and fired on one bar. null/absent = not a PULLBACK, or a row recorded before the key existed. */
+  armed_and_fired_same_bar?: boolean | null;
   journal: { module: string; method_version: string; result: string; finished: boolean; r_multiple: number | null; origin?: string | null; rule: string } | null }
 export interface V18LatestPopulation { population: string; engine: string; fixes: string[]; label: string; tradingview_twin: boolean; parity_proven: boolean;
   market: 'LIVE' | 'STALE' | 'UNKNOWN' | 'ERROR' | 'NOT_IN_THE_RECORDERS_LIST'; market_note: string; counts: Record<string, number>; fires: Record<string, V18LatestFire | null> }
@@ -123,7 +128,7 @@ export class V18Primitive implements ISeriesPrimitive<Time> {
           if (x == null || y == null || x < -200 || x > W + 200 || y < -200 || y > H + 200) continue;
           const fs = lb.size === 'tiny' ? 9 : lb.size === 'normal' ? 12 : 10;
           ctx.font = `${fs}px ui-monospace, Menlo, monospace`;
-          const lines = lb.text.split('\n'); const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 8; const h = lines.length * (fs + 2) + 4;
+          const lines = v18LabelText(lb.text).split('\n'); const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 8; const h = lines.length * (fs + 2) + 4;
           // label styles anchor the bubble the way Pine does: _up sits below the point, _down above, _left to the right, _right to the left
           let bx = x - w / 2, by = y - h - 6;
           if (lb.style === 'label_up') by = y + 6; else if (lb.style === 'label_left') { bx = x + 6; by = y - h / 2; } else if (lb.style === 'label_right') { bx = x - w - 6; by = y - h / 2; }
