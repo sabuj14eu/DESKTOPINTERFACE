@@ -444,3 +444,36 @@ describe('every place a trade idea is shown carries the simple card, and keeps i
     expect(within(r.getByTestId('stc-ai')).getByTestId('stc-do').textContent).toBe('What to do: Do nothing. This idea is finished. Its record says: stop loss.');
   });
 });
+
+describe('the sentence when the limit entry has already been passed (platform entry_state / order type)', () => {
+  const sell: SimpleTrade = { side: 'SELL', entry: 4120, stop: 4140, targets: [4090, 4070], dec: 2 };
+  it('entry_state PAST: says the price has passed the entry, a limit would fill at once, do nothing — not "wait for the price to come down"', () => {
+    const m = tradeModel({ ...sell, now: NOW(4125), orderType: 'SELL LIMIT', entryState: { state: 'PAST', beyond_stop: false, r_if_filled: 0.25 } });
+    expect(m.sentence).toMatch(/^Do nothing\. The price has already passed the entry 4,120\.00/);
+    expect(m.sentence).toMatch(/would fill at once/);
+    expect(m.sentence).toMatch(/not a pullback any more/);
+    expect(m.sentence).not.toMatch(/Wait for the price/);
+    expect(m.sentence).not.toMatch(JARGON);
+  });
+  it('beyond the stop is said too', () => {
+    const m = tradeModel({ ...sell, now: NOW(4125), orderType: 'SELL LIMIT', entryState: { state: 'PAST', beyond_stop: true, r_if_filled: -0.3 } });
+    expect(m.sentence).toMatch(/already beyond the stop loss/);
+    expect(m.sentence).toMatch(/0\.30 times what you risk in loss/);
+  });
+  it('a LIMIT order type alone is enough when the price is on the fill side (SELL LIMIT, price above the entry; BUY LIMIT, price below)', () => {
+    expect(tradeModel({ ...sell, now: NOW(4130), orderType: 'SELL LIMIT' }).sentence).toMatch(/^Do nothing\. The price has already passed the entry/);
+    const buy: SimpleTrade = { side: 'BUY', entry: 4100, stop: 4080, targets: [4130, null], dec: 2 };
+    expect(tradeModel({ ...buy, now: NOW(4095), orderType: 'BUY LIMIT' }).sentence).toMatch(/buy limit placed now would fill at once/);
+  });
+  it('AHEAD, a STOP order, no order type, or an unknown price: the old sentences, unchanged', () => {
+    expect(tradeModel({ ...sell, now: NOW(4100), orderType: 'SELL LIMIT', entryState: { state: 'AHEAD' } }).sentence).toBe(tradeModel({ ...sell, now: NOW(4100) }).sentence);
+    expect(tradeModel({ ...sell, now: NOW(4100), orderType: 'SELL LIMIT' }).sentence).toMatch(/^Wait for the price to go up to 4,120\.00, then sell\./);
+    expect(tradeModel({ ...sell, now: NOW(4130) }).sentence).toMatch(/^Wait for the price to come down to 4,120\.00, then sell\./);   // no order type: as before
+    expect(tradeModel({ ...sell, now: NOW(4130), orderType: 'SELL STOP' }).sentence).toMatch(/^Wait for the price to come down/);
+    expect(tradeModel({ ...sell, now: null, orderType: 'SELL LIMIT', entryState: { state: 'UNKNOWN' } }).sentence).toMatch(/^Wait for the price to reach 4,120\.00, then sell\./);
+  });
+  it('a finished idea still says why it is finished, not the passed-entry sentence', () => {
+    expect(tradeModel({ ...sell, now: NOW(4125), orderType: 'SELL LIMIT', entryState: { state: 'PAST' }, life: { stage: 'no', why: TOO_OLD_TEST } }).sentence).toMatch(/too old/);
+  });
+});
+const TOO_OLD_TEST = 'This idea is too old.';

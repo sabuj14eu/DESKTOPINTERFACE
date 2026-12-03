@@ -59,12 +59,13 @@ export interface VerdictBoardRow { engine: string; label: string; tf: string; ke
 export interface VerdictBoard { state: 'OK' | 'FAULT' | 'NOT_AVAILABLE'; note: string; rule: string; terminal_rule: string; symbol: string; rows: VerdictBoardRow[]; summary: Record<string, number> | null; rules: Record<string, string> | null; cells_ready?: boolean | null; cells_note?: string; plans?: { rule?: string; cells_rule?: string; days_floor?: number; positive?: number; negative?: number; cannot_separate?: number; unknown?: number; note?: string } | null; is_not: string; authority: string; fault: string; paper: boolean }
 export interface PlansCell { rule?: string; cells_rule?: string; n?: number; bars_n?: number; days?: number; days_floor?: number; expectancy_r?: number | null; state?: string; level?: string; backed_off?: boolean;
   verdict?: EvidenceVerdict & { held_by?: string } }
-export interface LaneCard { own_history_plans?: PlansCell | null; own_history_plans_line?: string; verdict_plans?: (EvidenceVerdict & { held_by?: string }) | null; plans_line?: string; structure?: string | null; stale_context?: StaleContext | null; own_history?: LaneHistory | null; lab_history_applies?: boolean | null; verdict_v1?: EvidenceVerdict | null; verdict_v2?: EvidenceVerdict | null; measured_detail?: string; measured_population?: string; label: string; engine: string; tf: string; decision: string; order_type: string | null; entry: number | null; sl: number | null; tp1: number | null; tp2: number | null; rr1: number | null; reasons: string[]; verdict: string; paper: boolean }
+export interface EntryState { state?: 'PAST' | 'AHEAD' | 'UNKNOWN' | 'NOT_APPLICABLE' | string; beyond_stop?: boolean | null; r_if_filled?: number | null; note?: string; price?: number | null; entry?: number | null; rule?: string }
+export interface LaneCard { entry_state?: EntryState | null; own_history_plans?: PlansCell | null; own_history_plans_line?: string; verdict_plans?: (EvidenceVerdict & { held_by?: string }) | null; plans_line?: string; structure?: string | null; stale_context?: StaleContext | null; own_history?: LaneHistory | null; lab_history_applies?: boolean | null; verdict_v1?: EvidenceVerdict | null; verdict_v2?: EvidenceVerdict | null; measured_detail?: string; measured_population?: string; label: string; engine: string; tf: string; decision: string; order_type: string | null; entry: number | null; sl: number | null; tp1: number | null; tp2: number | null; rr1: number | null; reasons: string[]; verdict: string; paper: boolean }
 export interface BrainPlan { state: 'LIVE' | 'STALE' | 'NEVER_POSTED'; signal: SignalRef | null; note: string; rule: string; sender?: SignalSender; brain?: boolean }
 
 export interface DecisionView {
   symbol: string; decimals: number; provenance: Provenance; session: string; exchanges: { name: string; state: string; holiday_note?: string }[];
-  engine_status: string; summary: 'READY' | 'WAIT' | 'INVALIDATED' | 'UNKNOWN'; color: string; order_type: string | null;
+  engine_status: string; summary: 'READY' | 'WAIT' | 'INVALIDATED' | 'UNKNOWN'; summary_label?: string; plan_code?: string | null; plan_reason?: string; plan_since?: string | null; plan_since_basis?: string | null; next_plan_at?: string | null; next_plan_note?: string; color: string; order_type: string | null;
   entry: number | null; sl: number | null; tp1: number | null; tp2: number | null; rr1: number | null; rr2: number | null;
   grade: string | null; score: number | null; reason: string; why: string[]; conflicts: string[]; lifecycle: string | null; distance_atr: number | null;
   gates: { gate: string; ok: boolean; detail: string; first_block?: boolean }[];
@@ -82,7 +83,7 @@ export interface MarketWatchRow {
   symbol: string; decimals: number; price: number | null; price_kind: string; price_ts: string | null; bar_close_ts: string | null; price_tf: string;
   age_min: number | null; since_close_min: number | null; freshness: Freshness; source: string; source_kind: string; source_warning: string;
   change_pct: number | null; change_basis: string; bias: string | null;
-  engine_status: string; summary: string; direction: string | null; lane_decision: string; error: string; category?: string;
+  engine_status: string; summary: string; summary_label?: string; plan_code?: string | null; plan_reason?: string; plan_since?: string | null; direction: string | null; lane_decision: string; error: string; category?: string;
 }
 
 export interface TradeRow {

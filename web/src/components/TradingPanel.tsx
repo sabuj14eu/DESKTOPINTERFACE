@@ -135,7 +135,8 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
 
       <div className="card" style={{ borderColor: d.summary === 'READY' ? 'var(--good)' : d.summary === 'INVALIDATED' ? 'var(--bad)' : 'var(--warn)' }}>
         <h4 title={PLAN_STATE_TITLE}>SignalMesh plan state <span className="dim" style={{ fontWeight: 400 }}>· not execution readiness</span></h4>
-        <div className={`big ${toneOf(d.summary)}`} data-testid="plan-state" title={PLAN_STATE_TITLE}><span className="dim" style={{ fontSize: 11, fontWeight: 400 }}>PLAN </span>{d.summary}</div>
+        <div className={`big ${toneOf(d.summary)}`} data-testid="plan-state" title={PLAN_STATE_TITLE}><span className="dim" style={{ fontSize: 11, fontWeight: 400 }}>PLAN </span>{d.summary_label || d.summary}</div>
+        {d.plan_reason && d.summary !== 'READY' && <div style={{ fontSize: 11, marginTop: 2 }} data-testid="plan-state-reason"><b>Why:</b> {d.plan_reason}{d.plan_since ? <span className="dim"> · since {d.plan_since.slice(0, 16).replace('T', ' ')} UTC{d.plan_since_basis ? ` (${d.plan_since_basis})` : ''}</span> : null}{d.next_plan_note ? <div className="dim" style={{ fontSize: 10 }} data-testid="plan-next">Next plan: {d.next_plan_note}</div> : null}</div>}
         <div className="dim" style={{ fontSize: 10 }} data-testid="plan-state-note">{PLAN_STATE_NOTE}</div>
         <div style={{ fontSize: 11, margin: '2px 0' }}><ExecutionLine r={health?.execution.readiness} testid="plan-execution-line" /></div>
         <div className="muted">engine: <b>{d.engine_status}</b>{d.lifecycle ? ` · ${d.lifecycle}` : ''}</div>
@@ -174,7 +175,7 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
           <div className="lane" key={l.label + l.engine} title={`${l.engine} · ${l.verdict}`}>
             <div className="lane-head"><b>{l.label}</b><span className="dim"> {l.tf}</span><span style={{ flex: 1 }} />
               <b className={has ? toneOf(l.decision) : 'warn'}>{has ? (l.order_type || l.decision) : l.decision}</b></div>
-            {has ? <SimpleTradeCard testid="stc-lane" side={sideOf(l.order_type || l.decision)} entry={l.entry} stop={l.sl} targets={[l.tp1, l.tp2]} dec={dec} now={now}
+            {has ? <SimpleTradeCard testid="stc-lane" side={sideOf(l.order_type || l.decision)} entry={l.entry} stop={l.sl} targets={[l.tp1, l.tp2]} dec={dec} now={now} orderType={l.order_type} entryState={l.entry_state}
               unproven={l.paper ? `${UNPROVEN} It is a paper plan: a research idea of SignalMesh's desk that was never placed as a real order.` : null} /> : null}
             {has ? <div className="plan4">
               <div><span className="lab">ENTRY</span><span className="mono">{px(l.entry, dec)}</span></div><div><span className="lab">SL</span><span className="mono bad">{px(l.sl, dec)}</span></div>
@@ -203,7 +204,7 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
 
       <div className="card" style={{ opacity: cur ? 1 : 0.85 }}>
         <h4>Current levels {cur ? <span className="good">({d.levels[0].origin}{d.levels[0].sender ? ` · ${d.levels[0].sender}` : ''})</span> : <span className="dim">(none)</span>}</h4>
-        {cur ? <SimpleTradeCard testid="stc-current" side={sideOf(d.signal?.direction || d.order_type)} entry={lv('entry')} stop={lv('sl')} targets={[lv('tp1'), lv('tp2')]} dec={dec} now={now} life={currentLife(d)} /> : null}
+        {cur ? <SimpleTradeCard testid="stc-current" side={sideOf(d.signal?.direction || d.order_type)} entry={lv('entry')} stop={lv('sl')} targets={[lv('tp1'), lv('tp2')]} dec={dec} now={now} life={currentLife(d)} orderType={d.order_type} /> : null}
         {cur ? (
           <div className="levels">
             <div><span className="lab">ENTRY</span><span className="val accent">{px(lv('entry'), dec)}</span></div>

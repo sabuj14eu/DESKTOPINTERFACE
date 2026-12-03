@@ -194,6 +194,7 @@ class LaneCard(BaseModel):
     paper: bool = True
     # desk-evidence-v1 (platform 5.202) — every value below is the platform's own, copied; None = the platform did not send it
     structure: str | None = None       # the lane's setup structure (HH/HL, LH/LL), verbatim
+    entry_state: dict | None = None    # platform desk.price_vs_entry (append-only): {state PAST|AHEAD|UNKNOWN|NOT_APPLICABLE, beyond_stop, r_if_filled, note, ...} verbatim; None = not sent
     stale_context: dict | None = None  # stale-context-v1: {word, note, of, tf, limit_min, open_age_min, clock, in_break_now, gate} — a word BESIDE DATA_STALE
     own_history: dict | None = None    # the lane's OWN engine's resolved paper fills (null when the lane holds no BUY / SELL); its `rule` is the platform's
                                        # (lane-history-v1, v2 since 5.211) and since 5.206 it says whether the cells are loaded: `state`, `cells_age_s`
@@ -289,6 +290,15 @@ class DecisionView(BaseModel):
     # planner.build_plan verbatim
     engine_status: str = "UNKNOWN"     # READY | WAIT | NO TRADE
     summary: Literal["READY", "WAIT", "INVALIDATED", "UNKNOWN"] = "UNKNOWN"
+    # platform plan_state_* keys (append-only, display only): WHICH fact is behind the word. summary_label is what the UI prints:
+    # the same word, except NO TRADE with a stated cause that is not a touched stop (no plan / rejected), which is not "INVALIDATED".
+    summary_label: str = ""
+    plan_code: str | None = None
+    plan_reason: str = ""
+    plan_since: str | None = None
+    plan_since_basis: str | None = None
+    next_plan_at: str | None = None
+    next_plan_note: str = ""
     color: str = ""
     order_type: str | None = None
     entry: float | None = None
@@ -364,6 +374,10 @@ class MarketWatchRow(BaseModel):
     bias: str | None = None
     engine_status: str = "UNKNOWN"
     summary: str = "UNKNOWN"
+    summary_label: str = ""
+    plan_code: str | None = None
+    plan_reason: str = ""
+    plan_since: str | None = None
     direction: str | None = None
     lane_decision: str = "UNKNOWN"
     error: str = ""
