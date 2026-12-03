@@ -43,6 +43,22 @@ WAIT_CONF = {
 
 # "INVALIDATED" is SignalMesh's own word since its planner checks a READY plan against its stop (a plan whose stop
 # was touched by a closed bar): passed through as it is, never shown as UNKNOWN.
+# platform plan_state_* (append-only keys of the decision block). The word the UI prints beside a verdict: the engine's NO TRADE is
+# "no plan" for almost every cause — only a touched stop is INVALIDATED. Without the platform's code the old word stays (never guessed).
+_PLAN_STATE_KEYS = ("plan_state_code", "plan_state_reason", "plan_state_since", "plan_state_since_basis", "next_plan_at", "next_plan_note")
+
+
+def plan_state_of(dec: dict, status: str, shown: str) -> dict:
+    code = dec.get("plan_state_code") if isinstance(dec.get("plan_state_code"), str) else None
+    reason = str(dec.get("plan_state_reason") or "") or str(dec.get("reason") or "")
+    label = shown
+    if code and status == "NO TRADE" and shown == "INVALIDATED":
+        label = "REJECTED" if code == "BRAIN_REJECTED" else "NO PLAN"
+    return {"summary_label": label, "plan_code": code, "plan_reason": reason, "plan_since": dec.get("plan_state_since"),
+            "plan_since_basis": dec.get("plan_state_since_basis"), "next_plan_at": dec.get("next_plan_at"),
+            "next_plan_note": str(dec.get("next_plan_note") or "")}
+
+
 SUMMARY = {"READY": "READY", "WAIT": "WAIT", "NO TRADE": "INVALIDATED", "INVALIDATED": "INVALIDATED"}
 LEVELS_RULE = ("current levels only: the READY plan's levels, else the newest signal with status in (pending, approved, executed) "
                "that is INSIDE the engine's 12h lifecycle (planner.SIGNAL_FRESH_H). An expired signal is history (expired_plan), never a level")
@@ -339,6 +355,7 @@ _BOARD_PLANS_KEYS = ("rule", "cells_rule", "days_floor", "positive", "negative",
 _HISTORY_KEYS = ("rule", "engine", "symbol", "key", "level", "backed_off", "symbol_n", "n", "expectancy", "expectancy_r", "sd",
                  "wins", "losses", "verdict", "population", "authority",
                  "state", "cells_age_s")      # platform 5.206: FRESH | STALE | RECOMPUTING | COMPUTING | COLD | FAILED, and the cells' age
+_ENTRY_STATE_KEYS = ("rule", "state", "price", "entry", "beyond_stop", "r_if_filled", "note")      # platform desk.price_vs_entry
 _VERDICT_KEYS = ("rule", "verdict", "icon", "tone", "why", "ok", "n", "floor", "expectancy_r", "sd_r", "lo_r", "hi_r", "level_pct")
 _BOARD_ROW_KEYS = ("engine", "label", "tf", "key", "structure", "direction", "current", "n", "symbol_n", "backed_off", "level",
                    "expectancy_r", "sd", "wins", "losses", "lo_r", "hi_r", "change", "change_why",
@@ -365,6 +382,7 @@ def lane_cards(desk_payload: dict | None) -> list[LaneCard]:
                             reasons=[str(r) for r in (c.get("reasons") or [])],
                             verdict=str((lane.get("validity") or {}).get("verdict") or ""),
                             structure=c.get("structure"),
+                            entry_state=_only(c.get("entry_state"), _ENTRY_STATE_KEYS),
                             stale_context=_only(c.get("stale_context"), _STALE_KEYS),
                             own_history=_only(lane.get("own_history"), _HISTORY_KEYS),
                             lab_history_applies=hist.get("applies_to_lane") if isinstance(hist.get("applies_to_lane"), bool) else None,
@@ -522,18 +540,20 @@ def decision_view(provider_name: str, symbol: str, snap_payload: dict, signals: 
     # STALE-DATA GUARD (terminal, display): the verdict is the engine's own word and is never upgraded. It is DOWNGRADED in one
     # case only — the engine says READY while its candles are not LIVE. A READY on old candles is not shown as ready.
     shown = SUMMARY.get(status, "UNKNOWN")
+    ps = plan_state_of(dec, status, shown)
     cfr = freshness.get("candles")
     if status == "READY" and cfr is not None and cfr.state != "LIVE":
         shown = "INVALIDATED"
         guard = f"TERMINAL GUARD — the engine says READY but its candles are {cfr.state}: a plan on data that is not live is not shown as ready"
         inval.insert(0, guard)
+        ps = {**ps, "summary_label": "INVALIDATED", "plan_code": "TERMINAL_GUARD", "plan_reason": guard}
         sides = {k: SideState(side=k, state="INVALID", reason=guard, lane=v.lane) for k, v in sides.items()}
     ladder = ((snap_payload.get("levels") or {}).get("ladder")) or []
     return DecisionView(
         symbol=symbol, decimals=decimals_for(symbol, market.get("last_close")),
         provenance=_prov(provider_name, snap_payload), session=str(meta.get("session") or ""),
         exchanges=meta.get("exchanges") or [],
-        engine_status=status, summary=shown, color=str(dec.get("color") or ""),
+        engine_status=status, summary=shown, **ps, color=str(dec.get("color") or ""),
         order_type=dec.get("order_type"), entry=dec.get("entry"), sl=dec.get("sl"), tp1=dec.get("tp1"),
         tp2=dec.get("tp2"), rr1=dec.get("rr1"), rr2=dec.get("rr2"), grade=dec.get("grade"), score=dec.get("score"),
         reason=str(dec.get("reason") or ""), why=[str(w) for w in dec.get("why") or []],
@@ -573,15 +593,19 @@ def market_watch_row(symbol: str, candles_1m: dict | None, snap_payload: dict | 
         direction = str(dec["order_type"]).split()[0]
     lane = lane_state(desk_payload) if desk_payload else LaneState()
     shown = SUMMARY.get(status, "UNKNOWN")
+    ps = plan_state_of(dec, status, shown)
     if status == "READY" and (error or fresh.state != "LIVE"):       # the same guard as the decision panel: READY needs a live price
         shown, direction = "INVALIDATED", None
+        ps = {**ps, "summary_label": "INVALIDATED", "plan_code": "TERMINAL_GUARD",
+              "plan_reason": f"the engine says READY but the price is not live ({error or fresh.state}) — not shown as ready"}
     return MarketWatchRow(symbol=symbol, decimals=decimals_for(symbol, price), price=price, price_ts=ts, bar_close_ts=close_ts,
                           market_status=market_status_of(candles_1m) or market_status_of(snap_payload),
                           retired=retired_of(candles_1m) or retired_of(snap_payload),
                           price_tf="1m", age_min=fresh.age_min, since_close_min=since_close, freshness=fresh, source=source,
                           source_kind=kind, source_warning=warn,
                           change_pct=market.get("session_change_pct"), bias=market.get("validated_bias"),
-                          engine_status=status, summary=shown, direction=direction,
+                          engine_status=status, summary=shown, summary_label=ps["summary_label"], plan_code=ps["plan_code"],
+                          plan_reason=ps["plan_reason"], plan_since=ps["plan_since"], direction=direction,
                           lane_decision=lane.decision, error=error)
 
 

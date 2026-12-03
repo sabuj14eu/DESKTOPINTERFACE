@@ -1,4 +1,4 @@
-import type { BarRef } from '../api/types';
+import type { BarRef, EntryState } from '../api/types';
 
 // THE SIMPLE TRADE CARD (Shyam, 2 Dec: "show ENTRY, STOP LOSS and TAKE PROFIT so simply that a five-year-old understands").
 // ONE card for every place a trade idea with levels is shown: every study, the v18 card, the Fibonacci plan, SignalMesh's
@@ -29,6 +29,10 @@ export interface SimpleTrade {
   life?: TradeLife;
   /** the plain sentence saying the idea is not proven; null = the data says nothing about proof (see the release note) */
   unproven?: string | null;
+  /** the order type the plan carries (e.g. "SELL LIMIT"), and the platform's own price-vs-entry word for it (desk.price_vs_entry).
+   *  Both optional: without them the card behaves exactly as before. */
+  orderType?: string | null;
+  entryState?: EntryState | null;
 }
 
 export const NOT_GIVEN = 'not given';
@@ -162,6 +166,14 @@ export function tradeModel(t: SimpleTrade): TradeModel {
       : (now == null ? `Wait for the price to reach ${P(lo)}, then ${act}.` : Math.abs(now - lo) < tick ? `The price is at the entry now (${P(lo)}): ${act}.`
         : `Wait for the price to ${now > lo ? 'come down' : 'go up'} to ${P(lo)}, then ${act}.`);
     sentence = `${how} ${out} ${take}`;
+    // A LIMIT whose entry the price has already passed would fill at once: it is not a pullback any more.
+    const lim = /LIMIT/i.test(t.orderType ?? '');
+    const past = t.entryState?.state === 'PAST' || (lim && now != null && (t.side === 'SELL' ? now >= lo : now <= hi));
+    if (past && (lim || t.entryState?.state === 'PAST') && t.entryState?.state !== 'AHEAD') {
+      const beyond = t.entryState?.beyond_stop ? ' The price is also already beyond the stop loss.' : '';
+      const r = t.entryState?.r_if_filled;
+      sentence = `Do nothing. The price has already passed the entry ${zone ? `zone (${P(lo)} to ${P(hi)})` : P(lo)}${now != null ? `: it is ${P(now)} now` : ''}. A ${(t.orderType || `${t.side} LIMIT`).toLowerCase()} placed now would fill at once. This is not a pullback any more: do not place it.${beyond}${r != null ? ` Had it filled at the entry it would be ${Math.abs(r).toFixed(2)} times what you risk ${r >= 0 ? 'in profit' : 'in loss'} now.` : ''}`;
+    }
   }
   return { side: t.side, rows, nowLine, lose, win, ratio, sentence, unproven: t.unproven ?? null, inOrder: order, loss, wins };
 }

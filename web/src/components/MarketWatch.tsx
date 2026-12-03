@@ -26,8 +26,9 @@ export default function MarketWatch({ rows, instruments, selected, onSelect, err
                 {r.feed_state && r.feed_state !== 'LIVE' && <div className={`feedword ${r.feed_state === 'MARKET QUIET' || r.feed_state === 'MARKET CLOSED' || r.feed_state === 'NO NEW BARS' || r.feed_state === 'RETIRED' ? 'dim' : 'bad'}`} title={r.feed_note} data-testid={`feed-${r.symbol}`}>{r.feed_state === 'MARKET QUIET' ? 'MARKET QUIET (inferred) · last price, not live' : r.feed_state === 'MARKET CLOSED' ? `MARKET CLOSED${r.market_status?.reopens_in ? ` · reopens in ${r.market_status.reopens_in}` : ''} · last price, not live` : r.feed_state === 'NO NEW BARS' ? 'NO NEW BARS · old price, not live' : r.feed_state === 'RETIRED' ? `RETIRED${r.retired?.since ? ` ${r.retired.since.slice(0, 10)}` : ''} · old price, not live` : r.feed_state}</div>}</td>
               <td className={`mono ${r.change_pct == null ? 'dim' : r.change_pct >= 0 ? 'good' : 'bad'}`} style={{ textAlign: 'right' }} title={r.change_basis}>{pct(r.change_pct)}</td>
               <td>
-                <span className={`pill ${toneOf(r.summary)}`} title="SignalMesh plan state — not execution readiness">{r.summary}</span>
+                <span className={`pill ${r.summary_label === 'NO PLAN' ? 'muted' : toneOf(r.summary)}`} data-testid={`plan-${r.symbol}`} title={`SignalMesh plan state — not execution readiness${r.plan_code ? ` · ${r.plan_code}` : ''}`}>{r.summary_label || r.summary}</span>
                 {r.direction && <div className={toneOf(r.direction)} style={{ fontSize: 10, fontWeight: 700 }}>{r.direction}</div>}
+                {r.plan_reason && r.summary !== 'READY' && <div className="dim" style={{ fontSize: 10, maxWidth: 220, whiteSpace: 'normal' }} data-testid={`plan-reason-${r.symbol}`} title={`${r.plan_reason}${r.plan_since ? ` · since ${r.plan_since}` : ''}`}>{r.plan_reason.length > 80 ? `${r.plan_reason.slice(0, 78)}…` : r.plan_reason}</div>}
                 {r.error && <div className="bad" style={{ fontSize: 10 }}>ERR</div>}
               </td>
             </tr>

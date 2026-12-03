@@ -169,3 +169,40 @@ def test_pine_words_pass_through_verbatim_and_only_when_sent():
     s = signal_ref({"signal_id": "P", "symbol": "GOLD", "status": "approved", "created_at": datetime.now(timezone.utc).isoformat(),
                     "raw_payload": raw, "market_structure": "LH/LL"}, 12)
     assert s.pine["trend"] == "DOWN" and s.market_structure == "LH/LL"
+
+
+# ---- the Plan column's word: NO TRADE is "no plan" for almost every cause (platform plan_state_* keys) ----
+def _snap_with(status, **plan_state):
+    snap = json.loads(json.dumps(load("snapshot_gold")))
+    snap["snapshot"]["decision"]["status"] = status
+    snap["snapshot"]["decision"].update(plan_state)
+    return snap
+
+
+def test_no_trade_with_cause_is_no_plan_not_invalidated_and_carries_the_reason():
+    snap = _snap_with("NO TRADE", plan_state_code="BIAS_UNKNOWN", plan_state_reason="bias unknown — no zone, no plan", plan_state_since=None)
+    dv = decision_view("fixture", "GOLD", snap, [])
+    assert dv.summary == "INVALIDATED"                      # the engine verdict word is untouched (contract Literal, pinned elsewhere)
+    assert dv.summary_label == "NO PLAN" and dv.plan_code == "BIAS_UNKNOWN" and "bias unknown" in dv.plan_reason
+    row = market_watch_row("GOLD", None, snap, None)
+    assert row.summary == "INVALIDATED" and row.summary_label == "NO PLAN" and row.plan_reason == dv.plan_reason
+
+
+def test_only_a_touched_stop_keeps_the_word_invalidated():
+    snap = _snap_with("INVALIDATED", plan_state_code="STOP_TOUCHED", plan_state_reason="price went through the stop", plan_state_since="2026-12-03T16:02:00+00:00")
+    dv = decision_view("fixture", "GOLD", snap, [])
+    assert dv.summary_label == "INVALIDATED" and dv.plan_since == "2026-12-03T16:02:00+00:00"
+    rej = decision_view("fixture", "GOLD", _snap_with("NO TRADE", plan_state_code="BRAIN_REJECTED", plan_state_reason="brain rejected"), [])
+    assert rej.summary_label == "REJECTED"
+
+
+def test_old_platform_without_the_keys_keeps_the_old_word_and_shows_the_engine_reason():
+    snap = _snap_with("NO TRADE")
+    snap["snapshot"]["decision"]["reason"] = "no setup — conditions not met this session"
+    dv = decision_view("fixture", "GOLD", snap, [])
+    assert dv.summary_label == "INVALIDATED" and dv.plan_code is None and dv.plan_reason == "no setup — conditions not met this session"
+
+
+def test_ready_on_dead_candles_is_still_invalidated_with_the_guard_reason():
+    row = market_watch_row("GOLD", None, _snap_with("READY", order_type="BUY LIMIT"), None, error="candles: down")
+    assert row.summary == "INVALIDATED" and row.summary_label == "INVALIDATED" and row.plan_code == "TERMINAL_GUARD" and "not live" in row.plan_reason
