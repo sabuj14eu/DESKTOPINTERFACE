@@ -36,7 +36,7 @@ export function Flag({ currency }: { currency: string }) {
 /** `coverage` = the adapter's counted actual_coverage. `spell` (the card) also prints what a NONE dash means; the table keeps the dash and says it once, above. */
 export function Figure({ e, field, now, coverage, spell }: { e: CalEvent; field: 'actual' | 'forecast' | 'previous'; now: number; coverage?: ActualCoverage; spell?: boolean }) {
   const f = figure(e, field, now, coverage);
-  return <b className={f.unknown ? 'dim' : 'mono'} title={f.title} data-testid={`event-${field}`}>{f.text}{spell && f.note ? ` ${f.note}` : ''}</b>;
+  return <b className={f.unknown ? 'dim' : 'mono'} title={f.title} data-testid={`event-${field}`}>{f.text}{spell && f.note ? (f.note.startsWith('(') ? ` ${f.note}` : ` · ${f.note}`) : ''}</b>;
 }
 
 /** The switch and the two filters, for the chart toolbar. */

@@ -195,3 +195,36 @@ def test_actual_coverage_on_the_fixture_and_when_the_calendar_was_not_read(clien
         raise ProviderError("SignalMesh unreachable: ConnectError", state="DOWN")
     d = _with(monkeypatch, client, down)
     assert (d["actual_coverage"], d["actuals_seen"], d["released_count"]) == ("UNKNOWN", 0, 0)
+
+
+# ---- MT5 actuals (platform: mt5-calendar-v1, NEW keys only) ----------------------------------------------------------------
+
+MT5_ROW = {"source": "mt5", "mt5_value_id": "9001", "title": "CPI m/m", "mt5_event_name": "CPI m/m", "currency": "USD", "impact": "high",
+           "event_time": "2026-12-04T13:30:00+00:00", "epoch": 1796391000, "actual": "3.2", "forecast": "3.0", "previous": "2.9", "revised_previous": None,
+           "actual_state": "RECEIVED", "unit": "PERCENT", "multiplier": "NONE", "clock_status": "AGREE", "received_at": "2026-12-04T13:31:00+00:00", "age_s": 60}
+MT5_BLOCK = {"rule": "mt5-calendar-v1", "source": "mt5", "state": "FRESH", "last_push_at": "2026-12-04T13:35:00+00:00", "last_push_age_min": 2,
+             "max_age_min": 30, "values_in_window": 2, "matched": 1, "unmatched": 1, "unverified_clock_in_last_push": 0, "note": "x", "fault": ""}
+
+
+def test_mt5_keys_pass_through_untouched_and_the_feeds_actual_is_not_filled(client, monkeypatch):
+    real = routes.provider().news_calendar(168, 168)
+    rows = [dict(real["events"][0], actual=None, mt5_actual=MT5_ROW)] + real["events"][1:]
+    raw = {**real, "events": rows, "mt5": MT5_BLOCK, "mt5_events": [dict(MT5_ROW, mt5_value_id="9002", title="Nonfarm Payrolls")]}
+    d = _with(monkeypatch, client, lambda b, a: raw)
+    assert d["events"][0]["mt5_actual"] == MT5_ROW and d["events"][0]["actual"] is None, "the feed's own actual is never filled in from MT5"
+    assert d["mt5"] == MT5_BLOCK and d["mt5_events"][0]["title"] == "Nonfarm Payrolls"
+    assert d["actual_coverage"] in ("SOME", "NONE", "UNKNOWN")                       # still counted from the FEED's own actuals only
+
+
+def test_an_older_platform_without_the_mt5_keys_gives_none_and_an_empty_list(client, monkeypatch):
+    real = routes.provider().news_calendar(168, 168)
+    assert "mt5" not in real
+    d = _with(monkeypatch, client, lambda b, a: real)
+    assert d["mt5"] is None and d["mt5_events"] == []
+    assert not any("mt5_actual" in e for e in d["events"])
+
+
+def test_malformed_mt5_keys_are_dropped_not_passed_on(client, monkeypatch):
+    real = routes.provider().news_calendar(168, 168)
+    d = _with(monkeypatch, client, lambda b, a: {**real, "mt5": "nope", "mt5_events": {"a": 1}})
+    assert d["mt5"] is None and d["mt5_events"] == []
