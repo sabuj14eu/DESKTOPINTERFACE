@@ -9,7 +9,19 @@ export interface CalEvent {
   // platform 5.244, optional: SignalMesh's macro engine's reading of the OFFICIAL series for this exact release (US indicators it tracks only).
   // Beside the feed's `actual`, never in place of it. Absent = the engine has none for this row.
   official_actual?: { value: number; unit?: string; source?: string; period?: string | null; indicator?: string } | null;
+  // platform mt5-calendar-v1, optional, NEW key: MT5's own calendar values for this event, matched by the platform only when it was
+  // certain (currency + time + name). Beside the feed's strings, never in place of them. Absent = no certain MT5 match.
+  mt5_actual?: Mt5Value | null;
 }
+/** One MT5 calendar value as the platform hands it over. Every figure is a string as MT5 reported it; null = MT5 had none
+ *  (not released / not received) — never zero. `unit` / `multiplier` are MT5's own enum names (PERCENT, THOUSAND, NONE, ...). */
+export interface Mt5Value {
+  source: 'mt5'; mt5_value_id: string; title: string; mt5_event_name: string; currency: string; impact: string; importance?: string;
+  event_time: string; epoch: number; actual: string | null; forecast: string | null; previous: string | null; revised_previous: string | null;
+  actual_state?: 'RECEIVED' | 'NOT_RECEIVED'; unit?: string; multiplier?: string; clock_status?: string; received_at: string; age_s?: number;
+}
+export interface Mt5Block { state: 'NEVER' | 'FRESH' | 'STALE' | 'UNKNOWN'; last_push_at?: string | null; last_push_age_min?: number | null; max_age_min?: number;
+  values_in_window?: number; matched?: number; unmatched?: number; unverified_clock_in_last_push?: number; fault?: string }
 export interface CalendarData {
   state: 'OK' | 'NOT_BUILT' | 'NOT_READ'; rule: string; platform_rule?: string | null; symbol: string | null; read_at: string; is_fixture: boolean;
   as_of?: string | null; from?: string | null; to?: string | null; hours_back: number; hours_ahead: number; events: CalEvent[]; count: number;
@@ -18,6 +30,9 @@ export interface CalendarData {
   // counted by the adapter from this answer (routes.actual_coverage): how many RELEASED events carry an actual at all.
   // SOME = at least one · NONE = five or more released and not one actual · UNKNOWN = too few released events to say (or an older adapter)
   actuals_seen?: number; released_count?: number; actual_coverage?: ActualCoverage; actual_coverage_rule?: string;
+  // platform mt5-calendar-v1 (NEW keys, passed on by the adapter; null / [] from an older platform): the push state and the MT5 values
+  // the platform could not tie to a feed event with certainty — shown only under their own MT5 name.
+  mt5?: Mt5Block | null; mt5_events?: Mt5Value[];
 }
 export type ActualCoverage = 'SOME' | 'NONE' | 'UNKNOWN';
 export type ImpactFilter = 'all' | 'high';
@@ -131,16 +146,60 @@ export function officialFigure(e: CalEvent): { text: string; title: string } | n
   return { text: `${num}${o.unit ?? ''} (${who})`,
     title: `NOT the feed's figure — the feed sent no actual. SignalMesh's reading of the official series ${o.source}${o.indicator ? ` for ${o.indicator}` : ''}, for this exact release. Computed from the series, so the last digit can differ from the headline.` };
 }
+// ── MT5 values (platform mt5-calendar-v1). Source label "MT5" on every figure; the age is the time since the platform stored it.
+const MT5_MULT: Record<string, string> = { THOUSAND: 'K', MILLION: 'M', BILLION: 'B', TRILLION: 'T' };
+const mt5Suffix = (m: Mt5Value) => `${String(m.unit ?? '').toUpperCase() === 'PERCENT' ? '%' : ''}${MT5_MULT[String(m.multiplier ?? '').toUpperCase()] ?? ''}`;
+const mt5Has = (v: string | null | undefined): v is string => v !== null && v !== undefined && String(v).trim() !== '';
+/** "8 min ago" — from the platform's own received_at against this screen's clock (age_s only when the stamp is unreadable). */
+export function mt5Age(m: Mt5Value, nowSec: number): string {
+  const t = Date.parse(m.received_at);
+  const sec = Number.isFinite(t) ? Math.max(0, nowSec - t / 1000) : typeof m.age_s === 'number' ? m.age_s : NaN;
+  return Number.isFinite(sec) ? `${span(sec)} ago` : 'age UNKNOWN';
+}
+/** MT5's value for one field of an event, with its source label and age, or null. null = MT5 has none (never zero). An ACTUAL is
+ *  taken only for a released event: MT5 cannot have the result of a release that has not happened. */
+export function mt5Figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', nowSec: number): { text: string; title: string; unknown: false; age: string } | null {
+  const m = e.mt5_actual; if (!m || m.source !== 'mt5') return null;
+  const v = m[field]; if (!mt5Has(v)) return null;
+  if (field === 'actual' && !isReleased(e, nowSec)) return null;
+  const age = mt5Age(m, nowSec);
+  const rev = field === 'previous' && mt5Has(m.revised_previous) ? ` MT5 also reports it revised to ${m.revised_previous}.` : '';
+  return { text: `${v}${mt5Suffix(m)} (MT5)`, age, unknown: false,
+    title: `NOT the feed's figure — MT5's own economic calendar, event "${m.mt5_event_name || m.title}", stored by SignalMesh ${age} (clock ${m.clock_status || 'UNKNOWN'}).${rev}` };
+}
+/** The one line the table prints about the MT5 push when it is not FRESH (never / stale / unreadable), or when rows were held back for an
+ *  unverified clock; '' when there is nothing to say or the platform sent no MT5 block (an older platform). */
+export function mt5Line(d: Pick<CalendarData, 'state' | 'mt5'> | null | undefined): string {
+  const b = d?.mt5; if (!d || d.state !== 'OK' || !b) return '';
+  if (b.state === 'NEVER') return 'MT5 calendar: the Windows box has never pushed its calendar values — Actual from MT5 is UNKNOWN here, not zero.';
+  if (b.state === 'STALE') return `MT5 calendar: last push ${b.last_push_age_min ?? '?'} min ago (older than ${b.max_age_min ?? 30} min) — a missing MT5 Actual may simply not have arrived.`;
+  if (b.state !== 'FRESH') return `MT5 calendar: state ${b.state}${b.fault ? ` (${b.fault})` : ''} — nothing from MT5 is shown.`;
+  const u = b.unverified_clock_in_last_push ?? 0;
+  return u > 0 ? `MT5 calendar: ${u} value(s) were held back because their clock could not be verified against the broker calendar.` : '';
+}
+/** MT5 values the platform could NOT tie to a feed event with certainty, inside the table's window (24 h back, 7 days ahead), oldest first. */
+export function mt5OwnRows(d: Pick<CalendarData, 'state' | 'mt5_events'> | null | undefined, nowSec: number): Mt5Value[] {
+  if (!d || d.state !== 'OK' || !Array.isArray(d.mt5_events)) return [];
+  return d.mt5_events.filter((m) => m && m.source === 'mt5' && Number.isFinite(m.epoch) && m.epoch >= nowSec - 24 * 3600 && m.epoch <= nowSec + 7 * 24 * 3600)
+    .sort((a, b) => a.epoch - b.epoch);
+}
+
 /** One figure of the card or the table: the feed's string exactly as sent; null is "—" with a title that says what the dash means.
  *  `coverage` is the adapter's counted actual_coverage; only NONE changes anything, and only for a released event's actual. */
 export function figure(e: CalEvent, field: 'actual' | 'forecast' | 'previous', nowSec: number, coverage?: ActualCoverage): { text: string; title: string; unknown: boolean; note?: string } {
   const v = e[field];
   if (v !== null && v !== undefined && String(v) !== '') return { text: String(v), title: "the feed's own string, as sent", unknown: false };
+  // the feed has none: MT5's own value (labelled, with its age) comes next, then — for an actual — the official series figure
+  const mt5 = mt5Figure(e, field, nowSec);
+  if (mt5) return { text: mt5.text, title: mt5.title, unknown: false, note: mt5.age };
   if (field === 'actual') {
     if (!isReleased(e, nowSec)) return { text: '—', title: NOT_YET_TITLE, unknown: true };
     const off = officialFigure(e);
     if (off) return { ...off, unknown: false };
-    return coverage === 'NONE' ? { text: '—', title: NOT_SENT_TITLE, unknown: true, note: NOT_SENT_NOTE } : { text: '—', title: NO_ACTUAL_TITLE, unknown: true };
+    // MT5 was asked for this event and has no actual yet: say so, beside the old words (they stay true of the feed)
+    const mt5None = e.mt5_actual?.source === 'mt5' ? ' · MT5 has none for it yet (not released / not received)' : '';
+    return coverage === 'NONE' ? { text: '—', title: NOT_SENT_TITLE + (mt5None ? ' MT5 has none for it yet either. Not zero.' : ''), unknown: true, note: NOT_SENT_NOTE + mt5None }
+      : { text: '—', title: NO_ACTUAL_TITLE + (mt5None ? ' MT5 has none for it yet either.' : ''), unknown: true, ...(mt5None ? { note: mt5None.slice(3) } : {}) };
   }
   return { text: '—', title: UNKNOWN_TITLE, unknown: true };
 }

@@ -880,7 +880,7 @@ CALENDAR_ACTUALS_RULE = ("actual_coverage is COUNTED from this answer, never ass
                          "SOME = at least one released event carries a non-empty actual; "
                          f"NONE = {CALENDAR_ACTUALS_MIN_RELEASED} or more released events and not one carries an actual (this feed has sent none in this window); "
                          f"UNKNOWN = fewer than {CALENDAR_ACTUALS_MIN_RELEASED} released events — too few to say. A missing actual is UNKNOWN, never zero; the feed's `actual` is never filled in. "
-                         "A row's separate `official_actual` (platform 5.244) is SignalMesh's reading of the official series, counted nowhere here")
+                         "A row's separate `official_actual` (platform 5.244) and `mt5_actual` (mt5-calendar-v1) are other sources' readings, counted nowhere here")
 
 
 def actual_coverage(events: list[dict], now_epoch: float) -> dict:
@@ -907,7 +907,8 @@ def calendar(symbol: str = "", hours_back: int = 168, hours_ahead: int = 168):
     base = {"rule": CALENDAR_RULE, "symbol": sym or None, "hours_back": back, "hours_ahead": ahead, "read_at": _now(), "is_fixture": provider().is_fixture,
             "events": [], "count": 0, "calendar": {"state": "UNKNOWN", "age_min": None, "max_age_min": None, "last_post_at": None, "source": None},
             "calendar_fresh": False, "empty_means": "UNKNOWN", "maybe_truncated": False,
-            "actuals_seen": 0, "released_count": 0, "actual_coverage": "UNKNOWN", "actual_coverage_rule": CALENDAR_ACTUALS_RULE}
+            "actuals_seen": 0, "released_count": 0, "actual_coverage": "UNKNOWN", "actual_coverage_rule": CALENDAR_ACTUALS_RULE,
+            "mt5": None, "mt5_events": []}
     try:
         got = _calendar_raw(back, ahead)
     except ProviderError as exc:
@@ -934,6 +935,10 @@ def calendar(symbol: str = "", hours_back: int = 168, hours_ahead: int = 168):
             "calendar_fresh": fresh, "empty_means": "NO_EVENTS_IN_WINDOW" if fresh else "UNKNOWN",
             "maybe_truncated": len(raw["events"]) >= CALENDAR_ROW_CAP,
             "official": raw.get("official") if isinstance(raw.get("official"), dict) else None,
+            # platform mt5-calendar-v1, NEW keys: MT5's own calendar values (source "mt5"), beside the feed's and never in place of it.
+            # Passed on as sent; a malformed key is dropped (None / []), an older platform has none. Not counted into actual_coverage.
+            "mt5": raw.get("mt5") if isinstance(raw.get("mt5"), dict) else None,
+            "mt5_events": [m for m in raw["mt5_events"] if isinstance(m, dict)] if isinstance(raw.get("mt5_events"), list) else [],
             "note": note, "platform_note": raw.get("note")}
 
 
