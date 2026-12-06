@@ -12,7 +12,7 @@ import PatternReport, { PatternMethod } from './PatternReport';
 import { priceNowOf } from './SimpleTradeCard';
 import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
-import { NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PLAN_LEVELS, PatternPrimitive, buildPatternShapes, type PatternData, type PatternId } from '../patterns';
+import { FINISHED_LABEL, NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PLAN_LEVELS, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
 import V18Panels from './V18Panels';
 import EventMarks, { EventControls, useCalendar } from './EventMarks';
 import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
@@ -69,6 +69,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const [stData, setStData] = useState<PatternData | null>(null);
   const [stErr, setStErr] = useState('');
   const [stMethod, setStMethod] = useState(false);
+  const [stFinished, setStFinished] = useState(loadFinished);
   const stPrim = useRef<PatternPrimitive | null>(null);
   const stCounts = useRef({ ...NO_COUNTS });
   // chart read (a read of closed bars, not a signal, not stored): on/off lives in `indicators`, its data comes from /chart-read
@@ -286,10 +287,10 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   }, [symbol, tf, stOn]);
   useEffect(() => {
     const ok = !!stOn && series && series.symbol === symbol && series.tf === tf && series.candles.length > 0 && stData && stData.symbol === symbol && stData.tf === tf;
-    const { shapes, counts } = ok ? buildPatternShapes((id) => stOn.split(',').includes(id), stData) : { shapes: [], counts: { ...NO_COUNTS } };
+    const { shapes, counts } = ok ? buildPatternShapes((id) => stOn.split(',').includes(id), stData, { finished: stFinished }) : { shapes: [], counts: { ...NO_COUNTS } };
     stCounts.current = counts;
     stPrim.current?.set(shapes, ok ? series!.candles.map((k) => k.time) : [], TF_SEC[tf] ?? 900);
-  }, [stOn, stData, series, symbol, tf]);
+  }, [stOn, stData, series, symbol, tf, stFinished]);
 
   // CHART READ — loaded only while switched on; closed bars only, so a slow poll is enough
   useEffect(() => {
@@ -557,6 +558,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{CHART_READ_NOTE}</div>
             <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
             {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
+            <label title={FINISHED_LABEL} style={{ marginTop: 4 }}><input type="checkbox" data-testid="st-finished" checked={stFinished} onChange={(e) => { saveFinished(e.target.checked); setStFinished(e.target.checked); }} /> <span className="dim">finished plans too (faded)</span></label>
+            <div className="dim" style={{ fontSize: 10, maxWidth: 300 }} data-testid="st-valid-note">{stFinished ? 'finished plans are drawn faded' : 'valid only: a finished plan leaves the chart; it stays in the table and the Forecast Journal'}</div>
             <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, and when">ⓘ method</button></div>
             <div className="muted" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }} data-testid="plan-legend" title={PLAN_LEGEND}>study plans (hypothetical) — the same in every study:{' '}
               {PLAN_LEVELS.map((l) => <b key={l.name} style={{ color: l.hex, marginRight: 6 }} data-testid={`plan-level-${l.name.replace(/ /g, '-')}`}>┅ {l.name}</b>)}

@@ -5,6 +5,85 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.28.0 — 2026-12-06
+
+### Changes
+
+- **Market watch is short** (Shyam: "too much text … need short"). A row is one line — bias mark, symbol, price, change,
+  plan and side. A price that is not live is grey and carries one short word under it (`CLOSED · opens 5h 31m`, `QUIET`,
+  `STALE 42m`, `NO NEW BARS`, `FEED STALE` …): never a bare number. Every sentence the old row printed is the hover text
+  of its cell, and the `detail` button in the title brings the old rows back (remembered in the browser).
+- **A study's plan leaves the chart when it is over** (Shyam: "show until valid, if not valid then disappear"). Target,
+  stop, expired, invalidated, entry already passed: no faded lines and no small result mark any more. Nothing is deleted —
+  every finished plan stays in the study's table and in the Forecast Journal, losers like winners. The indicators menu
+  has "finished plans too (faded)" for the old picture.
+- **Telegram notices from the Terminal** (Shyam: "telegram message from V18 indicator and zigzag buy sell"). One line
+  for a NEW, LIVE v18.12 PULLBACK / SMART SCALP fire and for a ZigZag BUY / SELL LIMIT plan, starting
+  `WATCH ONLY - NOT TRADED`. **OFF until the box's `.env` holds a bot token and a chat id.** Not sent on a real
+  Telegram chat from this window: NOT TESTED against Telegram itself.
+
+**Market watch — short view (display only)**
+
+- `web/src/components/MarketWatch.tsx`: SHORT is the default; `detail` (button `watch-density`, `localStorage smt.watch.detail`)
+  renders the 2.27.0 row unchanged. `shortState(row)` picks the one word: the terminal's `feed_state` first (MARKET CLOSED →
+  `CLOSED · opens <reopens_in>`, MARKET QUIET → `QUIET`, NO NEW BARS, RETIRED: grey; any other word that is not LIVE: red),
+  else SignalMesh's freshness word with the bar's age when it is not LIVE / FRESH. Live and fresh = no word.
+- Bias: ▲ bullish, ▼ bearish, – neutral, **? when it is not known** (UNKNOWN is not a direction). A source that is not the
+  MT5 reporter is named beside the symbol (BRIDGE / NOT MT5 / FIXTURE / SOURCE UNSTATED); the MT5 reporter is the hover text.
+- The plan reason (2.27.0) is the Plan cell's hover text in SHORT, written out in DETAIL, and still printed as "Why" on
+  the symbol page. No adapter change, no key added or removed.
+- Tests: `web/src/__tests__/marketWatchShort.test.tsx` (5); `planStateReason.test.tsx` now reads the DETAIL view.
+
+**Valid only — finished plans leave the chart (display only)**
+
+- `web/src/patterns.ts`: `buildPatternShapes(on, data, { finished })`. The chart passes `finished: false` unless the menu box
+  `st-finished` is ticked (`localStorage smt.studies.finished`). With it off: Fibonacci plan result marks, a plan whose entry
+  had passed, an INVALIDATED Fibonacci set, a finished Wolfe wave, finished swing-setup marks, finished ZigZag plan marks and
+  finished marks of the four strategies are not drawn. Open plans, the ZigZag line and pivots, Elliott, anchored VWAP and the
+  volume profile are drawn exactly as before (a test compares shape for shape).
+- The function's own default is the old picture, so every existing test is unchanged. The recorder, the journal and every
+  study's rules are untouched: a plan is over by the adapter's own `done`, never by a rule of the screen.
+- Tests: `web/src/__tests__/validOnly.test.tsx` (14).
+- NOT COVERED: the SMC overlays and the v18 indicator's own drawings have no "plan is over" state and are unchanged.
+
+**Telegram notices (telegram-notice-v1)**
+
+- New module `adapter/signalmesh_terminal/telegram.py`. The two recorders tell it about a row they have just written for the
+  FIRST time (`on_new` callbacks in `recorder.run_once` and `v18/service.record_pass`); a listener's failure is logged and
+  never changes a pass. `v18/`, `journal.py` and `brokers/` still hold no network code (their tests are unchanged).
+- **Sent:** v18 PULLBACK and SMART_SCALP of ONE population (`SMT_TELEGRAM_V18_POPULATION`, default `v18.12`; v18.13 fires on
+  the same bars, so two populations would be two messages for one fire) and Forecast Journal modules named in
+  `SMT_TELEGRAM_JOURNAL_MODULES` (default `zigzag-pullback`).
+- **Never sent:** BACKFILL; a fire whose bar closed more than one bar of its timeframe ago, or more than 30 minutes ago
+  (counted TOO_OLD — a stale signal is not a current opportunity); a row the store already held (a restart cannot send a
+  fire twice); more than 50 waiting lines (counted, never flooded).
+- **One line per fire:** the key is sender + population / module + signal id + symbol + timeframe. One Pine id on two symbols
+  is two lines; the same fire twice is one.
+- **The line:** `WATCH ONLY - NOT TRADED` · what fired · symbol, timeframe, grade, RR · Entry / SL · TP1 / TP2 (the fire's own
+  values, reformatted, never recalculated) · `bar closed HH:MM UTC · sent N min after` · the id and the engine.
+- **DELIVERED = Telegram answered ok with a message id.** Anything else is FAILED with Telegram's reason; a wrong token or
+  chat (400 / 401 / 403 / 404) is not repeated, a network fault is retried twice inside the fire's window.
+- **Secrets:** `SMT_TELEGRAM_BOT_TOKEN` and `SMT_TELEGRAM_CHAT_ID` live in the box's `.env` only. Neither is logged, returned
+  by a route, or left in an error text (scrubbed; a test feeds both through an exception). `urllib` is used on purpose: it
+  writes no request line to a log.
+- **Seen on screen:** Toolbox → System Health → Telegram (state, what is switched on, delivered / failed / too old, the
+  newest lines with Telegram's message id), from `GET /api/terminal/system` → `telegram`. Counts restart with the adapter.
+- **Prove it on the box:** `scripts/telegram_test.sh` sends one line that says `TEST - NOT A SIGNAL` and prints Telegram's verdict.
+- The v18 screens said "nothing is sent"; they now say "no order is sent" and name the Telegram line.
+- Tests: `adapter/tests/test_telegram.py` (19).
+
+### Outstanding issues
+
+- Not one line has been sent to a real Telegram chat from this window. Whether the terminal's container can reach
+  `api.telegram.org` on the box is NOT KNOWN until `scripts/telegram_test.sh` is run there.
+- A line that could not be delivered inside its window is dropped and counted; it is not kept across a restart of the adapter.
+- The Terminal's v18 port is not proven equal to TradingView (`scripts/v18_parity.py`): a line can come for a fire the Pine
+  did not send, and the Pine can fire where the port does not. The line says "V18 indicator … Terminal v18.12" for that reason.
+- ZigZag's record is small; its line says "performance NOT PROVEN".
+- Platform notes of 6 Dec still open on this side (none built here): `?door=brain` in place of `?system=v18`
+  (`routes.py` `_v18_accounts`), the brain's last three rows under PLAN WAIT, the two-entry scoring of recorded fires,
+  and three joins by signal id alone (see `docs/MESSAGE_TO_PLATFORM_2026-12-06.md`).
+
 ## 2.27.0 — 2026-12-03
 
 ### Changes

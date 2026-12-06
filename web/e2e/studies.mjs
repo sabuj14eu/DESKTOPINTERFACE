@@ -24,6 +24,7 @@ const ids = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing'
 const legend = await p.$$eval('[data-testid=plan-legend] b', (els) => els.map((e) => [e.textContent.replace('┅', '').trim(), getComputedStyle(e).color]));
 ok(JSON.stringify(legend) === JSON.stringify([['entry', 'rgb(241, 245, 249)'], ['stop loss', 'rgb(248, 113, 113)'], ['take profit', 'rgb(74, 222, 128)']]), `the menu shows the three level colours ${JSON.stringify(legend)}`);
 const menu = await p.$$eval('[data-testid=indicator-menu] label', (els) => els.map((e) => [e.querySelector('input')?.getAttribute('data-testid'), e.querySelector('span') ? getComputedStyle(e.querySelector('span')).color : '', e.textContent]));
+await p.check('[data-testid=st-finished]');     // this run checks the colours of the FULL picture; valid-only (the default) is checked in workspace.mjs
 for (const id of ids) await p.check(`[data-testid=ind-${id}]`);
 await p.keyboard.press('Escape');
 await p.waitForSelector('[data-testid=st-report]'); await p.waitForSelector('[data-testid=st-vp-table]'); await p.waitForTimeout(1200);

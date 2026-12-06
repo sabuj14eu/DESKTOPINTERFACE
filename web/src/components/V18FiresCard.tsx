@@ -8,8 +8,8 @@ import SimpleTradeCard, { TOO_OLD, UNPROVEN, lifeOfStatus, sideOf, type PriceNow
 // indicator then is better"). It reads the fire RECORD the server-side recorder writes for every live instrument
 // (GET /api/terminal/v18/latest) — the chart's v18 indicator does not have to be on. It shows, per ENGINE, the newest
 // PULLBACK and SMART SCALP fire. v18.12 (the Pine as it is) and v18.13 (corrected) are two labelled blocks, never merged.
-// It is information: no button here acts on a fire, and nothing is sent anywhere.
-export const V18_CARD_WALL = "Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent.";
+// It is information: no button here acts on a fire, and no order is sent anywhere.
+export const V18_CARD_WALL = "Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, no order is sent.";
 
 const age = (min: number) => (min < 90 ? `${Math.max(0, Math.round(min))} min ago` : min < 2880 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} d ago`);
 const KIND: Record<string, string> = { PULLBACK: 'PULLBACK', SMART_SCALP: 'SMART SCALP' };

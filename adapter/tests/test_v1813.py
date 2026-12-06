@@ -395,7 +395,8 @@ def test_the_collect_routes_default_answer_is_what_it_was(box, monkeypatch):
     # the answer exactly as the route built it before v18.13 existed
     was = {"as_of": "2026-12-01T00:00:00+00:00",
            "wall": ("BROTHER SNIPER v18.12 — the TradingView indicator recalculated by the terminal on SignalMesh's closed bars. "
-                    "A fire is a record of what the Pine's alert() would have sent; this terminal sends it nowhere."),
+                    # 2.28.0: the last clause was "sends it nowhere" — no longer the whole truth once a Telegram notice can go out
+                    "A fire is a record of what the Pine's alert() would have sent; this terminal sends it to no broker, bridge or brain."),
            "engine": "v18.12-terminal-1", "pine_ver": "18.12",
            "live_rule": "LIVE = first recorded within 2 bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled.",
            "state": "OK", "counts": st.counts(),
@@ -496,7 +497,7 @@ def test_the_decision_card_reads_the_record_per_population_and_says_what_it_is(b
     routes.recorder().pass_once()                                             # the journal scores what it saw
     d = c.get("/api/terminal/v18/latest?symbol=gold").json()
     assert d["symbol"] == "GOLD" and d["sends"] == "nothing"
-    assert d["wall"] == "Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent."
+    assert d["wall"] == "Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, no order is sent."
     a, b = d["populations"]
     assert a["label"] == "v18.12 — the Pine as it is" and a["engine"] == "v18.12-terminal-1" and a["fixes"] == [] and a["tradingview_twin"] is True
     assert b["label"] == "v18.13 — corrected (no TradingView twin)" and b["engine"] == "v18.13-terminal-1" and b["fixes"] == FIVE and b["tradingview_twin"] is False

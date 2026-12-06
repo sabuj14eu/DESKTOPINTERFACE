@@ -108,7 +108,17 @@ const f = (v: number, d: number) => v.toFixed(d);
 export type PatternCounts = Record<PatternId, number>;
 export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0, 'st-s-trend': 0, 'st-s-asia': 0, 'st-s-break': 0, 'st-s-range': 0 };
 
-export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternData | null): { shapes: PShape[]; counts: PatternCounts } {
+// VALID ONLY (Shyam, 6 Dec 2026: "all indicator should show until valid, if not valid then disappear"): with
+// `finished: false` a plan that is over (target, stop, expired, invalidated, entry already passed) draws NOTHING on the chart —
+// no faded lines, no small result mark. Nothing is deleted: every finished plan stays in the study's table and in the Forecast
+// Journal, loser and winner alike. `finished: true` (the old picture, and this function's default) also draws them, faded.
+export const FINISHED_KEY = 'smt.studies.finished';
+export const FINISHED_LABEL = 'also show finished plans (faded) — off: a plan leaves the chart when it is over; it stays in the table and the journal';
+export const loadFinished = () => { try { return localStorage.getItem(FINISHED_KEY) === '1'; } catch { return false; } };
+export const saveFinished = (v: boolean) => { try { localStorage.setItem(FINISHED_KEY, v ? '1' : '0'); } catch { /* private window */ } };
+
+export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternData | null, opts: { finished?: boolean } = {}): { shapes: PShape[]; counts: PatternCounts } {
+  const past = opts.finished !== false;
   const shapes: PShape[] = []; const counts = { ...NO_COUNTS };
   const add = (s: PShape) => { shapes.push(s); counts[s.study as PatternId]++; };
   if (!d || d.state !== 'OK') return { shapes, counts };
@@ -137,7 +147,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     }
   }
   const fb = d.fib;
-  if (on('st-fib') && fb && fb.state === 'OK' && fb.a && fb.b && fb.c) {
+  if (on('st-fib') && fb && fb.state === 'OK' && fb.a && fb.b && fb.c && (past || fb.status !== 'INVALIDATED')) {
     const dead = fb.status === 'INVALIDATED';
     poly('st-fib', [fb.a, fb.b, fb.c], C.grey, { dash: [4, 3], faded: dead, width: 1.2 });
     // a Fibonacci extension level is a TARGET: take-profit green in every study; reached = dotted and faded. C is where the set dies: stop red
@@ -151,13 +161,14 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     // outcome; the newest one not finished gets its entry / SL / TP lines up to its expiry. A plan whose entry had already passed when
     // C was confirmed is drawn faded and says so — it is never recorded.
     const { plan: shown, gone } = fibPlanShown(fb.plans);
-    for (const x of fb.plans) if (x !== shown) add({ k: 'mark', study: 'st-fib', t: x.made_bar, p: x.entry, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side === 'LONG', faded: true });
-    if (shown) for (const [name, v] of [['entry', shown.entry], ['SL', shown.sl], ['TP1', shown.tp1], ['TP2', shown.tp2]] as const)
+    if (past) for (const x of fb.plans) if (x !== shown) add({ k: 'mark', study: 'st-fib', t: x.made_bar, p: x.entry, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side === 'LONG', faded: true });
+    if (shown && (past || !gone)) for (const [name, v] of [['entry', shown.entry], ['SL', shown.sl], ['TP1', shown.tp1], ['TP2', shown.tp2]] as const)
       plan('st-fib', name, shown.made_bar, shown.expires_time, v, `${name === 'entry' ? `${shown.word} entry` : name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${shown.status}` : ''}`, gone);
   }
   const w = d.wolfe;
   if (on('st-wolfe') && w) {
-    const p = w.pattern ?? (w.developing ? null : w.last_finished);
+    const p0 = w.pattern ?? (w.developing ? null : w.last_finished);
+    const p = p0 && (past || !p0.done) ? p0 : null;
     if (p) {
       const faded = p.done; const q = p.points; const bull = p.direction === 'BULLISH';
       const at = (a: Pt, b: Pt, t: number) => a.price + (b.price - a.price) * (t - a.time) / (b.time - a.time);
@@ -192,6 +203,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     // the newest still-open one also gets its entry / SL / TP lines up to its expiry
     const open = [...sw.setups].reverse().find((x) => !x.done) ?? null;
     for (const x of sw.setups) {
+      if (!past && x.done) continue;
       const buy = x.side === 'LONG'; const col = buy ? C.green : C.red;
       add({ k: 'mark', study: 'st-swing', t: x.made_bar, p: x.swing_price, text: `${x.signal_word} ${x.swing}${x.done ? ` · ${x.status}` : ''}`, color: col, above: !buy, faded: x.done });
     }
@@ -210,7 +222,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     const lv = zz.live_leg;
     if (lv) add({ k: 'seg', study: 'st-zigzag', t0: lv.from_time, p0: lv.from_price, t1: lv.to_time, p1: lv.to_price, color: C.grey, width: 1.6, dash: [5, 4], label: 'unconfirmed — can move' });
     const open = [...zz.plans].reverse().find((x) => !x.done) ?? null;
-    for (const x of zz.plans) if (x !== open) add({ k: 'mark', study: 'st-zigzag', t: x.made_bar, p: x.side === 'LONG' ? x.zone_high : x.zone_low, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
+    if (past) for (const x of zz.plans) if (x !== open) add({ k: 'mark', study: 'st-zigzag', t: x.made_bar, p: x.side === 'LONG' ? x.zone_high : x.zone_low, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
     if (open) {
       plan('st-zigzag', 'entry', open.made_bar, open.expires_time, open.zone_high, `BEST ${open.side === 'LONG' ? 'BUY' : 'SELL'} ZONE ${f(open.zone_low, dp)}–${f(open.zone_high, dp)} · ${open.status} · hypothetical`);
       plan('st-zigzag', 'entry', open.made_bar, open.expires_time, open.zone_low, undefined);
@@ -223,7 +235,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     if (!on(pid) || !sd || sd.state !== 'OK') continue;
     // every setup marked on the bar that made it; the newest one not yet finished gets its entry / SL / TP lines up to its expiry
     const open = [...sd.plans].reverse().find((x) => !x.done) ?? null;
-    for (const x of sd.plans) if (x !== open) add({ k: 'mark', study: pid, t: x.made_bar, p: x.side === 'LONG' ? x.zone_low : x.zone_high, text: `${x.side === 'LONG' ? 'BUY' : 'SELL'} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
+    if (past) for (const x of sd.plans) if (x !== open) add({ k: 'mark', study: pid, t: x.made_bar, p: x.side === 'LONG' ? x.zone_low : x.zone_high, text: `${x.side === 'LONG' ? 'BUY' : 'SELL'} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side !== 'LONG', faded: true });
     if (open) {
       plan(pid, 'entry', open.made_bar, open.expires_time, open.zone_high, `${open.word} ${open.zone_low === open.zone_high ? f(open.zone_low, dp) : `${f(open.zone_low, dp)}–${f(open.zone_high, dp)}`} · ${open.status} · hypothetical`);
       if (open.zone_low !== open.zone_high) plan(pid, 'entry', open.made_bar, open.expires_time, open.zone_low, undefined);

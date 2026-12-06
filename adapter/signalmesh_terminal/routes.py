@@ -32,6 +32,7 @@ from . import swingsetups
 from . import zigzag
 from . import strategies
 from . import limitplan
+from . import telegram as tg
 from . import outlook as ov
 from .brokers.base import GATES, ExecutionRefused, PlanForTicket
 from .brokers.ctrader import CTraderBroker
@@ -61,6 +62,15 @@ _journal: fj.Journal | None = None
 _recorder: rec.Recorder | None = None
 _v18_store: v18_svc.Store | None = None
 _v18_recorder: v18_svc.Recorder | None = None
+_notifier: tg.Notifier | None = None
+
+
+def notifier() -> tg.Notifier:
+    """The Telegram notices (telegram.py). NOT CONFIGURED — and silent — until the box's .env holds a token and a chat id."""
+    global _notifier
+    if _notifier is None:
+        _notifier = tg.from_settings(get_settings())
+    return _notifier
 
 
 def provider():
@@ -84,7 +94,10 @@ def cache() -> TTLCache:
 
 
 def reset_for_tests():
-    global _provider, _cache, _journal, _recorder, _v18_store, _v18_recorder
+    global _provider, _cache, _journal, _recorder, _v18_store, _v18_recorder, _notifier
+    if _notifier is not None:
+        _notifier.stop()
+    _notifier = None
     if _recorder is not None:
         _recorder.stop()
     if _v18_recorder is not None:
@@ -1058,6 +1071,7 @@ def system():
     except ProviderError as exc:
         accts, aerr = None, str(exc)
     out["readiness"] = ready.summary(accts, aerr, _v18_accounts(), out["execution"]["readiness"])
+    out["telegram"] = notifier().status()        # telegram-notice-v1: state, counts and Telegram's own verdicts — never the token or the chat id
     return out
 
 
@@ -1160,12 +1174,16 @@ def recorder() -> rec.Recorder | None:
         s = get_settings()
         # the demo module exists only beside the fixture provider, which production refuses
         modules = [fc.DailyForecastModule(), pattern_studies.WolfeModule(), pattern_studies.ElliottModule(), swingsetups.SwingSetupModule(), zigzag.ZigZagPullbackModule(), fibplan.FibPlanModule()] + strategies.modules() + [v18_svc.V18JournalModule(k, _v18_compute) for k in ("PULLBACK", "SMART_SCALP")] + _v18_variant_modules() + ([rec.FixtureDemoModule()] if provider().is_fixture else [])
-        _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules)
+        _recorder = rec.Recorder(j, _journal_bars, _journal_symbols, s.journal_interval_s, modules, on_new=notifier().journal_forecast)
     return _recorder
 
 
 def start_recorder() -> None:
     """Called once when the server starts. No journal path, or SMT_JOURNAL_RECORDER=false: nothing runs."""
+    try:
+        notifier().start()          # a worker thread only when a token and a chat id are set; otherwise nothing
+    except Exception:  # noqa: BLE001 — the notices can never stop a recorder
+        logging.getLogger("signalmesh_terminal.telegram").exception("telegram notices not started (the recorders are unaffected)")
     r = recorder()
     if r is not None and get_settings().journal_recorder:
         r.start()
@@ -1413,17 +1431,17 @@ def v18_recorder() -> v18_svc.Recorder | None:
             logging.getLogger("signalmesh_terminal.v18").exception("SMT_V18_VARIANTS refused — only v18.12 records")
             pops = []
         variants = {pop: (lambda sym, tf, _p=pop: _v18_compute_variant(sym, tf, _p)) for pop in pops}
-        _v18_recorder = v18_svc.Recorder(st, _v18_compute, lambda: pins or watch_symbols(), tfs, s.v18_interval_s, variants=variants)
+        _v18_recorder = v18_svc.Recorder(st, _v18_compute, lambda: pins or watch_symbols(), tfs, s.v18_interval_s, variants=variants, on_new=notifier().v18_fire)
     return _v18_recorder
 
 
 _V18_WALL = ("BROTHER SNIPER v18.12 — the TradingView indicator recalculated by the terminal on SignalMesh's closed bars. "
-             "A fire is a record of what the Pine's alert() would have sent; this terminal sends it nowhere.")
+             "A fire is a record of what the Pine's alert() would have sent; this terminal sends it to no broker, bridge or brain.")
 
 
 _V1813_WALL = ("BROTHER SNIPER v18.13 — the v18.12 port with named corrections of logic faults found in the Pine. It has NO "
                "TradingView twin: no Pine file runs this logic, so it is judged only on its own live record, never pooled with "
-               "v18.12. A fire is a record; this terminal sends it nowhere.")
+               "v18.12. A fire is a record; this terminal sends it to no broker, bridge or brain.")
 
 
 def _v18_engine_param(engine: str) -> str:
@@ -1459,7 +1477,7 @@ def v18(symbol: str, tf: str = "15m", layers: str = "all", engine: str = ""):
     return out
 
 
-_V18_CARD_WALL = ("Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent.")
+_V18_CARD_WALL = ("Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, no order is sent.")
 
 
 @router.get("/v18/latest")

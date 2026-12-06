@@ -47,9 +47,11 @@ def closed_only(bars: list[dict], timeframe: str, now: float | None = None) -> l
 
 
 def run_once(journal: Journal, bars_for: Callable[[str, str], list[dict]], symbols_for: Callable[[str], list[str]],
-             modules: list | None = None, now: float | None = None) -> dict:
+             modules: list | None = None, now: float | None = None, on_new: Callable[[dict, str, str], object] | None = None) -> dict:
     """One recorder pass. `bars_for(symbol, tf)` returns closed bars ascending (may raise);
-    `symbols_for(tf)` returns the instruments that have that timeframe stored."""
+    `symbols_for(tf)` returns the instruments that have that timeframe stored.
+    `on_new(forecast, id, origin)` is told about every forecast written for the FIRST time (origin LIVE or BACKFILL);
+    whatever it does or raises can never change or stop the pass."""
     modules = MODULES if modules is None else modules
     out = {"at": datetime.now(timezone.utc).isoformat(), "modules": [m.name for m in modules], "recorded": 0, "already_held": 0,
            "refused": 0, "outcomes_added": 0, "open": 0, "not_covered": 0, "errors": []}
@@ -77,8 +79,13 @@ def run_once(journal: Journal, bars_for: Callable[[str, str], list[dict]], symbo
                             continue
                         lag = sum(1 for b in bb if b["t"] > f["made_bar"])
                         try:
-                            _, new = journal.record(f, lag_bars=lag)
+                            fid, new = journal.record(f, lag_bars=lag)
                             out["recorded" if new else "already_held"] += 1
+                            if new and on_new is not None:
+                                try:
+                                    on_new(f, fid, "LIVE" if lag == 0 else "BACKFILL")
+                                except Exception:  # noqa: BLE001 — a listener's failure is its own
+                                    log.exception("on_new listener failed (the forecast is recorded)")
                         except ForecastRefused as exc:
                             out["refused"] += 1
                             log.warning("forecast refused (%s %s %s): %s", m.name, sym, tf, exc)
@@ -112,15 +119,16 @@ def advance(journal: Journal, f: dict, events: list[dict]) -> int:
 class Recorder:
     """The background loop: one daemon thread, one pass a minute."""
 
-    def __init__(self, journal: Journal, bars_for, symbols_for, interval_s: float = 60.0, modules: list | None = None):
+    def __init__(self, journal: Journal, bars_for, symbols_for, interval_s: float = 60.0, modules: list | None = None, on_new=None):
         self.journal, self.bars_for, self.symbols_for, self.interval_s, self.modules = journal, bars_for, symbols_for, interval_s, modules
+        self.on_new = on_new
         self.last: dict | None = None
         self.passes = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def pass_once(self) -> dict:
-        self.last = run_once(self.journal, self.bars_for, self.symbols_for, self.modules)
+        self.last = run_once(self.journal, self.bars_for, self.symbols_for, self.modules, on_new=self.on_new)
         self.passes += 1
         return self.last
 

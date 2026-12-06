@@ -39,7 +39,7 @@ describe('the v18 card of the Decision panel', () => {
     render(<V18FiresCard symbol="GOLD" decimals={2} />);
     await waitFor(() => expect(screen.getByTestId('v18card-v18.12')).toBeTruthy());
     expect(spy).toHaveBeenCalledWith('GOLD');
-    expect(screen.getByTestId('v18-card-wall').textContent).toBe("Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent.");
+    expect(screen.getByTestId('v18-card-wall').textContent).toBe("Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, no order is sent.");
     const a = screen.getByTestId('v18card-v18.12'), b = screen.getByTestId('v18card-v18.13');
     expect(a.textContent).toContain('v18.12 — the Pine as it is');
     expect(a.textContent).toContain("parity with TradingView's real fires: NOT proven");
@@ -140,7 +140,7 @@ describe('v18.12 beside v18.13 in the chart panel', () => {
     expect(truth).toContain('v18.12 — the Pine as it is: parity with TradingView is NOT proven');
     expect(truth).toContain('v18.13 — corrected: it has NO TradingView twin');
     expect(truth).toContain('judged only on its own live record');
-    expect(truth).toContain('Nothing is sent anywhere');
+    expect(truth).toContain('No order and no webhook is sent anywhere');
     expect(screen.getByTestId('v18-info-panel').textContent).toContain('PARITY IS NOT PROVEN');      // the line e2e/v18.mjs reads is still there
   });
 

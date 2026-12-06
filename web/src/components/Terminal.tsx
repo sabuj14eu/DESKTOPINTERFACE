@@ -359,6 +359,7 @@ function SystemTab({ pollMs }: { pollMs: number }) {
   const macro = data.macro_reading as MacroReading | undefined;
   const gates = ex.gates ?? ex2.data?.gates ?? null;
   const rd = data.readiness as { rule?: string; rows?: ReadinessRow[] } | undefined;
+  const tgm = data.telegram as TelegramStatus | undefined;
   return (
     <div style={{ padding: '4px 10px' }} className="kv" data-testid="system-health">
       <span className="k">Readiness</span><ReadinessSummary rows={rd?.rows} rule={rd?.rule} />
@@ -373,7 +374,24 @@ function SystemTab({ pollMs }: { pollMs: number }) {
         <div className="dim">{ex2.data?.architecture}</div>
         <div className="dim">gates before any order — every one must be built and independently tested first:</div>
         <GateList gates={gates} /></span>
+      {tgm && <><span className="k">Telegram</span><TelegramLine t={tgm} /></>}
       <span className="k">As of</span><span className="dim">{fmtTs(String(data.as_of))}</span>
     </div>
+  );
+}
+
+// telegram-notice-v1: what the terminal's own Telegram line is doing. DELIVERED = Telegram answered ok with a message id;
+// the token and the chat id are never sent to the browser (only whether each is set).
+export interface TelegramStatus { rule: string; state: string; note: string; token_set: boolean; chat_set: boolean; v18_population: string; v18_kinds: string[]; journal_modules: string[]; head: string; waiting: number; counts: Record<string, number>; recent: { sender?: string; symbol?: string; tf?: string; signal_id?: string; side?: string; state: string; detail: string; message_id: number | null; at: string }[] }
+export function TelegramLine({ t }: { t: TelegramStatus }) {
+  const on = t.state === 'ON';
+  const c = t.counts || {};
+  return (
+    <span data-testid="sys-telegram" title={t.rule}>
+      <b className={on ? 'good' : 'muted'}>{t.state}</b> <span className="dim">· {t.note}</span>
+      {on && <div>V18 indicator <b>{t.v18_population}</b> ({t.v18_kinds.join(', ') || 'none'}) · studies: {t.journal_modules.join(', ') || 'none'} · every line starts "{t.head}"</div>}
+      {on && <div>delivered <b className="good">{c.delivered ?? 0}</b> · failed <b className={c.failed ? 'bad' : ''}>{c.failed ?? 0}</b> · not sent, older than one bar <b>{c.too_old ?? 0}</b> · waiting {t.waiting} <span className="dim">(since this adapter started)</span></div>}
+      {on && t.recent.slice(0, 5).map((r, i) => <div key={i} className={r.state === 'DELIVERED' ? 'dim' : 'bad'}>{fmtTs(r.at)} · {r.state} · {r.sender} {r.symbol} {r.tf} {r.side} · {r.signal_id}{r.message_id != null ? ` · message ${r.message_id}` : ` · ${r.detail}`}</div>)}
+    </span>
   );
 }
