@@ -18,16 +18,21 @@ await p.addInitScript(() => {
   wrap('fillRect', (c) => ({ k: 'rect', color: c.fillStyle }));
   wrap('fillText', (c, a) => ({ k: 'text', color: c.fillStyle, text: String(a[0]) }));
 });
-// the Market Watch's gap tag, on made-up rows (the fixture market has no gap): it must show, and must not push the Plan column out of the panel
+// the Market Watch's gap tag, on made-up rows (the fixture market has no gap): it must show, and must not MOVE the Plan column.
+// Where the Plan pill ends depends on the machine's fonts, so the row is measured twice on this machine — without tags, then with.
 const gapRow = (symbol, over) => ({ symbol, state: 'OK', word: 'GAP UP', note: '', current: true, rule: 'gap-v1', gap: 51.4, gap_pct: 11.21, gap_atr: 2.4, open: 4284.6, prior_close: 4233.2, filled: false, ...over });
-await p.route('**/api/terminal/gaps', (r) => r.fulfill({ json: { rule: 'gap-v1', rows: [gapRow('GOLD'), gapRow('SILVER', { word: 'GAP DOWN', gap: -51.4, gap_pct: -11.18 }), gapRow('BTC', { filled: true })] } }));
+let gapRows = [];
+await p.route('**/api/terminal/gaps', (r) => r.fulfill({ json: { rule: 'gap-v1', rows: gapRows } }));
+const pillEnds = async () => { const w = await p.locator('.watch').boundingBox(); return p.$$eval('.watch [data-testid^=plan-]', (els, right) => els.map((e) => Math.round(e.getBoundingClientRect().right - right)), w.x + w.width); };
+await p.goto(BASE + '/'); await p.waitForSelector('[data-testid=plan-GOLD]'); await p.waitForTimeout(800);
+const pillBefore = await pillEnds();
+gapRows = [gapRow('GOLD'), gapRow('SILVER', { word: 'GAP DOWN', gap: -51.4, gap_pct: -11.18 }), gapRow('BTC', { filled: true })];
 await p.goto(BASE + '/'); await p.waitForSelector('[data-testid=chart-indicators]');
-await p.waitForSelector('[data-testid=gap-GOLD]');
-const wbox = await p.locator('.watch').boundingBox();
-const pillPast = await p.$$eval('.watch [data-testid^=plan-]', (els, right) => els.map((e) => Math.round(e.getBoundingClientRect().right - right)), wbox.x + wbox.width);
+await p.waitForSelector('[data-testid=gap-GOLD]'); await p.waitForSelector('[data-testid=plan-GOLD]'); await p.waitForTimeout(800);
+const pillPast = await pillEnds();
 const tagText = await p.$$eval('.watch .gaptag', (els) => els.map((e) => e.textContent));
 ok(JSON.stringify(tagText) === JSON.stringify(['▲ gap 11.21%', '▼ gap 11.18%', '▲ gap filled']), `the watch shows the gap tags ${JSON.stringify(tagText)}`);
-ok(pillPast.length >= 3 && pillPast.every((x) => x <= 0), `with gap tags the Plan column stays inside the watch panel (px past its edge: ${JSON.stringify(pillPast)})`);
+ok(pillPast.length >= 3 && JSON.stringify(pillPast) === JSON.stringify(pillBefore), `the gap tags do not move the Plan column (px from the panel edge, without ${JSON.stringify(pillBefore)} · with ${JSON.stringify(pillPast)})`);
 await p.click('[data-testid=chart-indicators]');
 const ids = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range'];
 const legend = await p.$$eval('[data-testid=plan-legend] b', (els) => els.map((e) => [e.textContent.replace('┅', '').trim(), getComputedStyle(e).color]));

@@ -14,7 +14,7 @@ message send" · "try to make terminal faster" · "news not update actual" · "a
 
 - **GAP UP / GAP DOWN on the Market Watch** (`gaps.py`, rule `gap-v1`, `GET /api/terminal/gaps`). Under a symbol's change:
   `▲ gap 0.33%` or `▼ gap 0.33%` when TODAY opened away from the close before it; grey `▲ gap filled` once price has traded
-  back to that close. The tag adds no width to the row (checked in a browser: the Plan column stays inside the panel). Hover the change cell for the sentence: both prices, both bar times in UTC, the length of the break,
+  back to that close. The tag adds no width to the row (checked in a browser: the Plan column ends where it ended without the tag). Hover the change cell for the sentence: both prices, both bar times in UTC, the length of the break,
   the size in a normal 15m bar's range, and OPEN (how far from the prior close) or FILLED (when).
   - The day's open = the open of the day's first closed 15m bar; the prior close = the close of the last closed 15m bar
     before that day. One series, closed bars only.
