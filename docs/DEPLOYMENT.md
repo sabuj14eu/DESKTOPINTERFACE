@@ -180,3 +180,18 @@ The terminal keeps one file of its own: `/data/journal.sqlite` inside the contai
 * **Restore** (only if the volume was lost): stop the terminal, copy a backup back as `/data/journal.sqlite` in the volume, start it. Ask before doing this.
 * **Never** run `docker compose down -v` or `docker volume rm signalmesh_terminal_journal` — that deletes the record.
 * `SMT_JOURNAL_PATH` is set by `docker-compose.yml`; nothing goes into `.env`.
+
+## Telegram notices — switching them on (2.28.0)
+
+OFF by default: with either value empty the terminal sends nothing and System Health reads `Telegram NOT CONFIGURED`.
+
+1. On the box, open the terminal's own `.env` (`nano /srv/signalmesh-terminal/.env`) and add two lines:
+   `SMT_TELEGRAM_BOT_TOKEN=` the bot's token, `SMT_TELEGRAM_CHAT_ID=` the chat's id. Type them there only — never in a
+   chat, a note or the repository. The file stays `chmod 600`.
+2. Recreate the container so it reads the file: `docker compose up -d` in `/srv/signalmesh-terminal`.
+3. Prove it: `scripts/telegram_test.sh` sends one line that says `TEST - NOT A SIGNAL` and prints Telegram's own verdict —
+   `DELIVERED … message_id N`, or `FAILED` with the reason (`401 Unauthorized` = wrong token; `400 Bad Request: chat not
+   found` = wrong chat id, or the bot was never started in that chat). It never prints the token or the chat id.
+4. From then on: Toolbox → System Health → Telegram shows what was delivered, failed, or not sent because it was too old.
+
+To switch it off again, empty either value and `docker compose up -d`. What is sent and what is never sent: RELEASES 2.28.0.

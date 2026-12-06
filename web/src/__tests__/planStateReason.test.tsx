@@ -10,7 +10,8 @@ afterEach(cleanup);
 const base = { decimals: 2, price: 1.1, price_kind: 'last_closed_1m', price_ts: null, bar_close_ts: null, price_tf: '1m', age_min: 1, since_close_min: 1,
   freshness: { state: 'LIVE', detail: '' }, source: 'MT5', source_kind: 'mt5', source_warning: '', change_pct: 0, change_basis: '', bias: 'UNKNOWN',
   engine_status: 'NO TRADE', summary: 'INVALIDATED', direction: null, lane_decision: 'UNKNOWN', error: '', category: 'forex' } as unknown as MarketWatchRow;
-const show = (rows: MarketWatchRow[]) => render(<MarketWatch rows={rows} instruments={[] as Instrument[]} selected="" onSelect={() => {}} error="" rule="" />);
+// the reason is written out in the DETAIL view (the SHORT view keeps it as hover text — marketWatchShort.test.tsx)
+const show = (rows: MarketWatchRow[]) => { localStorage.setItem('smt.watch.detail', '1'); return render(<MarketWatch rows={rows} instruments={[] as Instrument[]} selected="" onSelect={() => {}} error="" rule="" />); };
 
 describe('market watch plan column', () => {
   it('NO TRADE with a stated cause reads NO PLAN with the reason beside it', () => {

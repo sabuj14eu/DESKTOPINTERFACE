@@ -51,12 +51,12 @@ export const V1813 = 'v18.13';
 export const V18_TRUTH = [
   'v18.12 — the Pine as it is: parity with TradingView is NOT proven (scripts/v18_parity.py on the real fires; under 20 matched fires is luck, about 100 to judge).',
   'v18.13 — corrected: it has NO TradingView twin. No Pine file runs this logic; it is judged only on its own live record, never pooled with v18.12.',
-  'Nothing is sent anywhere: no alert, no webhook, no order. A fire is a row in the terminal\'s own file.',
+  'No order and no webhook is sent anywhere. A fire is a row in the terminal\'s own file; a Telegram line to one chat is sent only when the box is configured for it, and it starts WATCH ONLY - NOT TRADED.',
 ];
 
 export const V18_ID = 'v18';
 export const V18_NAME = 'Brother Sniper ULTIMATE v18.12';
-export const V18_NOTE = 'the Pine recalculated by the terminal on SignalMesh closed bars · display + record only · sends nothing';
+export const V18_NOTE = 'the Pine recalculated by the terminal on SignalMesh closed bars · display + record only · sends no order';
 export const V18_TABLES: { id: 'main' | 'brain' | 'pivot' | 'manual' | 'scalp'; title: string }[] = [
   { id: 'main', title: 'Main dashboard' }, { id: 'brain', title: 'Structural Brain' }, { id: 'scalp', title: 'Smart Scalp' },
   { id: 'manual', title: 'Manual Monitor' }, { id: 'pivot', title: 'Pivot' },

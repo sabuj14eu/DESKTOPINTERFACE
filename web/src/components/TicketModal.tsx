@@ -21,7 +21,7 @@ export default function TicketModal({ symbol, onClose }: { symbol: string; onClo
         </> : <div className="warn">{t.note}</div>)}
         <div style={{ marginTop: 10, fontSize: 11 }} data-testid="ticket-execution">
           <ExecutionLine r={ex?.readiness} testid="ticket-execution-line" />
-          <div className="dim">This ticket is text to place by hand. The terminal sends nothing; every gate below must be built and independently tested before any button here can place an order:</div>
+          <div className="dim">This ticket is text to place by hand. The terminal sends no order; every gate below must be built and independently tested before any button here can place an order:</div>
           <GateList gates={ex?.gates} testid="ticket-gates" />
         </div>
         <div style={{ marginTop: 10, display: 'flex', gap: 6 }}>

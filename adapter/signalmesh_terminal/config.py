@@ -71,7 +71,7 @@ class Settings(BaseSettings):
 
     # BROTHER SNIPER v18 — the Pine indicator recalculated here on closed bars (v18/engine.py).
     # Its closed-bar fires are written ONCE to the terminal's own append-only SQLite file and can
-    # be collected with GET /api/terminal/v18/signals. Nothing is sent anywhere.
+    # be collected with GET /api/terminal/v18/signals. No order and no webhook is sent; a Telegram notice only when SMT_TELEGRAM_* is set.
     v18_path: str = ""                    # empty = beside SMT_JOURNAL_PATH as v18_signals.sqlite; no journal path = not recorded
     # ON (Shyam, 2026-11-28: "automatic, every asset with live candles"): every instrument whose newest closed
     # bar is live; stale or closed markets are skipped (Freshness Law). It runs beside the journal recorder and a
@@ -95,6 +95,16 @@ class Settings(BaseSettings):
     # "v18.13" (five named corrections) is on; "v18.13+pb_fill" (the PULLBACK resting-limit design change) is added only
     # by naming it: "v18.13,v18.13+pb_fill". Empty = only the Pine port runs. They reuse the bars the port loaded.
     v18_variants: str = "v18.13"
+
+    # TELEGRAM NOTICES (telegram.py, telegram-notice-v1) — one line to ONE chat when the terminal records a NEW, LIVE fire.
+    # OFF until BOTH are set. Written to the box's .env only: never in the repository, never logged, never returned by a route.
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    # Which v18 population speaks (ONE: v18.13 fires on the same bars, so two would be two messages for one fire).
+    telegram_v18_population: str = "v18.12"
+    telegram_v18_kinds: str = "PULLBACK,SMART_SCALP"
+    # Forecast Journal modules that send a line when they record a LIVE forecast. Empty = none.
+    telegram_journal_modules: str = "zigzag-pullback"
 
     env: str = "development"
     cors_origins: str = ""

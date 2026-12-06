@@ -118,7 +118,7 @@ PARITY_1813 = [
     "It runs BESIDE the v18.12 port on the same bars and records as its own population (its own journal modules, its own rows). The two are never pooled; LIVE and BACKFILL are never pooled.",
     "v18.12's parity with TradingView is itself NOT proven (scripts/v18_parity.py). A difference between v18.13 and v18.12 says what a correction does to THIS port, not to TradingView's fires.",
     "v18.13+pb_fill (PULLBACK alerts when the level arms, as a resting limit) is a design change, off unless named in SMT_V18_VARIANTS, and a third population of its own.",
-    "Nothing is sent anywhere: no alert, no webhook, no order. A fire is a row in the terminal's own file.",
+    "No order and no webhook is sent anywhere. A fire is a row in the terminal's own file; a Telegram line to one chat is sent only when the box is configured for it, and it starts WATCH ONLY - NOT TRADED.",
 ]
 
 
@@ -235,8 +235,18 @@ class Store:
         return {r["mode"]: r["n"] for r in rows}
 
 
+def _tell(on_new, *args) -> None:
+    """Tell the listener about a fire written for the FIRST time. Whatever it does or raises is its own business."""
+    if on_new is None:
+        return
+    try:
+        on_new(*args)
+    except Exception:  # noqa: BLE001
+        log.exception("on_new listener failed (the fire is recorded)")
+
+
 def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: float | None = None,
-                variants: dict | None = None, variants_out: dict | None = None) -> dict:
+                variants: dict | None = None, variants_out: dict | None = None, on_new=None) -> dict:
     """One pass: run the engine on every (symbol, tf) and write every fire it reports (once).
     variants: {population: compute(sym, tf)} — the corrected engines, run on the SAME loaded bars right after the Pine
     port and written to their own table. What they did is reported in `variants_out`, never in the returned dict
@@ -266,6 +276,7 @@ def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: 
                 mode = "LIVE" if lag <= LIVE_WINDOW_BARS else "BACKFILL"
                 if store.record(sym, tf, f, mode, r["engine"]):
                     out["recorded"] += 1
+                    _tell(on_new, sym, tf, f, mode, r["engine"], BASE_POPULATION)
                 else:
                     out["already_held"] += 1
     for pop, vcompute in (variants or {}).items():
@@ -288,8 +299,10 @@ def record_pass(store: Store, compute, symbols: list[str], tfs: list[str], now: 
                             v["warmup_skipped"] += 1
                             continue
                         lag = (now - (f["bar_time"] + span)) / span
-                        if store.record(sym, tf, f, "LIVE" if lag <= LIVE_WINDOW_BARS else "BACKFILL", r["engine"], population=pop):
+                        vmode = "LIVE" if lag <= LIVE_WINDOW_BARS else "BACKFILL"
+                        if store.record(sym, tf, f, vmode, r["engine"], population=pop):
                             v["recorded"] += 1
+                            _tell(on_new, sym, tf, f, vmode, r["engine"], pop)
                         else:
                             v["already_held"] += 1
                 except Exception as exc:  # noqa: BLE001 — reported, never fatal, never the v18.12 pass's business
@@ -324,8 +337,9 @@ def compare(base: list[dict], other: list[dict]) -> dict:
 
 
 class Recorder:
-    def __init__(self, store: Store, compute, symbols_for, tfs: list[str], interval_s: float = 60.0, variants: dict | None = None):
+    def __init__(self, store: Store, compute, symbols_for, tfs: list[str], interval_s: float = 60.0, variants: dict | None = None, on_new=None):
         self.store, self.compute, self.symbols_for, self.tfs, self.interval_s = store, compute, symbols_for, tfs, interval_s
+        self.on_new = on_new
         self.variants = variants or {}
         self.last: dict | None = None
         self.last_variants: dict = {}
@@ -335,7 +349,7 @@ class Recorder:
 
     def pass_once(self) -> dict:
         vout: dict = {}
-        self.last = record_pass(self.store, self.compute, self.symbols_for(), self.tfs, variants=self.variants, variants_out=vout)
+        self.last = record_pass(self.store, self.compute, self.symbols_for(), self.tfs, variants=self.variants, variants_out=vout, on_new=self.on_new)
         self.last_variants = vout
         self.passes += 1
         return self.last

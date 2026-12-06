@@ -385,6 +385,11 @@ check('pattern studies are off by default: nothing drawn, no report', Object.val
 await menuOpen();
 const stMenu = await pg.getByTestId('indicator-menu').innerText();
 check('the indicators menu lists the five pattern studies', ['Fibonacci extension', 'Anchored VWAP', 'Wolfe wave', 'Elliott wave', 'Volume profile', 'Swing setups', 'ZigZag', 'Trend pullback', 'Asian range sweep', 'Break and retest', 'Range mean reversion'].every((t) => stMenu.includes(t)) && stMenu.includes('recorded in the Forecast Journal'));
+// valid only is the default: a finished plan is not drawn. The checks below count the FULL picture, so "finished plans too" is ticked
+// first; the valid-only picture is checked right after them, from the same adapter answer.
+check('valid only is the default: "finished plans too" is off, and the menu says a finished plan stays in the table and the journal',
+  !(await pg.getByTestId('st-finished').isChecked()) && /valid only/.test(await pg.getByTestId('st-valid-note').innerText()) && /Forecast Journal/.test(await pg.getByTestId('st-valid-note').innerText()));
+await pg.getByTestId('st-finished').check();
 for (const id of stIds) await pg.getByTestId('ind-' + id).check();
 await menuShut(); await pg.getByTestId('st-report').waitFor(); await pg.getByTestId('st-vp-table').waitFor(); await pg.waitForTimeout(700);
 const stSym = await pg.evaluate(() => window.__smtChart.symbol());
@@ -427,6 +432,26 @@ check('zigzag: labelled pivots drawn from the adapter, the live leg named unconf
       && (await pg.getByTestId(`st-record-${sd.module}`).innerText()).includes('RECORD');
   }
   check('the four strategies: each has its own report with its method version and journal record, drawn only when the adapter has setups', ok, seen.join(' · '));
+}
+{
+  // VALID ONLY: untick "finished plans too" — every finished plan's mark leaves the chart, an open plan keeps everything, the tables keep every row
+  await menuOpen(); await pg.getByTestId('st-finished').uncheck(); await menuShut(); await pg.waitForTimeout(400);
+  const vo = await drawn();
+  const openOf = (xs) => [...xs].reverse().find((x) => !x.done) || null;
+  const gone = (plans) => plans.length - (openOf(plans) ? 1 : 0);          // finished-plan marks the full picture drew
+  let ok = stIds.every((id) => vo[id] <= dn[id]) && ['st-avwap', 'st-vp', 'st-elliott'].every((id) => vo[id] === dn[id]);
+  const why = [];
+  if (stApi.swing && stApi.swing.state === 'OK') { const S = stApi.swing.setups; const want = S.filter((x) => !x.done).length + (openOf(S) ? 4 : 0); ok = ok && vo['st-swing'] === want; why.push(`swing ${dn['st-swing']}→${vo['st-swing']} (want ${want})`); }
+  if (stApi.zigzag && stApi.zigzag.state === 'OK') { const want = dn['st-zigzag'] - gone(stApi.zigzag.plans); ok = ok && vo['st-zigzag'] === want; why.push(`zigzag ${dn['st-zigzag']}→${vo['st-zigzag']} (want ${want})`); }
+  for (const [pid, sid] of Object.entries({ 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert' })) {
+    const sd = (stApi.strategies || {})[sid]; if (!sd || sd.state !== 'OK') continue;
+    const want = dn[pid] - gone(sd.plans); ok = ok && vo[pid] === want; why.push(`${sid} ${dn[pid]}→${vo[pid]} (want ${want})`);
+  }
+  const rowsKept = (!stApi.swing || stApi.swing.state !== 'OK' || (await pg.locator('[data-testid=st-swing-table] tbody tr').count()) === Math.min(8, stApi.swing.setups.length))
+    && (!stApi.zigzag || stApi.zigzag.state !== 'OK' || (await pg.locator('[data-testid=st-zigzag-table] tbody tr').count()) === Math.min(8, stApi.zigzag.plans.length));
+  check('valid only: a finished plan draws nothing on the chart, an open plan keeps its lines, and every finished plan is still in its table', ok && rowsKept, why.join(' · '));
+  await shot(pg, '06f-valid-only');
+  await menuOpen(); await pg.getByTestId('st-finished').check(); await menuShut(); await pg.waitForTimeout(300);     // the rest of this run counts the full picture
 }
 check('every level in the pattern report is labelled hypothetical', !(stApi.wolfe.pattern || stApi.elliott.count || stApi.fib.state === 'OK') || (await pg.getByTestId('st-report').innerText()).includes('HYPOTHETICAL ANALYSIS LEVEL'));
 await pg.getByTestId('st-method').click(); await pg.getByTestId('st-method-panel').waitFor();

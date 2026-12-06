@@ -32,7 +32,7 @@ await p.click('[data-testid=v18-info]');
 ok(/PARITY IS NOT PROVEN/.test(await p.textContent('[data-testid=v18-info-panel]')), 'the data & parity panel states what is not proven');
 // v18.12 (the Pine as it is) beside v18.13 (corrected): each list under its own name; what is not proven is stated
 const truth = await p.textContent('[data-testid=v18-truth]');
-ok(/v18\.12 — the Pine as it is: parity with TradingView is NOT proven/.test(truth) && /v18\.13 — corrected: it has NO TradingView twin/.test(truth) && /Nothing is sent anywhere/.test(truth),
+ok(/v18\.12 — the Pine as it is: parity with TradingView is NOT proven/.test(truth) && /v18\.13 — corrected: it has NO TradingView twin/.test(truth) && /No order and no webhook is sent anywhere/.test(truth),
   'data & parity states: v18.12 parity not proven, v18.13 has no TradingView twin, nothing is sent');
 ok((await p.textContent('[data-testid=v18-engine]')) === 'tables + drawing: the Pine as it is', 'the dock says which engine the tables and drawing belong to');
 await p.click('[data-testid=v18-info]'); await p.click('[data-testid=v18-fires]');
@@ -50,7 +50,7 @@ const leave = await p.$('[data-testid=chart-full-exit]');      // leave the full
 if (leave) await leave.click();
 await p.waitForSelector('[data-testid="v18card-v18.12"]', { state: 'attached', timeout: 90000 });
 const card = await p.textContent('[data-testid=v18-card]');
-ok(/Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, nothing is sent\./.test(card), 'the Decision panel card says what it is');
+ok(/Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, no order is sent\./.test(card), 'the Decision panel card says what it is');
 ok(/v18\.12 — the Pine as it is/.test(await p.textContent('[data-testid="v18card-v18.12"]')) && /v18\.13 — corrected \(no TradingView twin\)/.test(await p.textContent('[data-testid="v18card-v18.13"]')),
   'the card shows v18.12 and v18.13 as two labelled blocks');
 ok(/PULLBACK/.test(await p.textContent('[data-testid="v18card-v18.12-PULLBACK"]')) && /SMART SCALP/.test(await p.textContent('[data-testid="v18card-v18.12-SMART_SCALP"]')),
