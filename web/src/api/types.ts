@@ -86,6 +86,13 @@ export interface MarketWatchRow {
   engine_status: string; summary: string; summary_label?: string; plan_code?: string | null; plan_reason?: string; plan_since?: string | null; direction: string | null; lane_decision: string; error: string; category?: string;
 }
 
+// gap-v1 — the day's open against the close before it, from closed 15m bars (display only; not a signal)
+export interface GapRow {
+  symbol: string; state: 'OK' | 'NOT_AVAILABLE'; word: string; note: string; current: boolean; rule: string;
+  gap?: number; gap_pct?: number; gap_atr?: number; open?: number; open_bar_utc?: string; prior_close?: number; prior_close_at_utc?: string;
+  break_min?: number; day_start_utc?: string; first_bar_late?: boolean; filled?: boolean | null; filled_at_utc?: string | null; to_fill?: number | null;
+}
+
 export interface TradeRow {
   id: number; symbol: string; direction: string; lots: number; entry: number | null; exit: number | null; sl: number | null; tp: number | null;
   status: string; profit: number | null; session: string; open_time: string | null; close_time: string | null;

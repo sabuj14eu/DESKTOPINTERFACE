@@ -1,4 +1,4 @@
-import type { AccountDetail, Accounts, SignalDetail, CandleSeries, Coverage, DecisionView, Health, Instruments, MarketWatchRow, SignalRef, Ticket, TradeRow } from './types';
+import type { AccountDetail, Accounts, SignalDetail, CandleSeries, Coverage, DecisionView, GapRow, Health, Instruments, MarketWatchRow, SignalRef, Ticket, TradeRow } from './types';
 
 const TOKEN_KEY = 'smt_token';
 // The terminal may be served at "/" (own port/subdomain) or under a path prefix such as
@@ -50,6 +50,7 @@ export const api = {
   performance: () => call<{ as_of: string; stats: Record<string, unknown>; portfolio: Record<string, unknown>; ea_performance: Record<string, unknown>; evidence_law: string; senders?: import('../components/SenderCards').SenderCards }>('/api/terminal/performance'),
   news: (symbol: string) => call<Record<string, unknown>>(`/api/terminal/news?symbol=${encodeURIComponent(symbol)}`),
   calendar: (symbol: string) => call<import('../events').CalendarData>(`/api/terminal/calendar?symbol=${encodeURIComponent(symbol)}`),
+  gaps: () => call<{ as_of: string; rule: string; kind: string; method: string; rows: GapRow[] }>('/api/terminal/gaps'),
   sources: () => call<Record<string, unknown>>('/api/terminal/sources'),
   signal: (id: string) => call<SignalDetail>(`/api/terminal/signals/${encodeURIComponent(id)}`),
   accounts: () => call<Accounts>('/api/terminal/accounts'),

@@ -37,6 +37,7 @@ export default function App() {
 
   const needsToken = health.data?.adapter.auth === 'token';
   const watch = usePoll(() => api.marketWatch(), pollMs, [authTick]);
+  const gaps = usePoll(() => api.gaps(), pollMs * 4, [authTick]);   // the day's open changes once a day; whether it filled, by the 15m bar
   const unauthorized = needsToken && [watch.error].some((e) => e.includes('access token'));
   const loginRequired = health.data?.adapter.auth === 'signalmesh' && [watch.error, health.error].some((e) => e.includes('login required'));
   const sym = symbol || health.data?.default_symbol || 'GOLD';
@@ -106,7 +107,7 @@ export default function App() {
       accounts={accounts.data} accountsErr={errOf(accounts.error)} account={account} onAccount={(id) => patch({ account: id })}
       ws={ws} onToggle={toggle} onOutlook={() => patch({ full: false, tab: 'Market Outlook', bottom: { ...ws.bottom, open: true, h: Math.max(ws.bottom.h, 320) } })} onFull={() => patch({ full: !ws.full })} onReset={reset} mobile={mobile}
       onLogout={needsToken ? () => { setToken(''); setAuthTick((n) => n + 1); } : undefined} />);
-  const watchEl = <MarketWatch rows={watch.data?.rows ?? []} instruments={instruments.data?.instruments ?? []} selected={sym} onSelect={pick} error={errOf(watch.error) || (watch.data && (watch.data as { feed?: string }).feed && (watch.data as { feed?: string }).feed !== 'OK' ? `${(watch.data as { feed?: string }).feed} — ${(watch.data as { feed_note?: string }).feed_note ?? ''}` : '')} rule={(watch.data?.instrument_rule ? watch.data.instrument_rule + ' ' : '') + (watch.data?.price_rule ?? '')} />;
+  const watchEl = <MarketWatch rows={watch.data?.rows ?? []} gaps={gaps.data?.rows ?? null} gapsError={errOf(gaps.error)} instruments={instruments.data?.instruments ?? []} selected={sym} onSelect={pick} error={errOf(watch.error) || (watch.data && (watch.data as { feed?: string }).feed && (watch.data as { feed?: string }).feed !== 'OK' ? `${(watch.data as { feed?: string }).feed} — ${(watch.data as { feed_note?: string }).feed_note ?? ''}` : '')} rule={(watch.data?.instrument_rule ? watch.data.instrument_rule + ' ' : '') + (watch.data?.price_rule ?? '')} />;
   const chartEl = (
     <ChartPanel series={candles.data} seriesErr={errOf(candles.error)} decision={decision.data} signals={signals.data?.rows ?? []} symbol={sym} tf={tf} coverage={coverage.data} live={live.data && live.data.symbol === sym && live.data.tf === tf ? live.data : null}
       opts={ws.chart} onOpts={setChart} bars={ws.bars} onBars={(n) => patch({ bars: n })} indicators={ws.indicators} onIndicators={(ids) => patch({ indicators: ids })} smc={ws.smc} onSmc={(n) => patch({ smc: n })} fc={ws.fc} onFc={(n) => patch({ fc: n })} onSymbol={pick}

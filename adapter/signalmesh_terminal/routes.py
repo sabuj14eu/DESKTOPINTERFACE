@@ -33,6 +33,7 @@ from . import zigzag
 from . import strategies
 from . import limitplan
 from . import telegram as tg
+from . import gaps as gap_read
 from . import outlook as ov
 from .brokers.base import GATES, ExecutionRefused, PlanForTicket
 from .brokers.ctrader import CTraderBroker
@@ -1165,6 +1166,32 @@ def _journal_symbols(tf: str) -> list[str]:
     need = "1d" if tf == "1w" else tf
     watch = set(watch_symbols())
     return [i["symbol"] for i in _discovered()["instruments"] if i["symbol"] in watch and need in (i.get("timeframes") or [])]
+
+
+@router.get("/gaps")
+def gaps():
+    """GAP UP / GAP DOWN (gap-v1) for every Market Watch instrument with stored 15m bars: the day's open against the
+    close before it, from the closed bars the recorder already reads (no extra upstream series). Display only."""
+    import time as _t
+
+    def one(sym: str) -> dict:
+        try:
+            return _cached(f"gap:{sym}", lambda: gap_read.read(sym, _journal_bars(sym, "1d"), _journal_bars(sym, "15m"), _t.time()), ttl=60)
+        except ProviderError as exc:
+            return {"symbol": sym, "state": "NOT_AVAILABLE", "word": "NOT AVAILABLE", "note": f"{exc.state}: {exc}", "current": False, "rule": gap_read.RULE}
+        except Exception as exc:  # noqa: BLE001 — one instrument's fault is its own row, never the list's
+            return {"symbol": sym, "state": "NOT_AVAILABLE", "word": "NOT AVAILABLE", "note": f"{type(exc).__name__}: {exc}", "current": False, "rule": gap_read.RULE}
+
+    try:
+        syms = _journal_symbols("15m")
+    except ProviderError as exc:
+        raise _err(exc)
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        rows = list(ex.map(one, syms))
+    return {"as_of": _now(), "rule": gap_read.RULE, "kind": "TERMINAL READ — what price HAS done at the day's open; not a signal, not a direction",
+            "method": ("gap = the OPEN of the day's first closed 15m bar minus the CLOSE of the last closed 15m bar before that day; the day boundary is the "
+                       f"broker's (from the newest closed daily bar); under {gap_read.FLAT_ATR} of a normal 15m bar's range = FLAT; FILLED = price traded back to the prior close"),
+            "rows": rows}
 
 
 def recorder() -> rec.Recorder | None:
