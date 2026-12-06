@@ -5,6 +5,77 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.29.0 — 2026-12-06
+
+Asked by Shyam on 6 Dec, after 2.28.0 merged: "show somewhere gap up or gap down" · "you have approval set env for telegram
+message send" · "try to make terminal faster" · "news not update actual" · "all answers you have so update".
+
+### Changes
+
+- **GAP UP / GAP DOWN on the Market Watch** (`gaps.py`, rule `gap-v1`, `GET /api/terminal/gaps`). Under a symbol's change:
+  `▲ gap 0.33%` or `▼ gap 0.33%` when TODAY opened away from the close before it; grey `▲ gap filled` once price has traded
+  back to that close. The tag adds no width to the row (checked in a browser: the Plan column ends where it ended without the tag). Hover the change cell for the sentence: both prices, both bar times in UTC, the length of the break,
+  the size in a normal 15m bar's range, and OPEN (how far from the prior close) or FILLED (when).
+  - The day's open = the open of the day's first closed 15m bar; the prior close = the close of the last closed 15m bar
+    before that day. One series, closed bars only.
+  - The day boundary is the BROKER's, read from the newest closed daily bar. It is never assumed to be UTC midnight; with no
+    daily bar, or one more than 5 days older than the 15m bars, the answer is NOT AVAILABLE.
+  - Under 0.25 of a normal 15m bar's range it is FLAT and prints no tag. A gap of a day that is over prints no tag either.
+    No tag therefore means flat, not today's, or not known — the hover text says which.
+  - A fact about what price HAS done at the open. Not a signal, not a direction, an input to nothing; nothing is recorded.
+- **Gap up / gap down as a chart indicator** (Shyam, later the same evening: "one more indicator same as other for gap up
+  and down"). Indicators menu → Gaps. It draws every gap of the days the stored 15m bars hold (about five), on any chart
+  timeframe: a dashed line at the PRIOR CLOSE — the level that fills the gap, green for a gap up, red for a gap down — a
+  thin grey line at the open, and a short bar joining the two. An OPEN gap runs to the right edge. A FILLED gap leaves the
+  chart, as every finished plan does since 2.28.0 ("finished plans too" keeps it, faded, ending at the bar that filled it),
+  and stays in the table under the chart with the time it was filled. A gap can be filled days later: FILLED is looked for
+  on every closed bar since the open. `GET /api/terminal/gaps/history?symbol=`. Not recorded, not journalled: it is a fact
+  about the open, with no entry, stop or target, and nothing to score.
+- **Telegram: the two values can be copied on the box without being typed or shown** (`scripts/telegram_env.sh`). It copies a
+  bot token and a chat id from another `.env` on the same box into the terminal's own. It prints counts and "set / empty /
+  absent", never a value; stops with nothing changed unless each key stands in the source exactly once with the right shape;
+  stops if the terminal already holds a different value (`--replace`); copies `.env` to `.env.bak-telegram-<UTC time>` first;
+  then recreates the container and sends ONE `TEST - NOT A SIGNAL` line. `--check` only reads. `.env.*` is now git-ignored.
+- **Faster, with no number changed.**
+  - The script and style files under `/assets/` (about 650 KB; their names carry a hash of their content) were sent with
+    `no-store` and downloaded again on every page load. They are now kept by the browser. `index.html` and every data
+    answer stay `no-store`, so a new release is still picked up at the next load.
+  - Answers over 1 KB are gzip-compressed for a browser that asks: 1000 candles go from about 200 KB to about 40 KB, every
+    poll. The bytes after decompression are the same.
+  - `scripts/speed.sh` times the fifteen routes the screen polls (first read, then two cached reads, size and compressed
+    size), read-only, from inside the container — so the next speed change is made on a measured route, not a guess.
+- **`scripts/v18_parity.py` pairs by the sender's id AND the symbol** (`scripts/parity.sh` runs it on the box). It reads
+  `?door=brain&system=v18` and keeps only rows SignalMesh names `TradingView Pine v18` (it prints which rule kept them; on an
+  older SignalMesh: `system v18` without `SC-` ids, marked weaker). An id is never paired across symbols; a pair found by
+  time instead of id says both ids. Before this the id alone decided, over every sender's rows: those counts were not usable.
+
+### News "Actual" — nothing changed here, and why
+
+The terminal prints the calendar's `actual` as SignalMesh sends it and never fills one in. The feed behind it has carried no
+actual (SignalMesh's own count on the box, 2 Dec: 202 released events, 0 with an actual). The terminal already shows a second
+source beside it when SignalMesh sends one (`mt5_actual`, `official_actual`). The source that would carry actuals — the MT5
+calendar export — is the platform's and, by its record of 3 Dec, was built but not compiled or run on the Windows box. That is
+written to the platform window (`docs/MESSAGE_TO_PLATFORM_2026-12-06_B.md`). An event that has not happened yet (the one
+Shyam pasted was three hours ahead) has no actual anywhere: its dash is right.
+
+### Not changed
+
+No study, no engine, no recorder, no stored row. The Telegram sender itself (what is sent, when, to whom) is 2.28.0's.
+
+### NOT TESTED
+
+- **Telegram to a real chat: still not one line from this window.** `telegram_env.sh` was run on made-up values without
+  docker (the guard, the backup, the silence); its restart and test-line steps run on the box for the first time.
+- **The gap lines on a real gap**: the fixture market has none. The drawing was rendered once in a browser on made-up rows
+  placed on the fixture's bars and looked at (open gap to the right edge, filled gap faded, table, watch tags); the repeatable
+  check covers the watch tags on made-up rows and that the chart draws exactly the rows the adapter lists (none, on the fixture).
+- **gap-v1 on real bars**: tested on built series (weekend gap, fill, flat, late first bar, 24/7 market, wrong boundary) and
+  the fixture. Whether the broker's first 15m bar of a day is the true open is not knowable from stored bars — the answer
+  says the bar time and the break. On the two days a year the broker's clock changes, the boundary is an hour off that day.
+- **Speed on the box**: measured here on the fixture only. Whether the proxy in front already compressed or cached is not
+  known; `scripts/speed.sh` after the update is the first real measurement.
+- **The parity script against real Pine rows**: its pairing is unit-tested; it has not been run on the box.
+
 ## 2.28.0 — 2026-12-06
 
 ### Changes

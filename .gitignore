@@ -1,4 +1,7 @@
 .env
+# copies of the .env made before a change (scripts/telegram_env.sh) hold the same secrets
+.env.*
+!.env.example
 *.pyc
 __pycache__/
 .pytest_cache/

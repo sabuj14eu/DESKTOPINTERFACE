@@ -71,8 +71,19 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
+        # Speed (Shyam, 6 Dec: "make terminal faster"): a file under /assets/ carries a hash of its content in its name (Vite), so the
+        # same name is always the same bytes — the browser may keep it and need not download the whole script again on every load.
+        # Everything else stays no-store: every data answer, and index.html, which names the new files after a release.
+        if path.startswith("/assets/") and response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         response.headers.setdefault("Cache-Control", "no-store")
         return response
+
+    # Answers over 1 KB are compressed for a browser that asks for it (candles, studies and the script are text: several times smaller).
+    # The bytes after decompression are the same; added first so it wraps every answer, the 401s too.
+    from starlette.middleware.gzip import GZipMiddleware
+
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
     if settings.cors_origins:
         from fastapi.middleware.cors import CORSMiddleware

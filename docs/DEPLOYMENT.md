@@ -194,4 +194,10 @@ OFF by default: with either value empty the terminal sends nothing and System He
    found` = wrong chat id, or the bot was never started in that chat). It never prints the token or the chat id.
 4. From then on: Toolbox → System Health → Telegram shows what was delivered, failed, or not sent because it was too old.
 
+**When the bot and the chat already exist in another service's `.env` on the box (2.29.0):** do not type the values —
+`scripts/telegram_env.sh --check /path/to/that/.env` reads and prints counts only; `scripts/telegram_env.sh /path/to/that/.env`
+copies the two values (never shown), backs `.env` up, recreates the container and sends the test line. It stops, with nothing
+changed, unless each key stands there exactly once. The copy does not follow the source: after the token is changed there,
+run it again with `--replace`.
+
 To switch it off again, empty either value and `docker compose up -d`. What is sent and what is never sent: RELEASES 2.28.0.
