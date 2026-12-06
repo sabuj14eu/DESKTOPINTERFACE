@@ -95,6 +95,30 @@ def test_an_old_daily_bar_is_refused_not_used():
     assert gaps.read("GOLD", d, m, now)["boundary_from_utc"] == gaps._iso(D0)
 
 
+def test_the_history_lists_every_gap_day_and_a_gap_can_be_filled_days_later():
+    fri = day_bars(D0 + DAY - 40 * STEP, 40, 100.0)
+    mon = day_bars(D0 + 3 * DAY, 96, 103.0)                       # gap up 3, never back to 100 on Monday
+    tue = day_bars(D0 + 4 * DAY, 28, 98.0, drift=0.2)             # gap down 5 from Monday's close; its lows fill Monday's gap
+    m, now = fri + mon + tue, D0 + 4 * DAY + 28 * STEP + 30
+    h = gaps.history("GOLD", daily(D0 - DAY, D0), m, now)
+    assert h["state"] == "OK" and h["rule"] == "gap-v1" and [r["word"] for r in h["rows"]] == ["GAP UP", "GAP DOWN"]
+    up, down = h["rows"]
+    assert up["filled"] is True and up["filled_t"] == D0 + 4 * DAY and up["current"] is False          # filled by Tuesday's first bar
+    assert down["filled"] is True and down["open_t"] == D0 + 4 * DAY and down["current"] is True       # 98 + 0.2 a bar reaches 103 → filled
+    assert down["prior_close_t"] == mon[-1]["t"] and h["days_read"] == 2 and h["flat_days"] == 0 and "2 with a gap" in h["note"]
+    assert gaps.read("GOLD", daily(D0 - DAY, D0), m, now) == down                                      # the watch's row is the history's newest
+    none = gaps.history("GOLD", [], m, now)
+    assert none["state"] == "NOT_AVAILABLE" and none["rows"] == [] and "never assumed" in none["note"]
+    flat = gaps.history("BTC", daily(D0 - DAY, D0), day_bars(D0 + DAY - 60 * STEP, 100, 50000.0, rng=40.0), D0 + DAY + 41 * STEP)
+    assert flat["rows"] == [] and flat["flat_days"] == 1 and flat["days_read"] == 1
+
+
+def test_the_history_route_answers_for_a_symbol_with_the_rule_and_decimals(client):
+    d = client.get("/api/terminal/gaps/history?symbol=GOLD").json()
+    assert d["rule"] == "gap-v1" and d["symbol"] == "GOLD" and d["state"] in ("OK", "NOT_AVAILABLE") and isinstance(d["rows"], list) and isinstance(d["decimals"], int)
+    assert "not a signal" in d["kind"]
+
+
 def test_a_continuous_market_reads_flat():
     bars = day_bars(D0 + DAY - 60 * STEP, 100, 50000.0, rng=40.0)            # crypto: no break at the day boundary
     g = gaps.read("BTC", daily(D0 - DAY, D0), bars, bars[-1]["t"] + STEP + 5)

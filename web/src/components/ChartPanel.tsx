@@ -15,6 +15,7 @@ import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type 
 import { FINISHED_LABEL, NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PLAN_LEVELS, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
 import V18Panels from './V18Panels';
 import EventMarks, { EventControls, useCalendar } from './EventMarks';
+import { GAP_ID, GAP_NOTE, GAP_STUDY, GapReport, buildGapShapes, type GapHistory } from '../gapStudy';
 import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import type { Workspace } from '../workspace';
@@ -78,6 +79,11 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const [crErr, setCrErr] = useState('');
   const [crMethod, setCrMethod] = useState(false);
   const crPrim = useRef<PatternPrimitive | null>(null);
+  const gapOn = indicators.includes(GAP_ID);
+  const [gapData, setGapData] = useState<GapHistory | null>(null);
+  const [gapErr, setGapErr] = useState('');
+  const gapPrim = useRef<PatternPrimitive | null>(null);
+  const gapDrawn = useRef({ open: 0, filled: 0 });
   const crDrawn = useRef({ swings: 0, patterns: 0 });
   const [fcErr, setFcErr] = useState('');
   const [fcMethod, setFcMethod] = useState(false);
@@ -127,6 +133,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       forecast: () => ({ ...fcDrawn.current }),
       patterns: () => ({ ...stCounts.current }),
       chartRead: () => ({ ...crDrawn.current }),
+      gaps: () => ({ ...gapDrawn.current }),
       v18: () => ({ drawMs: v18Prim.current?.lastDrawMs ?? 0, series: v18Series.current.length, drawn: v18Prim.current?.drawn }),
       smc: () => ({ counts: { ...smcCounts.current }, drawMs: smcPrim.current?.lastDrawMs ?? 0, tfs: smcTfsRef.current }),
       liveBars: () => liveDrawn.current, lastValue: () => { const d = cs.data(); const k = d[d.length - 1] as { close?: number; time?: number } | undefined; return k ? { time: k.time, close: k.close } : null; },
@@ -135,6 +142,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     smcPrim.current = new SmcPrimitive(); cs.attachPrimitive(smcPrim.current);
     stPrim.current = new PatternPrimitive(); cs.attachPrimitive(stPrim.current);
     crPrim.current = new PatternPrimitive(); cs.attachPrimitive(crPrim.current);
+    gapPrim.current = new PatternPrimitive(); cs.attachPrimitive(gapPrim.current);
     v18Prim.current = new V18Primitive(); cs.attachPrimitive(v18Prim.current);
     v18Marks.current = createSeriesMarkers(cs, []);
     const onMove = (p: MouseEventParams<Time>) => {
@@ -311,6 +319,26 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     crDrawn.current = drawn;
     crPrim.current?.set(shapes, ok ? series!.candles.map((k) => k.time) : [], TF_SEC[tf] ?? 900);
   }, [crOn, crData, series, symbol, tf]);
+
+  // GAP UP / GAP DOWN — loaded only while switched on; read from closed 15m bars whatever the chart's timeframe, so the poll is slow
+  useEffect(() => {
+    let alive = true; let timer: number | undefined;
+    setGapData(null); setGapErr('');
+    if (!gapOn) return;
+    const load = async () => {
+      try { const d = await api.gapHistory(symbol); if (!alive) return; setGapData(d); setGapErr(''); }
+      catch (e) { if (alive) setGapErr(e instanceof Error ? e.message.slice(0, 140) : String(e)); }
+      if (alive) timer = window.setTimeout(load, 60000);
+    };
+    void load();
+    return () => { alive = false; if (timer) window.clearTimeout(timer); };
+  }, [symbol, gapOn]);
+  useEffect(() => {
+    const ok = gapOn && series && series.symbol === symbol && series.tf === tf && series.candles.length > 0 && gapData && gapData.symbol === symbol;
+    const { shapes, drawn } = ok ? buildGapShapes(gapData, { finished: stFinished }) : { shapes: [], drawn: { open: 0, filled: 0 } };
+    gapDrawn.current = drawn;
+    gapPrim.current?.set(shapes, ok ? series!.candles.map((k) => k.time) : [], TF_SEC[tf] ?? 900);
+  }, [gapOn, gapData, series, symbol, tf, stFinished]);
 
   // FORECASTING STUDIES — loaded only while switched on; closed bars only, so a slow poll is enough
   useEffect(() => {
@@ -496,7 +524,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const h = hover;
   const span = TF_SEC[tf] ?? 900;
   const active = INDICATORS.filter((d) => indicators.includes(d.id));
-  const fcActive = [...FORECAST_STUDIES, ...PATTERN_STUDIES, CHART_READ].filter((d) => indicators.includes(d.id));
+  const fcActive = [...FORECAST_STUDIES, ...PATTERN_STUDIES, CHART_READ, GAP_STUDY].filter((d) => indicators.includes(d.id));
   const stIs = (id: PatternId) => indicators.includes(id);
   const nOn = active.length + fcActive.length + (v18On ? 1 : 0);
   const toggleInd = (id: string, on: boolean) => onIndicators(on ? [...indicators.filter((x) => x !== id), id] : indicators.filter((x) => x !== id));
@@ -556,6 +584,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             <label title={CHART_READ.what}><input type="checkbox" data-testid={`ind-${CHART_READ_ID}`} checked={crOn} onChange={(e) => toggleInd(CHART_READ_ID, e.target.checked)} /> <span style={{ color: CHART_READ.color }}>━</span> {CHART_READ.name}</label>
             <div className="fc-opts"><button onClick={() => { setCrMethod(true); setMenu(false); }} data-testid="cr-method-menu" title="what it is, and how each row is read">ⓘ method</button></div>
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{CHART_READ_NOTE}</div>
+            <div className="menu-title" style={{ marginTop: 8 }}>Gaps</div>
+            <label title={`${GAP_STUDY.what} — ${GAP_NOTE}`}><input type="checkbox" data-testid={`ind-${GAP_ID}`} checked={gapOn} onChange={(e) => toggleInd(GAP_ID, e.target.checked)} /> <span style={{ color: GAP_STUDY.color }}>━</span> {GAP_STUDY.name}</label>
             <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
             {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <label title={FINISHED_LABEL} style={{ marginTop: 4 }}><input type="checkbox" data-testid="st-finished" checked={stFinished} onChange={(e) => { saveFinished(e.target.checked); setStFinished(e.target.checked); }} /> <span className="dim">finished plans too (faded)</span></label>
@@ -599,10 +629,10 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
                   {keys.map((k) => <span key={k}>{k} <b className={toneOf(String(w[k]))}>{String(w[k])}</b> </span>)}
                 </div>) : null; })()}
           </div>)}
-        <StudyReport now={priceNow} symbol={symbol} daily={fcDaily} ranking={fcRank} showDaily={fcDailyOn} showRanking={fcRankOn} err={fcErr || stErr || crErr} s={fc} onChange={onFc} onSymbol={onSymbol}
+        <StudyReport now={priceNow} symbol={symbol} daily={fcDaily} ranking={fcRank} showDaily={fcDailyOn} showRanking={fcRankOn} err={fcErr || stErr || crErr || gapErr} s={fc} onChange={onFc} onSymbol={onSymbol}
           extraHead={<>{crOn ? <button onClick={() => setCrMethod(true)} data-testid="cr-method" title="what the chart read is and how each row is read">ⓘ chart read</button> : null}
             {stOn ? <button onClick={() => setStMethod(true)} data-testid="st-method" title="how the pattern studies are calculated">ⓘ patterns</button> : null}</>}
-          extra={crOn || stOn ? <>{crOn ? <ChartReadReport data={crData} symbol={symbol} tf={tf} /> : null}{stOn ? <PatternReport data={stData} on={stIs} symbol={symbol} tf={tf} now={priceNow} /> : null}</> : null} />
+          extra={crOn || stOn || gapOn ? <>{crOn ? <ChartReadReport data={crData} symbol={symbol} tf={tf} /> : null}{gapOn ? <GapReport data={gapData} symbol={symbol} error={gapErr} /> : null}{stOn ? <PatternReport data={stData} on={stIs} symbol={symbol} tf={tf} now={priceNow} /> : null}</> : null} />
         {crMethod && <ChartReadMethod data={crData} onClose={() => setCrMethod(false)} />}
         {stMethod && <PatternMethod data={stData} onClose={() => setStMethod(false)} />}
         {fcMethod && <ForecastMethod daily={fcDaily} ranking={fcRank} onClose={() => setFcMethod(false)} />}

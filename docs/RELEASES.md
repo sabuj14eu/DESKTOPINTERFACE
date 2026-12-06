@@ -13,8 +13,8 @@ message send" · "try to make terminal faster" · "news not update actual" · "a
 ### Changes
 
 - **GAP UP / GAP DOWN on the Market Watch** (`gaps.py`, rule `gap-v1`, `GET /api/terminal/gaps`). Under a symbol's change:
-  `▲ gap 0.33%` or `▼ gap 0.33%` when TODAY opened away from the close before it; grey with `filled` once price has traded
-  back to that close. Hover the change cell for the sentence: both prices, both bar times in UTC, the length of the break,
+  `▲ gap 0.33%` or `▼ gap 0.33%` when TODAY opened away from the close before it; grey `▲ gap filled` once price has traded
+  back to that close. The tag adds no width to the row (checked in a browser: the Plan column stays inside the panel). Hover the change cell for the sentence: both prices, both bar times in UTC, the length of the break,
   the size in a normal 15m bar's range, and OPEN (how far from the prior close) or FILLED (when).
   - The day's open = the open of the day's first closed 15m bar; the prior close = the close of the last closed 15m bar
     before that day. One series, closed bars only.
@@ -23,6 +23,14 @@ message send" · "try to make terminal faster" · "news not update actual" · "a
   - Under 0.25 of a normal 15m bar's range it is FLAT and prints no tag. A gap of a day that is over prints no tag either.
     No tag therefore means flat, not today's, or not known — the hover text says which.
   - A fact about what price HAS done at the open. Not a signal, not a direction, an input to nothing; nothing is recorded.
+- **Gap up / gap down as a chart indicator** (Shyam, later the same evening: "one more indicator same as other for gap up
+  and down"). Indicators menu → Gaps. It draws every gap of the days the stored 15m bars hold (about five), on any chart
+  timeframe: a dashed line at the PRIOR CLOSE — the level that fills the gap, green for a gap up, red for a gap down — a
+  thin grey line at the open, and a short bar joining the two. An OPEN gap runs to the right edge. A FILLED gap leaves the
+  chart, as every finished plan does since 2.28.0 ("finished plans too" keeps it, faded, ending at the bar that filled it),
+  and stays in the table under the chart with the time it was filled. A gap can be filled days later: FILLED is looked for
+  on every closed bar since the open. `GET /api/terminal/gaps/history?symbol=`. Not recorded, not journalled: it is a fact
+  about the open, with no entry, stop or target, and nothing to score.
 - **Telegram: the two values can be copied on the box without being typed or shown** (`scripts/telegram_env.sh`). It copies a
   bot token and a chat id from another `.env` on the same box into the terminal's own. It prints counts and "set / empty /
   absent", never a value; stops with nothing changed unless each key stands in the source exactly once with the right shape;
@@ -58,6 +66,9 @@ No study, no engine, no recorder, no stored row. The Telegram sender itself (wha
 
 - **Telegram to a real chat: still not one line from this window.** `telegram_env.sh` was run on made-up values without
   docker (the guard, the backup, the silence); its restart and test-line steps run on the box for the first time.
+- **The gap lines on a real gap**: the fixture market has none. The drawing was rendered once in a browser on made-up rows
+  placed on the fixture's bars and looked at (open gap to the right edge, filled gap faded, table, watch tags); the repeatable
+  check covers the watch tags on made-up rows and that the chart draws exactly the rows the adapter lists (none, on the fixture).
 - **gap-v1 on real bars**: tested on built series (weekend gap, fill, flat, late first bar, 24/7 market, wrong boundary) and
   the fixture. Whether the broker's first 15m bar of a day is the true open is not knowable from stored bars — the answer
   says the bar time and the break. On the two days a year the broker's clock changes, the boundary is an hour off that day.

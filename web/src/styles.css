@@ -178,7 +178,10 @@ pre.ticket { background: var(--bg); border: 1px solid var(--line); padding: 10px
 .watch .notlive { color: var(--muted); }
 .watch .feedshort { font-size: 9px; font-weight: 700; line-height: 1.2; letter-spacing: .02em; }
 .watch .plandir { font-size: 10px; font-weight: 700; margin-left: 5px; }
-.watch .gaptag { font-size: 9px; font-weight: 700; line-height: 1.2; letter-spacing: .02em; white-space: nowrap; }
+.watch .gaptag { font-size: 9px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+/* SHORT view: the tag keeps its line but adds no width to the change column (it may run left, under a live price, where nothing is printed) — the Plan column must stay inside the panel */
+.watch.short .gapline { position: relative; height: 11px; }
+.watch.short .gapline .gaptag { position: absolute; right: 0; top: 0; }
 .watch-density { background: none; border: 1px solid var(--line-2); color: var(--dim); font-size: 9px; padding: 0 6px; border-radius: 3px; cursor: pointer; text-transform: uppercase; letter-spacing: .08em; }
 .watch-density:hover { color: var(--text); }
 table.grid td.catrow { font-size: 9px; letter-spacing: .14em; color: var(--dim); padding: 7px 8px 2px; border-bottom: none; background: var(--bg-2); }

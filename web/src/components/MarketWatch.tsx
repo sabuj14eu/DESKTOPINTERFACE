@@ -40,10 +40,12 @@ export function gapSentence(g: GapRow | undefined, d: number, notRead = ''): str
     + ` · break ${fmtAge(g.break_min)}${filled}${g.current ? '' : ' · of the last traded day, not today'}${g.note ? ` · ${g.note}` : ''} · ${g.rule}: closed bars, a fact about the open, not a signal`;
 }
 /** The short tag: only for a gap of the CURRENT day. A flat open, a past day's gap and an unknown one print no tag — the hover says which. */
-export function gapTag(g: GapRow | undefined): { text: string; tone: string } | null {
+export function gapTag(g: GapRow | undefined): { text: string; short: string; tone: string } | null {
   if (!g || g.state !== 'OK' || !g.current || g.gap == null || (g.word !== 'GAP UP' && g.word !== 'GAP DOWN')) return null;
   const up = g.word === 'GAP UP';
-  return { text: `${up ? '▲' : '▼'} gap ${Math.abs(g.gap_pct ?? 0).toFixed(2)}%${g.filled ? ' filled' : ''}`, tone: g.filled ? 'dim' : up ? 'good' : 'bad' };
+  // kept short: the watch panel is narrow and the tag must not push the Plan column out of it. The size of a filled gap is in the hover text.
+  // `short` is for a row whose price is not live: the word under the price (CLOSED · opens …) needs the room beside it
+  return { text: g.filled ? `${up ? '▲' : '▼'} gap filled` : `${up ? '▲' : '▼'} gap ${Math.abs(g.gap_pct ?? 0).toFixed(2)}%`, short: `${up ? '▲' : '▼'} gap`, tone: g.filled ? 'dim' : up ? 'good' : 'bad' };
 }
 
 const biasMark = (b: string | null) => { const u = (b || '').toUpperCase(); return u.includes('BULL') ? '▲' : u.includes('BEAR') ? '▼' : u.includes('NEUTRAL') ? '–' : '?'; };
@@ -102,7 +104,7 @@ export default function MarketWatch({ rows, instruments, selected, onSelect, err
               <td className="mono" style={{ textAlign: 'right' }} title={priceTitle}><span className={live ? '' : 'notlive'}>{px(r.price, r.decimals)}</span>
                 {st && <div className={`feedshort ${st.tone}`} data-testid={`feed-${r.symbol}`}>{st.word}</div>}</td>
               <td className={`mono ${r.change_pct == null ? 'dim' : r.change_pct >= 0 ? 'good' : 'bad'}`} style={{ textAlign: 'right' }} title={`${r.change_basis} — ${gap.title}`}>{pct(r.change_pct)}
-                {gap.tag && <div className={`gaptag ${gap.tag.tone}`} data-testid={`gap-${r.symbol}`}>{gap.tag.text}</div>}</td>
+                {gap.tag && <div className="gapline"><span className={`gaptag ${gap.tag.tone}`} data-testid={`gap-${r.symbol}`}>{live ? gap.tag.text : gap.tag.short}</span></div>}</td>
               <td title={[planTitle(r), reason].filter(Boolean).join(' — ')}>
                 <span className={`pill ${r.summary_label === 'NO PLAN' ? 'muted' : toneOf(r.summary)}`} data-testid={`plan-${r.symbol}`}>{r.summary_label || r.summary}</span>
                 {r.direction && <span className={`plandir ${toneOf(r.direction)}`} data-testid={`dir-${r.symbol}`}>{r.direction}</span>}

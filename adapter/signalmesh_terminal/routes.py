@@ -1194,6 +1194,22 @@ def gaps():
             "rows": rows}
 
 
+@router.get("/gaps/history")
+def gaps_history(symbol: str):
+    """The chart indicator "Gap up / gap down": every gap of the newest days the stored 15m bars hold, each with the time it
+    was filled or how far price still is from the prior close. Same rule as /gaps (gap-v1). Display only; nothing is recorded."""
+    import time as _t
+
+    sym = symbol.strip().upper()
+    try:
+        out = dict(_cached(f"gaph:{sym}", lambda: gap_read.history(sym, _journal_bars(sym, "1d"), _journal_bars(sym, "15m"), _t.time()), ttl=60))
+    except ProviderError as exc:
+        raise _err(exc)
+    out["as_of"] = _now()
+    out["decimals"] = decimals_for(sym, out["rows"][-1]["open"] if out["rows"] else None)
+    return out
+
+
 def recorder() -> rec.Recorder | None:
     global _recorder
     j = journal()

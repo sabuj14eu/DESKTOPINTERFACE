@@ -91,6 +91,7 @@ export interface GapRow {
   symbol: string; state: 'OK' | 'NOT_AVAILABLE'; word: string; note: string; current: boolean; rule: string;
   gap?: number; gap_pct?: number; gap_atr?: number; open?: number; open_bar_utc?: string; prior_close?: number; prior_close_at_utc?: string;
   break_min?: number; day_start_utc?: string; first_bar_late?: boolean; filled?: boolean | null; filled_at_utc?: string | null; to_fill?: number | null;
+  open_t?: number; prior_close_t?: number; filled_t?: number | null;      // epoch seconds of the bars — what the chart indicator draws from
 }
 
 export interface TradeRow {

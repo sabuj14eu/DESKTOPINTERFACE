@@ -17,9 +17,9 @@ const row = (symbol: string): MarketWatchRow => ({
 
 describe('gap tag', () => {
   it('names an open gap up and a gap down with the size, and greys a filled one', () => {
-    expect(gapTag(gap())).toEqual({ text: '▲ gap 0.33%', tone: 'good' });
-    expect(gapTag(gap({ word: 'GAP DOWN', gap: -12.5, gap_pct: -0.33 }))).toEqual({ text: '▼ gap 0.33%', tone: 'bad' });
-    expect(gapTag(gap({ filled: true, filled_at_utc: '2026-12-07T01:15:00+00:00', to_fill: null }))).toEqual({ text: '▲ gap 0.33% filled', tone: 'dim' });
+    expect(gapTag(gap())).toEqual({ text: '▲ gap 0.33%', short: '▲ gap', tone: 'good' });
+    expect(gapTag(gap({ word: 'GAP DOWN', gap: -12.5, gap_pct: -0.33 }))).toEqual({ text: '▼ gap 0.33%', short: '▼ gap', tone: 'bad' });
+    expect(gapTag(gap({ filled: true, filled_at_utc: '2026-12-07T01:15:00+00:00', to_fill: null }))).toEqual({ text: '▲ gap filled', short: '▲ gap', tone: 'dim' });
   });
   it('prints no tag for a flat open, a day that is over, a gap that is not available or not read', () => {
     expect(gapTag(gap({ word: 'FLAT', gap: 0.2, filled: null }))).toBeNull();
@@ -43,8 +43,14 @@ describe('gap tag', () => {
     const { unmount } = render(<MarketWatch rows={[row('GOLD'), row('SILVER')]} instruments={[]} selected="GOLD" onSelect={() => {}} error="" rule="" gaps={[gap()]} />);
     expect(screen.getByTestId('gap-GOLD').textContent).toBe('▲ gap 0.33%');
     expect(screen.queryByTestId('gap-SILVER')).toBeNull();
-    expect(screen.getByTestId('gap-GOLD').parentElement!.getAttribute('title')).toContain('GAP UP +12.50');
+    expect(screen.getByTestId('gap-GOLD').closest('td')!.getAttribute('title')).toContain('GAP UP +12.50');
     unmount();
+    // a price that is not live has a word under it (CLOSED · opens …): the tag beside it is cut to the arrow and "gap", the size stays in the hover text
+    const closed = { ...row('GOLD'), feed_state: 'MARKET CLOSED' };
+    const c = render(<MarketWatch rows={[closed]} instruments={[]} selected="GOLD" onSelect={() => {}} error="" rule="" gaps={[gap()]} />);
+    expect(screen.getByTestId('gap-GOLD').textContent).toBe('▲ gap');
+    expect(screen.getByTestId('gap-GOLD').closest('td')!.getAttribute('title')).toContain('+0.33%');
+    c.unmount();
     localStorage.setItem('smt.watch.detail', '1');
     render(<MarketWatch rows={[row('GOLD')]} instruments={[]} selected="GOLD" onSelect={() => {}} error="" rule="" gaps={[gap({ word: 'GAP DOWN', gap: -12.5, gap_pct: -0.33 })]} />);
     expect(screen.getByTestId('gap-GOLD').textContent).toBe('▼ gap 0.33%');

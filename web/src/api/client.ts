@@ -51,6 +51,7 @@ export const api = {
   news: (symbol: string) => call<Record<string, unknown>>(`/api/terminal/news?symbol=${encodeURIComponent(symbol)}`),
   calendar: (symbol: string) => call<import('../events').CalendarData>(`/api/terminal/calendar?symbol=${encodeURIComponent(symbol)}`),
   gaps: () => call<{ as_of: string; rule: string; kind: string; method: string; rows: GapRow[] }>('/api/terminal/gaps'),
+  gapHistory: (symbol: string) => call<import('../gapStudy').GapHistory>(`/api/terminal/gaps/history?symbol=${encodeURIComponent(symbol)}`),
   sources: () => call<Record<string, unknown>>('/api/terminal/sources'),
   signal: (id: string) => call<SignalDetail>(`/api/terminal/signals/${encodeURIComponent(id)}`),
   accounts: () => call<Accounts>('/api/terminal/accounts'),
