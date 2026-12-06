@@ -20,18 +20,21 @@ await p.addInitScript(() => {
 });
 // the Market Watch's gap tag, on made-up rows (the fixture market has no gap): it must show, and must not MOVE the Plan column.
 // Where the Plan pill ends depends on the machine's fonts, so the row is measured twice on this machine — without tags, then with.
-const gapRow = (symbol, over) => ({ symbol, state: 'OK', word: 'GAP UP', note: '', current: true, rule: 'gap-v1', gap: 51.4, gap_pct: 11.21, gap_atr: 2.4, open: 4284.6, prior_close: 4233.2, filled: false, ...over });
+const gapRow = (symbol, over) => ({ symbol, state: 'OK', word: 'GAP UP', note: '', current: true, rule: 'gap-v2', gap: 51.4, gap_pct: 11.21, gap_atr: 2.4, open: 4284.6, prior_close: 4233.2, bars_since_open: 9, confirm_bars: 4, confirmed: true, filled: false, filled_early: null, ...over });
 let gapRows = [];
-await p.route('**/api/terminal/gaps', (r) => r.fulfill({ json: { rule: 'gap-v1', rows: gapRows } }));
+await p.route('**/api/terminal/gaps', (r) => r.fulfill({ json: { rule: 'gap-v2', rows: gapRows } }));
 const pillEnds = async () => { const w = await p.locator('.watch').boundingBox(); return p.$$eval('.watch [data-testid^=plan-]', (els, right) => els.map((e) => Math.round(e.getBoundingClientRect().right - right)), w.x + w.width); };
 await p.goto(BASE + '/'); await p.waitForSelector('[data-testid=plan-GOLD]'); await p.waitForTimeout(800);
 const pillBefore = await pillEnds();
-gapRows = [gapRow('GOLD'), gapRow('SILVER', { word: 'GAP DOWN', gap: -51.4, gap_pct: -11.18 }), gapRow('BTC', { filled: true })];
+// GOLD: confirmed and open · SILVER: in its first hour, not confirmed (grey, a question) · BTC: confirmed, filled later
+gapRows = [gapRow('GOLD'), gapRow('SILVER', { word: 'GAP DOWN', gap: -51.4, gap_pct: -11.18, confirmed: false, bars_since_open: 2 }), gapRow('BTC', { filled: true, filled_early: false })];
 await p.goto(BASE + '/'); await p.waitForSelector('[data-testid=chart-indicators]');
 await p.waitForSelector('[data-testid=gap-GOLD]'); await p.waitForSelector('[data-testid=plan-GOLD]'); await p.waitForTimeout(800);
 const pillPast = await pillEnds();
 const tagText = await p.$$eval('.watch .gaptag', (els) => els.map((e) => e.textContent));
-ok(JSON.stringify(tagText) === JSON.stringify(['▲ gap 11.21%', '▼ gap 11.18%', '▲ gap filled']), `the watch shows the gap tags ${JSON.stringify(tagText)}`);
+ok(JSON.stringify(tagText) === JSON.stringify(['▲ gap 11.21%', '▼ gap? 11.18%', '▲ gap filled']), `the watch shows the gap tags ${JSON.stringify(tagText)}`);
+const tagTone = await p.$$eval('.watch .gaptag', (els) => els.map((e) => e.className.replace('gaptag', '').trim()));
+ok(JSON.stringify(tagTone) === JSON.stringify(['good', 'dim', 'dim']), `only a confirmed open gap is coloured ${JSON.stringify(tagTone)}`);
 ok(pillPast.length >= 3 && JSON.stringify(pillPast) === JSON.stringify(pillBefore), `the gap tags do not move the Plan column (px from the panel edge, without ${JSON.stringify(pillBefore)} · with ${JSON.stringify(pillPast)})`);
 await p.click('[data-testid=chart-indicators]');
 const ids = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range'];
@@ -72,9 +75,9 @@ const gapApi = await p.evaluate(async (s) => (await fetch(`api/terminal/gaps/his
 await p.waitForTimeout(600);
 const gapDrawn = await p.evaluate(() => window.__smtChart.gaps());
 const gapText = await p.getByTestId('gap-report').innerText();
-ok(gapApi.rule === 'gap-v1' && ['OK', 'NOT_AVAILABLE'].includes(gapApi.state) && !/undefined|NaN/.test(gapText), `the gap indicator answers for ${gapSym}: ${gapApi.state} · ${gapApi.note}`);
+ok(gapApi.rule === 'gap-v2' && ['OK', 'NOT_AVAILABLE'].includes(gapApi.state) && !/undefined|NaN/.test(gapText), `the gap indicator answers for ${gapSym}: ${gapApi.state} · ${gapApi.note}`);
 ok(gapApi.state !== 'OK' ? gapDrawn.open + gapDrawn.filled === 0 && gapText.includes('NOT AVAILABLE')
-  : gapDrawn.open + gapDrawn.filled === gapApi.rows.length && (gapApi.rows.length ? (await p.locator('[data-testid=gap-table] tbody tr').count()) === gapApi.rows.length : gapText.includes('no gap in the days read')),
+  : gapDrawn.open + gapDrawn.filled === gapApi.rows.length && (gapApi.rows.length ? (await p.locator('[data-testid=gap-table] tbody tr').count()) === gapApi.rows.length : /no gap (at the opens read|to read)/.test(gapText)),
   `the chart draws every gap the adapter lists, and the table says the rest (${JSON.stringify(gapDrawn)} of ${gapApi.rows?.length ?? 0} rows)`);
 if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
 ok(errs.length === 0, `no page errors ${JSON.stringify(errs)}`);

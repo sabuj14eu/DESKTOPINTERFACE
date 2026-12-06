@@ -24,9 +24,11 @@ His screenshot, 6 Dec 22:06 UTC (Terminal 2.27.0): GOLD, SILVER, DXY, GER40, US1
 and `MARKET QUIET (inferred)`. The Terminal writes MARKET CLOSED only when your market clock says closed; QUIET is its own
 inference when your clock says open and no bar comes. At about 16:30 UTC the same day his GOLD row read `MARKET CLOSED ·
 reopens in 5h 31m`, which is 22:00 UTC. So your clock opened these at 22:00 UTC and no bar had come by 22:06.
-**Not known here:** when this broker's first bar of the week arrives for metals and indices. Terminal 2.29.0 prints it per
-symbol (`GET /api/terminal/gaps`: `open_bar_utc`, `first_bar_late_min`). If it reads an hour after your clock's open, the
-clock's hour for those classes is the thing to look at. Yours to decide; nothing is asked before that read exists.
+**Read on the box since (Shyam's paste, 6 Dec about 22:55 UTC, Terminal 2.29.0):** for GOLD, SILVER, GER40, US100, US30,
+US500 and OIL the week's first stored 15m bar is the 23:00 UTC bar — an hour after your clock's open; DXY's is later
+still. FX pairs' first bar is the 22:00 UTC bar. Two witnesses now (his screen at 22:06, the stored bars): your clock's
+22:00 UTC open looks an hour early for metals, indices and oil in winter. Yours to check against the broker's session
+table and to decide. (From 2.29.1 the same read is `open_bar_utc` and `break_min` per symbol.)
 
 ## 3. WHAT 2.29.0 CHANGED THAT YOU CAN SEE
 
@@ -37,3 +39,21 @@ clock's hour for those classes is the thing to look at. Yours to decide; nothing
   nothing new: it uses the 15m and daily candles the Terminal already reads.
 - The Terminal now compresses its answers and lets the browser keep its script file. No request to you changed.
 - Telegram: the Terminal's line uses the bot and chat the bot window named. Shyam approved it. One sender per fire, as agreed.
+
+## 4. ADDED AFTER THE BOX READ (6 Dec, about 23:30 UTC) — two things asked, one thing told
+
+**Told — the Terminal's first gap rule was false, and is corrected in 2.29.1.** It read the broker day's first bar as an
+open; on real bars every FX pair read "gap down" at the week's open. Your candles are bid bars, and a wide opening spread
+lowers the bid. The corrected rule (gap-v2) needs a break in trading and treats the first hour as not confirmed. Nothing of
+yours was wrong.
+
+**Asked 1 — the spread of a bar.** To tell a gap from a spread exactly the Terminal needs, per 15m candle, the spread at
+the bar's open (MT5's rates carry `spread` per bar, in points). Is it stored, or could the reporter send it and
+`/api/v1/candles` pass it through as one more key? Append-only: no key of today changes. Until then the Terminal says
+NOT CONFIRMED for an hour and never names a spread it has not read.
+
+**Asked 2 — calendar actuals: the count from the box.** The Terminal's read-only block printed, for the released events
+it holds: released 103 · with an actual 0 · MT5 calendar block NEVER received · MT5 events 0. So it is not one event:
+no actual reaches the Terminal at all, and the MT5 calendar export of your 5.244 has never posted. Shyam sees `Actual —`
+on every released event. This is the number behind §1.
+
