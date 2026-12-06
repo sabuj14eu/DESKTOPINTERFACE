@@ -31,21 +31,29 @@ export function shortState(r: MarketWatchRow): { word: string; tone: string } | 
 const hhmm = (iso: string | null | undefined) => (iso ? `${iso.slice(11, 16)} UTC` : '—');
 const signed = (v: number, d: number) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
 
-/** gap-v1 written out — the hover text of the change cell and the DETAIL view's line. Says NOT AVAILABLE / not read, never nothing. */
+/** gap-v2 written out — the hover text of the change cell and the DETAIL view's line. Says NOT AVAILABLE / not read / no break, never nothing. */
 export function gapSentence(g: GapRow | undefined, d: number, notRead = ''): string {
   if (!g) return `gap: not read${notRead ? ` (${notRead})` : ''}`;
-  if (g.state !== 'OK' || g.gap == null) return `gap: NOT AVAILABLE — ${g.note}`;
-  const filled = g.filled == null ? '' : g.filled ? ` · FILLED ${hhmm(g.filled_at_utc)}` : ` · OPEN — ${px(g.to_fill, d)} from the prior close`;
+  if (g.state !== 'OK') return `gap: NOT AVAILABLE — ${g.note}`;
+  if (g.gap == null) return `gap: none — ${g.note}`;
+  const gapped = g.word === 'GAP UP' || g.word === 'GAP DOWN';
+  const state = !gapped ? '' : g.filled ? ` · FILLED ${hhmm(g.filled_at_utc)}${g.filled_early ? ' — inside the first hour, never confirmed' : ''}`
+    : ` · ${g.confirmed ? 'OPEN' : `NOT CONFIRMED (${g.bars_since_open ?? '?'} of ${g.confirm_bars ?? '?'} bars)`} — ${px(g.to_fill, d)} from the prior close`;
   return `${g.word} ${signed(g.gap, d)} (${pct(g.gap_pct)}, ${g.gap_atr}× a normal 15m bar) · opened ${px(g.open, d)} at ${hhmm(g.open_bar_utc)} · prior close ${px(g.prior_close, d)} at ${hhmm(g.prior_close_at_utc)}`
-    + ` · break ${fmtAge(g.break_min)}${filled}${g.current ? '' : ' · of the last traded day, not today'}${g.note ? ` · ${g.note}` : ''} · ${g.rule}: closed bars, a fact about the open, not a signal`;
+    + ` · break ${fmtAge(g.break_min)}${state}${g.current ? '' : ' · an open more than a day ago, not the current one'}${g.note ? ` · ${g.note}` : ''} · ${g.rule}: closed bid bars, a fact about the open, not a signal`;
 }
-/** The short tag: only for a gap of the CURRENT day. A flat open, a past day's gap and an unknown one print no tag — the hover says which. */
+/** The short tag: only for a gap at the CURRENT open. Coloured only when CONFIRMED (four bars closed and the gap still open, or filled later);
+ *  in the first hour it is a grey question; a gap that filled inside the first hour gets no tag at all — on bid bars that is what a wide opening
+ *  spread alone looks like. A flat open, no break, a past open and an unknown one print no tag — the hover says which. */
 export function gapTag(g: GapRow | undefined): { text: string; short: string; tone: string } | null {
   if (!g || g.state !== 'OK' || !g.current || g.gap == null || (g.word !== 'GAP UP' && g.word !== 'GAP DOWN')) return null;
-  const up = g.word === 'GAP UP';
+  if (g.filled && g.filled_early !== false) return null;
+  const a = g.word === 'GAP UP' ? '▲' : '▼';
   // kept short: the watch panel is narrow and the tag must not push the Plan column out of it. The size of a filled gap is in the hover text.
   // `short` is for a row whose price is not live: the word under the price (CLOSED · opens …) needs the room beside it
-  return { text: g.filled ? `${up ? '▲' : '▼'} gap filled` : `${up ? '▲' : '▼'} gap ${Math.abs(g.gap_pct ?? 0).toFixed(2)}%`, short: `${up ? '▲' : '▼'} gap`, tone: g.filled ? 'dim' : up ? 'good' : 'bad' };
+  if (g.filled) return { text: `${a} gap filled`, short: `${a} gap`, tone: 'dim' };
+  if (g.confirmed !== true) return { text: `${a} gap? ${Math.abs(g.gap_pct ?? 0).toFixed(2)}%`, short: `${a} gap?`, tone: 'dim' };
+  return { text: `${a} gap ${Math.abs(g.gap_pct ?? 0).toFixed(2)}%`, short: `${a} gap`, tone: g.word === 'GAP UP' ? 'good' : 'bad' };
 }
 
 const biasMark = (b: string | null) => { const u = (b || '').toUpperCase(); return u.includes('BULL') ? '▲' : u.includes('BEAR') ? '▼' : u.includes('NEUTRAL') ? '–' : '?'; };
@@ -67,7 +75,7 @@ export default function MarketWatch({ rows, instruments, selected, onSelect, err
       </div>
       {error && <div className="note bad">{error}</div>}
       <table className="grid">
-        <thead><tr><th>Symbol</th><th style={{ textAlign: 'right' }}>Close 1m</th><th style={{ textAlign: 'right' }} title="change of the last closed 1m bar's close; under it, ▲ gap / ▼ gap when today opened away from the close before it (gap-v1 — hover a cell for the two prices and whether it filled)">Chg</th><th title="SignalMesh plan state for the symbol (READY / WAIT / INVALIDATED) and its side — a recommendation, not execution readiness">Plan</th></tr></thead>
+        <thead><tr><th>Symbol</th><th style={{ textAlign: 'right' }}>Close 1m</th><th style={{ textAlign: 'right' }} title="change of the last closed 1m bar's close; under it, ▲ gap / ▼ gap when the market opened after a break away from the close before it; grey 'gap?' = first hour, not confirmed (gap-v2 — hover a cell for the two prices and whether it filled)">Chg</th><th title="SignalMesh plan state for the symbol (READY / WAIT / INVALIDATED) and its side — a recommendation, not execution readiness">Plan</th></tr></thead>
         <tbody>
           {cats.map((cat) => [
             <tr key={'cat-' + cat}><td colSpan={4} className="catrow">{cat.toUpperCase()}</td></tr>,
@@ -124,7 +132,7 @@ export default function MarketWatch({ rows, instruments, selected, onSelect, err
         </tbody>
       </table>
       {detail ? <div className="note">{rule}</div>
-        : <div className="note" data-testid="watch-legend" title={rule}>▲▼ bias · – neutral · ? not known · grey price = last price, not live · ▲▼ gap = today opened above / below the prior close (no tag = flat or not known) · hover a cell or press <b>detail</b> for the sentences</div>}
+        : <div className="note" data-testid="watch-legend" title={rule}>▲▼ bias · – neutral · ? not known · grey price = last price, not live · ▲▼ gap = the market opened above / below the close before a break · grey gap? = first hour, not confirmed (no tag = flat, no break, filled in the first hour, or not known) · hover a cell or press <b>detail</b> for the sentences</div>}
     </div>
   );
 }

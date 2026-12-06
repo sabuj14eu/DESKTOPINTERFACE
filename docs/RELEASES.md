@@ -5,6 +5,62 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.29.1 — 2026-12-06
+
+A correction of 2.29.0's gap rule, found on the first read of real bars (Shyam's paste after the update, about 22:55 UTC).
+Shyam, the same evening: "please do not make any false and error code".
+
+### Fixed bugs
+
+What was false in 2.29.0. `gap-v1` compared the open of the broker day's first 15m bar with the close before it. On real bars, at the week's open:
+
+- **every FX pair read GAP DOWN at once**, pairs with opposite legs included, and most altcoins too. Markets do not do
+  that; a spread does. The stored bars are BID prices: when the spread is wide (the week's first minutes, the daily
+  rollover) the bid alone sits lower than the last close, and gap-v1 called it a gap. The `▼ gap` tags were not market gaps.
+- **a day boundary is not an open.** Crypto trades through the broker's midnight, and for a share the boundary can fall
+  inside the session — gap-v1 read a "day open" where there was none.
+
+Tested before 2.29.0 only on built series and the fixture, which have no spread and no rollover. The release note said so
+under NOT TESTED; the tag was on his screen all the same.
+
+### Changes
+
+Rule `gap-v2` (`gaps.py`); the same two routes, the same switch, the same place on the screen.
+
+- **A gap needs a BREAK in trading**: 45 minutes or more with no 15m bar. The open is the first closed bar after the break;
+  the prior close is the close of the last bar before it. A market that trades without a break reads **NO BREAK** and has
+  no gap: crypto, and FX from the week's open to its close. No day boundary and no daily bar is used any more, so no
+  broker clock is assumed.
+- **NOT CONFIRMED for the first hour** (four closed 15m bars after the open). In that hour the watch tag is grey with a
+  question mark — `▼ gap? 0.05%` — and the chart line is grey: `GAP DOWN? … · not confirmed (2 of 4 bars)`.
+- **A gap that fills inside that first hour is never confirmed.** It gets no tag on the Market Watch; in the indicator's
+  table it reads `FILLED … · in the first hour — never confirmed`. This is what a wide opening spread on bid bars looks like.
+- **Coloured only when confirmed**: four bars closed and price has not traded back to the prior close (`▲ gap 0.33%`
+  green / `▼ gap 0.33%` red), or filled later than the first hour (grey `▲ gap filled`).
+- A gap is "current" while its open is less than a day old; the indicator lists the newest 12 opens the stored bars hold.
+- The answer carries `confirmed`, `bars_since_open`, `confirm_bars`, `filled_early`; `first_bar_late`, `day_start_utc`,
+  `boundary_from_utc`, `bars_today` are gone with the day boundary. `GET /api/terminal/gaps` no longer reads daily bars.
+
+### Not changed
+
+Everything else of 2.29.0. No request to SignalMesh changed. Nothing is recorded; a gap is still a fact about the open,
+not a signal and not a direction.
+
+### Outstanding issues
+
+NOT TESTED / not known — read before trusting a tag.
+
+- **gap-v2 on real bars: not seen.** Tested on built series (weekend gap, the first hour, a fill inside the first hour, a
+  later fill, flat, no break, one / two / three missing bars, too few bars, 20 sessions) and the fixture. The first read on
+  the box is the read-only block that goes with this release.
+- **The spread itself is still not known.** The bars carry none. A confirmed gap of a few points can still be part spread
+  when a spread stays wide for more than an hour (thin markets). Exact needs the bar's spread from SignalMesh — asked of
+  the platform window (`MESSAGE_TO_PLATFORM_2026-12-06_B.md` §4).
+- **One hour and 45 minutes are chosen numbers, not measured ones.** How long this broker's opening spread lasts per
+  instrument has not been measured.
+- **Metals, indices and oil have a daily break of about an hour**, so they get a gap read every day at the rollover; it
+  starts NOT CONFIRMED like any other. Whether those daily reads are useful or noise is for the real read to show.
+
 ## 2.29.0 — 2026-12-06
 
 Asked by Shyam on 6 Dec, after 2.28.0 merged: "show somewhere gap up or gap down" · "you have approval set env for telegram

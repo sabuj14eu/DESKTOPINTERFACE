@@ -86,11 +86,13 @@ export interface MarketWatchRow {
   engine_status: string; summary: string; summary_label?: string; plan_code?: string | null; plan_reason?: string; plan_since?: string | null; direction: string | null; lane_decision: string; error: string; category?: string;
 }
 
-// gap-v1 — the day's open against the close before it, from closed 15m bars (display only; not a signal)
+// gap-v2 — the open after a BREAK in trading against the close before it, from closed 15m bars (display only; not a signal).
+// word: GAP UP | GAP DOWN | FLAT | NO BREAK (a market that trades without a break has no open to gap at) | NOT AVAILABLE.
+// confirmed: false in the first hour after the open, and for a gap filled inside it — bid bars: a wide opening spread alone looks like a gap.
 export interface GapRow {
   symbol: string; state: 'OK' | 'NOT_AVAILABLE'; word: string; note: string; current: boolean; rule: string;
   gap?: number; gap_pct?: number; gap_atr?: number; open?: number; open_bar_utc?: string; prior_close?: number; prior_close_at_utc?: string;
-  break_min?: number; day_start_utc?: string; first_bar_late?: boolean; filled?: boolean | null; filled_at_utc?: string | null; to_fill?: number | null;
+  break_min?: number; bars_since_open?: number; confirm_bars?: number; confirmed?: boolean | null; filled?: boolean | null; filled_at_utc?: string | null; filled_early?: boolean | null; to_fill?: number | null;
   open_t?: number; prior_close_t?: number; filled_t?: number | null;      // epoch seconds of the bars — what the chart indicator draws from
 }
 

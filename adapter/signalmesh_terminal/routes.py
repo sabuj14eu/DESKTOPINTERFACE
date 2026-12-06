@@ -1170,13 +1170,13 @@ def _journal_symbols(tf: str) -> list[str]:
 
 @router.get("/gaps")
 def gaps():
-    """GAP UP / GAP DOWN (gap-v1) for every Market Watch instrument with stored 15m bars: the day's open against the
-    close before it, from the closed bars the recorder already reads (no extra upstream series). Display only."""
+    """GAP UP / GAP DOWN (gap-v2) for every Market Watch instrument with stored 15m bars: the open after a break in trading
+    against the close before it, from the closed bars the recorder already reads (no extra upstream series). Display only."""
     import time as _t
 
     def one(sym: str) -> dict:
         try:
-            return _cached(f"gap:{sym}", lambda: gap_read.read(sym, _journal_bars(sym, "1d"), _journal_bars(sym, "15m"), _t.time()), ttl=60)
+            return _cached(f"gap:{sym}", lambda: gap_read.read(sym, _journal_bars(sym, "15m"), _t.time()), ttl=60)
         except ProviderError as exc:
             return {"symbol": sym, "state": "NOT_AVAILABLE", "word": "NOT AVAILABLE", "note": f"{exc.state}: {exc}", "current": False, "rule": gap_read.RULE}
         except Exception as exc:  # noqa: BLE001 — one instrument's fault is its own row, never the list's
@@ -1188,21 +1188,23 @@ def gaps():
         raise _err(exc)
     with ThreadPoolExecutor(max_workers=4) as ex:
         rows = list(ex.map(one, syms))
-    return {"as_of": _now(), "rule": gap_read.RULE, "kind": "TERMINAL READ — what price HAS done at the day's open; not a signal, not a direction",
-            "method": ("gap = the OPEN of the day's first closed 15m bar minus the CLOSE of the last closed 15m bar before that day; the day boundary is the "
-                       f"broker's (from the newest closed daily bar); under {gap_read.FLAT_ATR} of a normal 15m bar's range = FLAT; FILLED = price traded back to the prior close"),
+    return {"as_of": _now(), "rule": gap_read.RULE, "kind": gap_read.KIND,
+            "method": ("a gap needs a BREAK in trading of 45 minutes or more: gap = the OPEN of the first closed 15m bar after the break minus the CLOSE of the last bar "
+                       f"before it; under {gap_read.FLAT_ATR} of a normal 15m bar's range = FLAT; NOT CONFIRMED until {gap_read.CONFIRM_BARS} bars have closed since the open "
+                       "(the bars are bid prices: a wide opening spread alone can look like a gap); FILLED = price traded back to the prior close; "
+                       "a market that trades without a break reads NO BREAK"),
             "rows": rows}
 
 
 @router.get("/gaps/history")
 def gaps_history(symbol: str):
-    """The chart indicator "Gap up / gap down": every gap of the newest days the stored 15m bars hold, each with the time it
-    was filled or how far price still is from the prior close. Same rule as /gaps (gap-v1). Display only; nothing is recorded."""
+    """The chart indicator "Gap up / gap down": every gap at the newest session opens the stored 15m bars hold, each with the
+    time it was filled or how far price still is from the prior close. Same rule as /gaps (gap-v2). Display only; nothing is recorded."""
     import time as _t
 
     sym = symbol.strip().upper()
     try:
-        out = dict(_cached(f"gaph:{sym}", lambda: gap_read.history(sym, _journal_bars(sym, "1d"), _journal_bars(sym, "15m"), _t.time()), ttl=60))
+        out = dict(_cached(f"gaph:{sym}", lambda: gap_read.history(sym, _journal_bars(sym, "15m"), _t.time()), ttl=60))
     except ProviderError as exc:
         raise _err(exc)
     out["as_of"] = _now()
