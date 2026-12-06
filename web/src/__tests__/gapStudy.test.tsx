@@ -63,7 +63,7 @@ describe('gap indicator', () => {
     const a = buildGapShapes(hist([early])).shapes as Extract<PShapeT, { k: 'seg' }>[];
     expect(a[0]).toMatchObject({ color: '148,163,184', label: 'GAP DOWN? -8.00 (-0.21%) · not confirmed (2 of 4 bars) · fills at 3793.82' });
     expect(a[2].color).toBe('148,163,184');
-    const spread = row({ word: 'GAP DOWN', gap: -8, gap_pct: -0.21, confirmed: false, filled: true, filled_early: true, filled_t: T + 900, filled_at_utc: '2026-12-06T23:30:00+00:00', to_fill: null, note: 'filled on bar 2 after the open' });
+    const spread = row({ word: 'GAP DOWN', gap: -8, gap_pct: -0.21, open_t: T - 86400, prior_close_t: T - 90000, confirmed: false, filled: true, filled_early: true, filled_t: T - 85500, filled_at_utc: '2026-12-06T23:30:00+00:00', to_fill: null, note: 'filled on bar 2 after the open' });
     expect(buildGapShapes(hist([spread]), { finished: false }).shapes).toHaveLength(0);
     const b = buildGapShapes(hist([spread]), { finished: true }).shapes as Extract<PShapeT, { k: 'seg' }>[];
     expect(b[0]).toMatchObject({ color: '148,163,184', faded: true, label: 'GAP DOWN? -8.00 (-0.21%) · filled in the first hour' });
