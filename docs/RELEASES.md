@@ -5,6 +5,41 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.30.1 — 2026-12-07
+
+Found on the box paste after the 2.30.0 update (7 Dec, about 12:05 UTC). No change to the terminal itself: one script.
+
+### Fixed bugs
+
+- **The acceptance step could fail without saying why.** `scripts/acceptance.sh` passed the checker's output straight
+  through a filter that keeps only FAIL / NOTE / totals lines. When the checker STOPPED EARLY (an exception, a timeout)
+  the step failed and the reason was filtered away. Seen on the box: the 2.29.1 update ended "these steps reported a
+  failure: acceptance" and its log holds not one FAIL line and no totals line. What stopped it that day is lost with
+  the filtered lines and is NOT KNOWN; the same step passed at 2.30.0 (4,426 checks, 0 FAIL, four gates PASS).
+
+### Changes
+
+- `scripts/acceptance.sh` keeps the whole output, prints the same filtered lines as before, and treats a run as
+  complete only when its totals line (`N checks, M FAIL`) was printed. Without it: one line
+  `FAIL acceptance STOPPED EARLY (exit N)` and the checker's last 15 lines, so the reason is in the update log.
+  Tested with a stand-in for the container on three cases: all pass, one FAIL, stopped early.
+
+### Outstanding issues
+
+- **The 2.30.0 update on the box ended "these steps reported a failure: screenshots / chart checks"** (the log's end
+  shows a Node.js crash line; the error text above it was not pasted). The same script passes here on test data at
+  2.30.0 and 2.30.1 (31 screenshots, every UI line PASS), and passed on the box at 2.29.1 forty-five minutes earlier.
+  The cause is NOT KNOWN: a fault that only real data shows, or the page being slow while the new recorder was filling
+  its first rows. The terminal runs; acceptance passed (4,426 checks, 0 FAIL). The next update runs the step again.
+- Not run on the box. The checker's last lines are code lines and error text; the key travels in a request header and
+  is not part of them.
+- **`smc-ob-v1`, first real read (7 Dec, 2.30.0 on the box):** 31 symbols have a plan; 233 BACKFILL rows and 2 LIVE.
+  Nothing can be said about results. Some 15m plans are smaller than a normal spread (entry to SL of about two pips on
+  an FX cross): the rule has no smallest size. Not changed — a size condition is a new rule and a new version.
+- **A plan found late is not sent.** The first LIVE 1h Smart Money plan was recorded about 50 minutes after its bar
+  closed (the update was running) and Telegram counted one fire as too old. That is the 30-minute rule working; which
+  fire it was has not been witnessed.
+
 ## 2.30.0 — 2026-12-07
 
 Asked by Shyam on 6 and 7 Dec: "One Smart Money switch also send telegram message" · "15m and 1h: display SL, TP, entry and
