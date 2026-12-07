@@ -1,4 +1,4 @@
-"""FOUR STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1.
+"""FIVE STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1, and smc-ob-v1 (Smart Money, added 2026-12-07).
 
 Shyam pasted four rule sets on 2026-11-28 ("some one tell this 4 system better so would make name and try to make this")
 and approved building them. They are written here from his text; where the terminal could not follow the text exactly,
@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 
 from . import zigzag as zz
 from .journal import TF_SECONDS, ForecastRefused, score, validate
-from .smc import pivots
+from .smc import L_EXTERNAL, pivots, structure
 from .studies import LEVEL_LABEL, MIN_BARS, TF_SEC
 
 WARMUP = 150
@@ -294,6 +294,74 @@ def range_revert(b: list[dict], step: int, ctx: dict) -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ 5. smc-ob-v1 (Smart Money: order block after a BOS)
+SMC_LOOK = 300        # bars before the break that decide a setup. Every setup is read from exactly these bars and no others, so the
+                      # recorder's sliding window can never change it (the lesson of zigzag-v1); recordable only when they are all loaded
+SMC_OB_BACK = 10      # smc-v1: the order block is the last opposite candle within this many bars before the leg's origin
+SMC_SL_ATR = 0.5      # stop = the far edge of the order block -/+ this many ATR (the buffer zigzag-v2 uses)
+SMC_MIN_RR1 = 1.0     # no plan when the broken level (TP1) is nearer to the middle of the block than the stop is
+SMC_TP2_EXT = 1.272   # TP2 = this extension of the leg (origin -> its extreme at the break), as zigzag-v2
+SMC_HORIZON = 60
+
+
+def _smc_block(b: list[dict], e: dict) -> tuple[int, int | None]:
+    """smc-v1's order block of one break: (origin of the leg, the block's bar or None). Bars up to the break only."""
+    s, j = e["swing_i"], e["break_i"]
+    if e["dir"] == "bull":
+        origin = min(range(s, j + 1), key=lambda k: b[k]["l"])
+        k = next((k for k in range(origin, max(origin - SMC_OB_BACK, -1), -1) if b[k]["c"] < b[k]["o"]), None)
+    else:
+        origin = max(range(s, j + 1), key=lambda k: b[k]["h"])
+        k = next((k for k in range(origin, max(origin - SMC_OB_BACK, -1), -1) if b[k]["c"] > b[k]["o"]), None)
+    return origin, k
+
+
+def smc_order_block(b: list[dict], step: int, ctx: dict) -> list[dict]:
+    """A LIMIT at the order block of a BREAK OF STRUCTURE that goes WITH the structure (smc-v1's external swings and breaks).
+
+    Made on the bar whose CLOSE breaks the swing. For that bar j only the SMC_LOOK bars before it are read:
+      * the break is the newest external break in them, and the break before it went the same way (a BOS, not a CHoCH —
+        the system's #1 documented loss driver is the counter-trend entry);
+      * its order block exists and was not already the block of an earlier break in those bars;
+      * BUY: zone = the block's low..high; SL = its low - 0.5 ATR; TP1 = the broken swing level; TP2 = 127.2% of the leg
+        from its origin. SELL is the mirror. No plan when TP1 is under 1R from the middle of the zone."""
+    if len(b) < MIN_BARS:
+        return []
+    a = atr(b)
+    out = []
+    for cand in structure(b, pivots(b, L_EXTERNAL), "external")[0]:
+        j = cand["break_i"]
+        st = max(0, j - SMC_LOOK)
+        w = b[st:j + 1]
+        ev = structure(w, pivots(w, L_EXTERNAL), "external")[0]
+        if len(ev) < 2 or ev[-1]["break_i"] != len(w) - 1 or ev[-1]["dir"] != cand["dir"] or ev[-2]["dir"] != ev[-1]["dir"]:
+            continue                                        # not a break in these bars, or the break before it went the other way
+        e = ev[-1]
+        origin, k = _smc_block(w, e)
+        if k is None or not a[j] or any(_smc_block(w, x)[1] == k and x["dir"] == e["dir"] for x in ev[:-1]):
+            continue                                        # no block, or the block of an earlier break
+        long = e["dir"] == "bull"
+        lo, hi, lvl, aj = w[k]["l"], w[k]["h"], e["level"], a[j]
+        if long:
+            top = max(x["h"] for x in w[origin:])
+            sl, tp1, tp2 = lo - SMC_SL_ATR * aj, lvl, w[origin]["l"] + SMC_TP2_EXT * (top - w[origin]["l"])
+        else:
+            bot = min(x["l"] for x in w[origin:])
+            sl, tp1, tp2 = hi + SMC_SL_ATR * aj, lvl, w[origin]["h"] - SMC_TP2_EXT * (w[origin]["h"] - bot)
+        mid = (lo + hi) / 2
+        risk = abs(mid - sl)
+        if risk <= 0 or abs(tp1 - mid) < SMC_MIN_RR1 * risk:
+            continue
+        x = _plan("LONG" if long else "SHORT", f"SMART MONEY {'BUY' if long else 'SELL'} LIMIT — order block of the BOS {'above' if long else 'below'} {lvl:.6g}",
+                  b[j], lo, hi, sl, tp1, tp2, SMC_HORIZON,
+                  {"break": "BOS", "level": lvl, "swing_time": w[e["swing_i"]]["t"], "block_time": w[k]["t"], "origin_time": w[origin]["t"],
+                   "origin": w[origin]["l"] if long else w[origin]["h"], "atr": aj, "rr1_mid": round(abs(tp1 - mid) / risk, 2), "rr2_mid": round(abs(tp2 - mid) / risk, 2)},
+                  j >= SMC_LOOK)
+        if _ok(x):
+            out.append(x)
+    return out
+
+
 # ------------------------------------------------------------------ registry, chart payload, journal modules
 STUDIES = {
     "trend-pullback": {"version": "trend-pullback-v1", "fn": trend_pullback, "tfs": ("1h", "4h"), "ctx": ("1d",), "title": "Trend pullback 61.8%",
@@ -312,6 +380,15 @@ STUDIES = {
                      "rule": "4h ADX(14) under 22; a bar pierces the -2 SD (+2 SD) band of the weekly anchored VWAP with RSI(14) under 30 (over 70); the next bar closes back "
                              "inside; entry at that close; SL 0.75 ATR beyond the wick; TP1 = the VWAP; TP2 = the opposite 1 SD band",
                      "deviations": "the week starts at the first bar after a 24-hour gap; the 4h support / resistance overlap is not checked; tick volume weights the VWAP when stored, else equal weights"},
+    # Asked by Shyam, 6-7 Dec 2026: "One Smart Money switch also send telegram message" · "15m and 1h: display sl, tp, entry and message 1H only".
+    # The Smart Money studies (smc-v1) only draw; this is the ONE plan made from them, the terminal's own rule, on trial in the journal.
+    "smc-ob": {"version": "smc-ob-v1", "fn": smc_order_block, "tfs": ("15m", "1h"), "ctx": (), "title": "Smart Money order block (BOS pullback)",
+               "rule": f"smc-v1 external swings (strength {L_EXTERNAL}): a bar CLOSES beyond the newest unbroken swing and the break before it went the same way (a BOS, with the structure; "
+                       f"a CHoCH makes no plan); LIMIT zone = the order block (the last opposite candle within {SMC_OB_BACK} bars before the leg's origin), low to high; "
+                       f"SL = the block's far edge -/+ {SMC_SL_ATR} ATR; TP1 = the broken swing level; TP2 = {SMC_TP2_EXT:.1%} of the leg from its origin; "
+                       f"no plan when TP1 is under {SMC_MIN_RR1:g}R from the middle of the zone; horizon {SMC_HORIZON} bars; read from the {SMC_LOOK} bars before the break only",
+               "deviations": "the terminal's own rule, not a published one and not the v18 indicator's BOS; FVG, liquidity and inducement are drawn by the Smart Money studies but are NOT conditions here; "
+                             "the block is not required to be untouched between its candle and the break; score-v1 keeps the zone open for the whole horizon"},
 }
 for _sid, _s in STUDIES.items():
     _s["module"] = _sid
@@ -374,7 +451,7 @@ def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int 
 
 
 class StrategyModule:
-    """Journal module for one of the four strategies; `get(symbol, tf)` supplies the other timeframe it needs."""
+    """Journal module for one of the strategies; `get(symbol, tf)` supplies the other timeframe it needs."""
     def __init__(self, sid: str):
         s = STUDIES[sid]
         self.sid, self.name, self.method_version, self.timeframes = sid, s["module"], s["version"], s["tfs"]

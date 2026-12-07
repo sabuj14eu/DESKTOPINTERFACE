@@ -120,7 +120,7 @@ def scenarios():
     az, az_ctx = asia_sweep()
     mw, mw_ctx = market_window()
     return {
-        "wolfe_bull_live": ("15m", wolfe_live(True), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag"]),
+        "wolfe_bull_live": ("15m", wolfe_live(True), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag", "st-s-smc"]),
         "wolfe_bear_live": ("15m", wolfe_live(False), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag"]),
         "wolfe_gone": ("15m", wolfe_fast_reversal(), None, ["st-wolfe"]),
         "wolfe_finished": ("15m", wolfe_wedge(True), None, ["st-wolfe", "st-avwap", "st-vp"]),
@@ -130,5 +130,5 @@ def scenarios():
         "fib_plan_passed": ("15m", fib_plan_passed(), None, ["st-fib"]),
         "trend_pullback": ("1h", tp, tp_ctx, ["st-s-trend", "st-zigzag", "st-avwap", "st-vp"]),
         "asia_sweep": ("15m", az, az_ctx, ["st-s-asia", "st-avwap", "st-vp"]),
-        "market_1h": ("1h", mw, mw_ctx, ["st-s-asia", "st-s-break", "st-s-range", "st-swing", "st-zigzag", "st-avwap", "st-vp"]),
+        "market_1h": ("1h", mw, mw_ctx, ["st-s-asia", "st-s-break", "st-s-range", "st-s-smc", "st-swing", "st-zigzag", "st-avwap", "st-vp"]),
     }

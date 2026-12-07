@@ -5,6 +5,63 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.30.0 — 2026-12-07
+
+Asked by Shyam on 6 and 7 Dec: "One Smart Money switch also send telegram message" · "15m and 1h: display SL, TP, entry and
+message 1H only … I entry only 1H" · of the long paragraphs under Pattern studies in the Indicators list: "remove this and
+write method, look how other indicators wrote and show. Save space for indicator list".
+
+### Changes
+
+- **One Smart Money switch.** Indicators list → Smart Money → `Smart Money — all parts + plan (entry, SL, TP)`. One tick
+  turns on S/R, FVG, liquidity, CHoCH, order blocks, BOS and the Smart Money plan below; one tick turns all seven off. The
+  box shows a dash when only some are on. Inducement keeps its own switch in the SMC bar. Each part keeps its own switch.
+- **Strategy 5 — Smart Money order block (BOS pullback)**, method `smc-ob-v1`, journal module `smc-ob` (`strategies.py`).
+  A plan with entry, SL and TP, drawn and recorded like the other four strategies, on **15m and 1h**. The rule, exactly:
+  - swings are the Smart Money study's external swings (strength 5);
+  - a bar CLOSES beyond the newest unbroken swing AND the break before it went the same way (a BOS, with the structure).
+    A CHoCH — the first break against the structure — makes no plan;
+  - **entry: a LIMIT zone = the order block**, low to high: the last opposite candle within 10 bars before the origin of
+    the leg that broke the swing. A block that already gave a plan gives no second one;
+  - **SL = the block's far edge, 0.5 ATR(14) beyond it**;
+  - **TP1 = the broken swing level**; **TP2 = 127.2% of the leg, measured from its origin**;
+  - no plan when TP1 is less than 1R away from the middle of the zone;
+  - the plan lives 60 bars; everything is read from the 300 closed bars before the break only, so the same bar gives the
+    same plan whatever window is loaded (audited: prefixes and sliding 500-bar windows, 0 disagreements on built series).
+- **Telegram: Smart Money sends on 1h only.** `SMT_TELEGRAM_JOURNAL_MODULES` now defaults to `zigzag-pullback,smc-ob`;
+  the new `SMT_TELEGRAM_JOURNAL_TIMEFRAMES` (default `smc-ob:1h`) limits a module to the timeframes named. The 15m plan
+  is drawn and recorded, not sent. A typo in that setting narrows (sends nothing for that module), never widens. The
+  line reads `Smart Money · BUY LIMIT at the order block`, under `WATCH ONLY - NOT TRADED` as every line does.
+  ZigZag is not changed: it still sends on 15m, 1h and 4h.
+- **Indicators list shorter.** Under Pattern studies the list now holds the study names, `finished plans too (faded)` and
+  `ⓘ method`. The paragraphs that stood there (plan-line colours, "valid only", what the studies are) moved into the
+  `ⓘ method` window, first block "On the chart" — the same place the other indicators keep their method. No sentence was
+  dropped. The Smart Money switch's note is in its hover text.
+- `/api/terminal/system` → Telegram status carries `journal_timeframes`. `scripts/verify_parity.py` (the box's acceptance)
+  knows the new module.
+
+### Outstanding issues
+
+NOT TESTED / not known — read before trusting a Smart Money plan.
+
+- **`smc-ob-v1` has not seen one real bar.** Tested on built series and the fixture only. How many plans it makes on the
+  box, and whether they look like what a trader calls an order-block entry, is for the first real read.
+- **Performance NOT PROVEN.** No result exists. One week is under 20 finished plans per symbol for a 1h rule — luck by
+  the Evidence Law (n<20 luck, about 100 to judge). A week shows whether the recorder works, not which strategy wins.
+- **Every number in the rule is the Terminal's own choice, not a measured and not a published one**: 10 bars, 0.5 ATR,
+  127.2%, 1R, 60 bars, 300 bars. They are Shyam's to change — a change is a NEW version (`smc-ob-v2`), never an edit.
+- **Not conditions of the rule**: FVG, liquidity sweep and inducement are drawn by the Smart Money studies but the plan
+  does not ask for them. The block is not required to be untouched between its candle and the break. This BOS is the
+  Smart Money study's, not the v18 indicator's.
+- **Whether the box's `.env` sets `SMT_TELEGRAM_JOURNAL_MODULES` itself is not known.** If it does, the new default does
+  not apply and Smart Money sends nothing until `smc-ob` is added there. The read-only block after the update prints it.
+- **The 2.29.1 update on the box ended with "acceptance" reported as failed; the FAIL lines have not been seen**, so the
+  cause is not known. The box runs 2.29.1 (witnessed).
+- **gap-v2 on real bars (first read, 7 Dec): no coloured FX tag any more, but the opening spread is still in the
+  numbers** — far more "gap down" than "gap up" across instruments, and several FX pairs "filled" just after the first
+  hour. Four bars was one bar short at this week's open. Nothing was changed: the two numbers are Shyam's, and the exact
+  answer needs the per-bar spread asked of the platform. The gap plan (`gap-fill-v1`) still waits.
+
 ## 2.29.1 — 2026-12-06
 
 A correction of 2.29.0's gap rule, found on the first read of real bars (Shyam's paste after the update, about 22:55 UTC).

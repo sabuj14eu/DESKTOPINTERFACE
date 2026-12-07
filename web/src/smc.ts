@@ -39,10 +39,13 @@ export const smcAll = (s: SmcSettings, v: boolean): SmcSettings => ({ ...s, on: 
  *  Every part keeps its own switch and analysis timeframe in the Smart Money bar. Display only, as each part is. */
 export const SMC_TOGETHER: SmcFeature[] = ['sr', 'fvg', 'liq', 'choch', 'ob', 'bos'];
 export const SMC_TOGETHER_ID = 'smc-together';
-export const SMC_TOGETHER_NAME = 'Smart Money — S/R, FVG, liquidity, CHoCH, order blocks, BOS together';
-export const SMC_TOGETHER_NOTE = 'one switch for the six parts · each part keeps its own switch and timeframe in the Smart Money bar under the chart tools · display only: not a signal, not recorded, sends nothing';
+export const SMC_TOGETHER_NAME = 'Smart Money — all parts + plan (entry, SL, TP)';
+/** The plan drawn with the six parts: Strategy 5 (smc-ob-v1) in the pattern studies — the ONLY Smart Money item with entry / SL / TP, recorded, Telegram on 1h. */
+export const SMC_PLAN_ID = 'st-s-smc';
+export const SMC_TOGETHER_NOTE = 'one switch for S/R, FVG, liquidity, CHoCH, order blocks, BOS and the order-block plan · each part keeps its own switch and timeframe in the Smart Money bar; the plan is Strategy 5 below · the six parts only draw; the plan is a study\'s plan, recorded on 15m and 1h, sent to Telegram on 1h only, performance NOT PROVEN';
 export const smcTogether = (s: SmcSettings, v: boolean): SmcSettings => ({ ...s, on: { ...s.on, ...Object.fromEntries(SMC_TOGETHER.map((f) => [f, v])) } as Record<SmcFeature, boolean> });
-export const smcTogetherState = (s: SmcSettings): 'all' | 'some' | 'none' => { const n = SMC_TOGETHER.filter((f) => s.on[f]).length; return n === SMC_TOGETHER.length ? 'all' : n ? 'some' : 'none'; };
+/** all = the six parts AND the plan are on; none = not one of the seven; anything else = some (the checkbox then shows a dash, not a tick). */
+export const smcTogetherState = (s: SmcSettings, planOn: boolean): 'all' | 'some' | 'none' => { const n = SMC_TOGETHER.filter((f) => s.on[f]).length + (planOn ? 1 : 0); return n === SMC_TOGETHER.length + 1 ? 'all' : n ? 'some' : 'none'; };
 export function smcSanitize(raw: Partial<SmcSettings> | undefined): SmcSettings {
   const d = SMC_DEFAULT; if (!raw) return d;
   const on = { ...d.on }, tf = { ...d.tf };

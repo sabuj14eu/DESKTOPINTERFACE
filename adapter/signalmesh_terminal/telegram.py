@@ -11,7 +11,9 @@ so that he can leave TradingView. This is the ONLY thing the terminal sends anyw
 WHAT IS SENT (and what is not):
   * V18 indicator: a PULLBACK or SMART_SCALP fire of ONE population (SMT_TELEGRAM_V18_POPULATION, default the Pine port
     v18.12 — v18.13 fires on the same bars, so naming both would be two messages for one fire);
-  * Forecast Journal modules named in SMT_TELEGRAM_JOURNAL_MODULES (default zigzag-pullback: the ZigZag BUY / SELL LIMIT plan);
+  * Forecast Journal modules named in SMT_TELEGRAM_JOURNAL_MODULES (default zigzag-pullback: the ZigZag BUY / SELL LIMIT plan,
+    and smc-ob: the Smart Money order-block plan). SMT_TELEGRAM_JOURNAL_TIMEFRAMES limits a module to some of its timeframes
+    (default smc-ob:1h — Shyam, 7 Dec 2026: "display 15m and 1h, message 1H only"); a module not named there sends on all of its own;
   * only a row the recorder has just written for the FIRST time (the stores are write-once, so a restart cannot send a
     fire twice) and only when it was recorded LIVE. BACKFILL is history and is never sent;
   * FRESHNESS LAW — a stale signal is not a current opportunity: a fire whose bar closed more than one bar of its own
@@ -48,6 +50,7 @@ TRIES = 3
 RETRY_S = 5.0
 TIMEOUT_S = 10.0
 MAX_AGE_S = 1800.0        # no line later than this after the bar's close, whatever the timeframe
+JOURNAL_NAMES = {"zigzag-pullback": "ZigZag", "smc-ob": "Smart Money"}      # the sender's name on the line; any other module prints its own id
 
 
 def max_age(tf: str) -> float:
@@ -98,12 +101,13 @@ def journal_text(f: dict, now: float) -> str:
     zone = f.get("entry_mode") == "zone" and lo is not None and hi is not None and lo != hi
     entry = f"Zone {_px(sym, lo)} – {_px(sym, hi)}" if zone else f"Entry {_px(sym, lo if lo is not None else f.get('made_price'))}"
     order = (" LIMIT" if f.get("entry_mode") == "zone" else "")
-    name = "ZigZag" if f.get("module") == "zigzag-pullback" else str(f.get("module"))
+    name = JOURNAL_NAMES.get(str(f.get("module")), str(f.get("module")))
     after = (f.get("detail") or {}).get("after")
+    at = " at the order block" if f.get("module") == "smc-ob" else ""
     close = f["made_bar"] + TF_SECONDS[tf]
     return "\n".join([
         HEAD,
-        f"{name} · {side}{order}" + (f" after {after}" if after else ""),
+        f"{name} · {side}{order}{at}" + (f" after {after}" if after else ""),
         f"{sym} {tf} · price {_px(sym, f.get('made_price'))}",
         f"{entry} · SL {_px(sym, f.get('sl'))}",
         f"TP1 {_px(sym, f.get('tp1'))} · TP2 {_px(sym, f.get('tp2'))}",
@@ -129,10 +133,11 @@ def post(token: str, chat_id: str, text: str) -> dict:
 
 class Notifier:
     def __init__(self, token: str = "", chat_id: str = "", *, v18_population: str = "v18.12", v18_kinds: tuple = V18_KINDS,
-                 journal_modules: tuple = ("zigzag-pullback",), transport=None, clock=time.time, pace_s: float = PACE_S,
-                 retry_s: float = RETRY_S):
+                 journal_modules: tuple = ("zigzag-pullback",), journal_timeframes: dict | None = None, transport=None, clock=time.time,
+                 pace_s: float = PACE_S, retry_s: float = RETRY_S):
         self._token, self._chat = (token or "").strip(), (chat_id or "").strip()
         self.v18_population, self.v18_kinds, self.journal_modules = v18_population, tuple(v18_kinds), tuple(journal_modules)
+        self.journal_timeframes = {m: tuple(t) for m, t in (journal_timeframes or {}).items()}      # module -> the only timeframes it sends on
         self._transport = transport or post
         self._clock, self._pace, self._retry = clock, pace_s, retry_s
         self._lock = threading.Lock()
@@ -162,6 +167,7 @@ class Notifier:
                              if self.configured else "SMT_TELEGRAM_BOT_TOKEN and SMT_TELEGRAM_CHAT_ID are not both set — nothing is sent"),
                     "token_set": bool(self._token), "chat_set": bool(self._chat),
                     "v18_population": self.v18_population, "v18_kinds": list(self.v18_kinds), "journal_modules": list(self.journal_modules),
+                    "journal_timeframes": {m: list(t) for m, t in self.journal_timeframes.items()},
                     "head": HEAD, "waiting": len(self._queue), "counts": dict(self.counts), "recent": list(self.recent),
                     "worker": bool(self._thread and self._thread.is_alive())}
 
@@ -180,6 +186,9 @@ class Notifier:
         if forecast.get("module") not in self.journal_modules:
             return self._count("not_selected")
         tf = forecast["timeframe"]
+        only = self.journal_timeframes.get(forecast["module"])
+        if only is not None and tf not in only:
+            return self._count("not_selected")          # recorded and shown on this timeframe, not sent (it stays in the journal)
         close = forecast["made_bar"] + TF_SECONDS[tf]
         return self._offer(f"terminal-journal|{forecast['module']}|{fid}", origin, close, max_age(tf), lambda now: journal_text(forecast, now),
                            {"sender": forecast["module"], "signal_id": fid, "symbol": forecast["symbol"], "tf": tf,
@@ -292,11 +301,23 @@ class Notifier:
         return {"state": "DELIVERED" if ok else "FAILED", "delivered": ok, "detail": detail, "message_id": mid}
 
 
+def parse_timeframes(text: str) -> dict:
+    """'smc-ob:1h,zigzag-pullback:1h+4h' -> {module: (timeframes)}. A part that is not module:known-timeframes is DROPPED, and a module
+    whose every timeframe was unknown gets an empty list — it then sends nothing, never everything (a typo must not open a flood)."""
+    out: dict = {}
+    for part in str(text or "").split(","):
+        mod, sep, tfs = part.strip().partition(":")
+        if not mod.strip() or not sep:
+            continue
+        out[mod.strip()] = tuple(t.strip() for t in tfs.split("+") if t.strip() in TF_SECONDS)
+    return out
+
+
 def from_settings(s) -> Notifier:
     kinds = tuple(k.strip().upper() for k in str(s.telegram_v18_kinds).split(",") if k.strip().upper() in V18_KINDS)
     mods = tuple(m.strip() for m in str(s.telegram_journal_modules).split(",") if m.strip())
     return Notifier(s.telegram_bot_token, s.telegram_chat_id, v18_population=str(s.telegram_v18_population).strip() or "v18.12",
-                    v18_kinds=kinds, journal_modules=mods)
+                    v18_kinds=kinds, journal_modules=mods, journal_timeframes=parse_timeframes(getattr(s, "telegram_journal_timeframes", "")))
 
 
 if __name__ == "__main__":      # python -m signalmesh_terminal.telegram  → one TEST line; prints Telegram's verdict, never a secret

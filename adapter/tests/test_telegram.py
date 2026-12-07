@@ -75,7 +75,7 @@ def test_the_default_settings_send_nothing(fixture_app):
     from signalmesh_terminal import routes
     st = routes.notifier().status()
     assert st["state"] == "NOT CONFIGURED" and st["token_set"] is False and st["chat_set"] is False
-    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback"]
+    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback", "smc-ob"] and st["journal_timeframes"] == {"smc-ob": ["1h"]}
 
 
 def test_system_route_reports_the_telegram_state_and_no_secret(client, monkeypatch):
@@ -166,6 +166,39 @@ def test_a_live_zigzag_plan_is_one_buy_or_sell_line():
     assert buy[3] == "Zone 98200.0 – 98500.5 · SL 97500.0" and buy[4] == "TP1 99900.0 · TP2 101200.0"
     assert buy[6] == "Terminal zigzag-v2 · a study's plan, performance NOT PROVEN"
     assert wire.sent[1].split("\n")[1] == "ZigZag · SELL LIMIT after LL"
+
+
+def smc_plan(tf="1h", side="LONG"):
+    return {**zz(side, tf=tf, module="smc-ob"), "method_version": "smc-ob-v1", "pattern": "SMART MONEY BUY LIMIT — order block of the BOS above 99900",
+            "detail": {"break": "BOS", "level": 99900.0}}
+
+
+def test_the_smart_money_plan_sends_on_1h_only_and_stays_recorded_on_15m():
+    # Shyam, 7 Dec 2026: "15m and 1h: display sl, tp, entry and message 1H only"
+    wire = Wire()
+    n = notifier(wire, journal_modules=("zigzag-pullback", "smc-ob"), journal_timeframes={"smc-ob": ("1h",)})
+    assert n.journal_forecast(smc_plan("1h"), "h", "LIVE") == "QUEUED"
+    assert n.journal_forecast(smc_plan("15m"), "m", "LIVE") == "NOT_SELECTED"
+    assert n.journal_forecast(zz("LONG", tf="15m"), "z", "LIVE") == "QUEUED"                  # ZigZag is not limited: it sends on every timeframe it records
+    assert n.journal_forecast(smc_plan("1h"), "b", "BACKFILL") == "NOT_LIVE"
+    send(n)
+    assert len(wire.sent) == 2
+    line = wire.sent[0].split("\n")
+    assert line[0] == "WATCH ONLY - NOT TRADED" and line[1] == "Smart Money · BUY LIMIT at the order block" and line[2] == "BTC 1h · price 99010.0"
+    assert line[3] == "Zone 98200.0 – 98500.5 · SL 97500.0" and line[4] == "TP1 99900.0 · TP2 101200.0"
+    assert line[6] == "Terminal smc-ob-v1 · a study's plan, performance NOT PROVEN"
+    assert n.status()["journal_timeframes"] == {"smc-ob": ["1h"]} and n.counts["not_selected"] == 1
+    sell = tg.journal_text(smc_plan("1h", "SHORT"), NOW).split("\n")[1]
+    assert sell == "Smart Money · SELL LIMIT at the order block"
+
+
+def test_a_timeframe_setting_with_a_typo_narrows_never_widens():
+    assert tg.parse_timeframes("smc-ob:1h") == {"smc-ob": ("1h",)}
+    assert tg.parse_timeframes(" smc-ob : 1h + 4h , zigzag-pullback:1h") == {"smc-ob": ("1h", "4h"), "zigzag-pullback": ("1h",)}
+    assert tg.parse_timeframes("smc-ob:1hour") == {"smc-ob": ()}                               # an unknown timeframe: the module sends nothing, not everything
+    assert tg.parse_timeframes("") == {} and tg.parse_timeframes("smc-ob") == {} and tg.parse_timeframes(":1h") == {}
+    n = notifier(journal_modules=("smc-ob",), journal_timeframes=tg.parse_timeframes("smc-ob:1hour"))
+    assert n.journal_forecast(smc_plan("1h"), "x", "LIVE") == "NOT_SELECTED"
 
 
 # ------------------------------------------------------------------ delivered means Telegram said so

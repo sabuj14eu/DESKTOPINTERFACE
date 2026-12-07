@@ -1,4 +1,4 @@
-"""DO ALL ELEVEN CHART STUDIES WORK? — one repeatable check (Shyam, 2026-12-01: "check all of them really work").
+"""DO ALL TWELVE CHART STUDIES WORK? (eleven until Strategy 5, smc-ob-v1, was added on 2026-12-07) — one repeatable check (Shyam, 2026-12-01: "check all of them really work").
 
 For every study: the adapter computes it without error on every series the fixture stores and on awkward series (time
 gaps, no tick volume, a flat market, the minimum number of bars); on a series drawn to trigger it, it produces the
@@ -23,8 +23,8 @@ import study_series as ss
 from test_studies import gapped, walk
 
 WEB_FIXTURE = Path(__file__).resolve().parents[2] / "web" / "src" / "__tests__" / "fixtures" / "study_payloads.json"
-STRATEGY_OF = {"st-s-trend": "trend-pullback", "st-s-asia": "asia-sweep", "st-s-break": "break-retest", "st-s-range": "range-revert"}
-ELEVEN = ["st-fib", "st-avwap", "st-wolfe", "st-elliott", "st-vp", "st-swing", "st-zigzag", *STRATEGY_OF]
+STRATEGY_OF = {"st-s-trend": "trend-pullback", "st-s-asia": "asia-sweep", "st-s-break": "break-retest", "st-s-range": "range-revert", "st-s-smc": "smc-ob"}
+ALL_STUDIES = ["st-fib", "st-avwap", "st-wolfe", "st-elliott", "st-vp", "st-swing", "st-zigzag", *STRATEGY_OF]
 
 # THE KEYS THE CHART READS, per object, exactly as buildPatternShapes spells them (web/src/patterns.ts).
 PT = {"name", "kind", "price", "time"}
@@ -139,7 +139,7 @@ def drawable(d):
 
 # ------------------------------------------------------------------ 1. the fixture's series, through the real route
 def test_every_study_computes_on_every_series_the_fixture_stores(client):
-    seen = {k: 0 for k in ELEVEN}
+    seen = {k: 0 for k in ALL_STUDIES}
     n = 0
     for sym, tfs in FixtureProvider.STORED.items():
         for tf in tfs:
@@ -173,7 +173,7 @@ def payloads():
     return {name: (ss.payload("TEST", tf, b, ctx), must) for name, (tf, b, ctx, must) in ss.scenarios().items()}
 
 
-def test_every_one_of_the_eleven_draws_on_a_series_made_for_it(payloads):
+def test_every_one_of_the_studies_draws_on_a_series_made_for_it(payloads):
     proven = set()
     for name, (d, must) in payloads.items():
         assert d["state"] == "OK", name
@@ -181,7 +181,7 @@ def test_every_one_of_the_eleven_draws_on_a_series_made_for_it(payloads):
         dr = drawable(d)
         assert all(dr[k] for k in must), (name, {k: dr[k] for k in must})
         proven |= {k for k in must if dr[k]}
-    assert proven == set(ELEVEN), sorted(set(ELEVEN) - proven)
+    assert proven == set(ALL_STUDIES), sorted(set(ALL_STUDIES) - proven)
 
 
 def test_the_drawn_series_hold_an_open_plan_for_every_study_that_draws_levels(payloads):
@@ -199,6 +199,8 @@ def test_the_drawn_series_hold_an_open_plan_for_every_study_that_draws_levels(pa
     assert any(not x["done"] for x in payloads["asia_sweep"][0]["strategies"]["asia-sweep"]["plans"])
     for sid in ("break-retest", "range-revert"):
         assert any(not x["done"] for x in payloads["market_1h"][0]["strategies"][sid]["plans"]), sid
+    smc = [x for x in payloads["wolfe_bull_live"][0]["strategies"]["smc-ob"]["plans"] if not x["done"]]
+    assert smc and smc[-1]["word"] == "SELL LIMIT" and smc[-1]["status"] == "WAITING FOR THE ENTRY"
 
 
 def test_the_asian_sweep_plan_is_the_one_drawn_by_hand():
@@ -272,7 +274,7 @@ def test_awkward_series_compute_without_error(name):
     if name == "no_volume":
         assert d["avwap"]["state"] == "NOT_AVAILABLE" and d["vp"]["state"] == "NOT_AVAILABLE" and d["avwap"]["note"] and d["vp"]["note"]
     if name == "flat":
-        assert d["vp"]["state"] == "NOT_AVAILABLE" and d["zigzag"]["state"] == "NONE" and not any(drawable(d)[k] for k in ELEVEN if k != "st-avwap")
+        assert d["vp"]["state"] == "NOT_AVAILABLE" and d["zigzag"]["state"] == "NONE" and not any(drawable(d)[k] for k in ALL_STUDIES if k != "st-avwap")
 
 
 def test_too_few_bars_reads_not_available_for_every_study():

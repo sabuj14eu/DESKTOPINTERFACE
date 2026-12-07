@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import SmcBar from '../components/SmcBar';
 import V18FiresCard, { V18_CARD_WALL, V18_SAME_BAR } from '../components/V18FiresCard';
-import { SMC_CAN_CHANGE, SMC_DEFAULT, SMC_TOGETHER, buildShapes, smcAll, smcTogether, smcTogetherState, type SmcData, type SmcSettings } from '../smc';
+import { SMC_CAN_CHANGE, SMC_DEFAULT, SMC_PLAN_ID, SMC_TOGETHER, buildShapes, smcAll, smcTogether, smcTogetherState, type SmcData, type SmcSettings } from '../smc';
 import { v18LabelText, type V18Latest, type V18LatestFire } from '../v18';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -102,7 +102,7 @@ describe('the v18 card says when a PULLBACK was armed and fired on the same bar'
   });
 });
 
-describe('one Smart Money switch (Shyam, 6 Dec 2026: S/R, FVG, liquidity, CHoCH, order blocks, BOS together)', () => {
+describe('one Smart Money switch (Shyam, 6-7 Dec 2026: S/R, FVG, liquidity, CHoCH, order blocks, BOS together, and the plan with entry / SL / TP)', () => {
   it('turns exactly the six named parts on and off, and leaves inducement and every other setting as they were', () => {
     expect([...SMC_TOGETHER].sort()).toEqual(['bos', 'choch', 'fvg', 'liq', 'ob', 'sr']);
     const base: SmcSettings = { ...SMC_DEFAULT, side: 'bull', history: true, tf: { ...SMC_DEFAULT.tf, ob: '1h' } };
@@ -112,11 +112,14 @@ describe('one Smart Money switch (Shyam, 6 Dec 2026: S/R, FVG, liquidity, CHoCH,
     const idmKept = smcTogether({ ...base, on: { ...base.on, idm: true } }, false);
     expect(idmKept.on).toEqual({ sr: false, fvg: false, bos: false, choch: false, ob: false, liq: false, idm: true });
   });
-  it('reads all / some / none from the six, never from inducement', () => {
-    expect(smcTogetherState(SMC_DEFAULT)).toBe('none');
-    expect(smcTogetherState({ ...SMC_DEFAULT, on: { ...SMC_DEFAULT.on, idm: true } })).toBe('none');
-    expect(smcTogetherState({ ...SMC_DEFAULT, on: { ...SMC_DEFAULT.on, fvg: true } })).toBe('some');
-    expect(smcTogetherState(smcTogether(SMC_DEFAULT, true))).toBe('all');
-    expect(smcTogetherState(smcAll(SMC_DEFAULT, true))).toBe('all');
+  it('reads all / some / none from the six parts and the plan, never from inducement', () => {
+    expect(smcTogetherState(SMC_DEFAULT, false)).toBe('none');
+    expect(smcTogetherState({ ...SMC_DEFAULT, on: { ...SMC_DEFAULT.on, idm: true } }, false)).toBe('none');
+    expect(smcTogetherState({ ...SMC_DEFAULT, on: { ...SMC_DEFAULT.on, fvg: true } }, false)).toBe('some');
+    expect(smcTogetherState(SMC_DEFAULT, true)).toBe('some');                                   // the plan alone (Strategy 5 ticked by itself)
+    expect(smcTogetherState(smcTogether(SMC_DEFAULT, true), false)).toBe('some');               // the six without the plan
+    expect(smcTogetherState(smcTogether(SMC_DEFAULT, true), true)).toBe('all');
+    expect(smcTogetherState(smcAll(SMC_DEFAULT, true), true)).toBe('all');
+    expect(SMC_PLAN_ID).toBe('st-s-smc');
   });
 });

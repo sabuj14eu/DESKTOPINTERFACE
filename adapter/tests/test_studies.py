@@ -227,10 +227,10 @@ def test_route_is_labelled_display_only_and_writes_nothing_itself(monkeypatch, t
     src = open(routes.__file__).read()
     assert '@router.post("/studies' not in src
     # the recorder, not the route, writes — the Wolfe, Elliott, swing-setup, zigzag, Fibonacci-plan, strategy and v18 modules beside the daily forecast
-    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"}
+    assert {m.name for m in routes.recorder().modules} == {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "smc-ob", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"}
     routes.recorder().pass_once()                    # one pass on the fixture series, as the background loop would
     j = client.get("/api/terminal/journal?limit=1000").json()
-    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in j["rows"])
+    assert all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "smc-ob", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in j["rows"])
     assert all("r_multiple" in r for r in j["rows"]) and all("r_avg" in g for g in j["stats"])
     assert j["rows"] and not any(k in r["pattern"] for r in j["rows"] for k in ("VWAP", "PROFILE", "DEVELOPING"))
     # a Fibonacci row is the fib-plan-v1 entry / SL / TP plan and nothing else: the extension levels themselves are never a forecast
