@@ -34,6 +34,18 @@ export const SMC_DEFAULT: SmcSettings = {
   side: 'both', history: false, opacity: 0.16,
 };
 export const smcAll = (s: SmcSettings, v: boolean): SmcSettings => ({ ...s, on: all(v) });
+/** ONE SWITCH for the six parts Shyam named together (6 Dec 2026: "support resistance, fvg, liquidity, choch, order block, bos together … one indicator"):
+ *  the Indicators list's "Smart Money" item. It turns exactly these six on or off; inducement was not named and keeps its own switch only.
+ *  Every part keeps its own switch and analysis timeframe in the Smart Money bar. Display only, as each part is. */
+export const SMC_TOGETHER: SmcFeature[] = ['sr', 'fvg', 'liq', 'choch', 'ob', 'bos'];
+export const SMC_TOGETHER_ID = 'smc-together';
+export const SMC_TOGETHER_NAME = 'Smart Money — all parts + plan (entry, SL, TP)';
+/** The plan drawn with the six parts: Strategy 5 (smc-ob-v1) in the pattern studies — the ONLY Smart Money item with entry / SL / TP, recorded, Telegram on 1h. */
+export const SMC_PLAN_ID = 'st-s-smc';
+export const SMC_TOGETHER_NOTE = 'one switch for S/R, FVG, liquidity, CHoCH, order blocks, BOS and the order-block plan · each part keeps its own switch and timeframe in the Smart Money bar; the plan is Strategy 5 below · the six parts only draw; the plan is a study\'s plan, recorded on 15m and 1h, sent to Telegram on 1h only, performance NOT PROVEN';
+export const smcTogether = (s: SmcSettings, v: boolean): SmcSettings => ({ ...s, on: { ...s.on, ...Object.fromEntries(SMC_TOGETHER.map((f) => [f, v])) } as Record<SmcFeature, boolean> });
+/** all = the six parts AND the plan are on; none = not one of the seven; anything else = some (the checkbox then shows a dash, not a tick). */
+export const smcTogetherState = (s: SmcSettings, planOn: boolean): 'all' | 'some' | 'none' => { const n = SMC_TOGETHER.filter((f) => s.on[f]).length + (planOn ? 1 : 0); return n === SMC_TOGETHER.length + 1 ? 'all' : n ? 'some' : 'none'; };
 export function smcSanitize(raw: Partial<SmcSettings> | undefined): SmcSettings {
   const d = SMC_DEFAULT; if (!raw) return d;
   const on = { ...d.on }, tf = { ...d.tf };

@@ -4,7 +4,7 @@ import doc from './fixtures/study_payloads.json';
 import PatternReport from '../components/PatternReport';
 import { PATTERN_IDS, PATTERN_STUDIES, buildPatternShapes, type PShape, type PatternData, type PatternId } from '../patterns';
 
-// DO ALL ELEVEN STUDIES DRAW? The payloads are the adapter's own (adapter/tests/test_studies_all_work.py writes the file
+// DO ALL TWELVE STUDIES DRAW? (eleven until Strategy 5, smc-ob-v1) The payloads are the adapter's own (adapter/tests/test_studies_all_work.py writes the file
 // and fails when it stops matching what the adapter sends): series drawn to trigger each study. Each is fed through
 // buildPatternShapes and through the report. A key the adapter does not send would arrive here as undefined — a NaN
 // coordinate, an "undefined" in a label — so every number and every text is checked, not only that a shape exists.
@@ -13,11 +13,11 @@ const all = (id: PatternId) => PATTERN_IDS.includes(id);
 const nums = (s: PShape): number[] => s.k === 'seg' ? [s.t0, s.p0, s.p1, ...(s.t1 == null ? [] : [s.t1])] : s.k === 'path' ? s.pts.flatMap((q) => [q.t, q.p]) : s.k === 'mark' ? [s.t, s.p] : [s.lo, s.hi, s.frac, s.alpha];
 const texts = (s: PShape): string[] => [s.k === 'mark' ? s.text : 'label' in s ? s.label ?? '' : '', 'tag' in s ? (s as { tag?: string }).tag ?? '' : ''];
 
-describe('all eleven pattern studies draw from the adapter\'s payload', () => {
+describe('all twelve pattern studies draw from the adapter\'s payload', () => {
   it('the file holds a series for every study in the menu', () => {
     const proven = new Set(Object.values(scenarios).flatMap((s) => s.must_draw));
     expect([...proven].sort()).toEqual([...PATTERN_IDS].sort());
-    expect(PATTERN_STUDIES).toHaveLength(11);
+    expect(PATTERN_STUDIES).toHaveLength(12);
   });
 
   for (const [name, { must_draw, payload }] of Object.entries(scenarios)) {
@@ -62,7 +62,7 @@ describe('all eleven pattern studies draw from the adapter\'s payload', () => {
     expect(render(<PatternReport data={scenarios.wolfe_bull_live.payload} on={all} symbol="TEST" tf="15m" />).container.textContent).toContain('10 bars after point 5');
     const zz = labels('zigzag_leg', 'st-zigzag');
     for (const part of ['HL +', 'HH +', 'unconfirmed', 'BUY ZONE', 'SL', 'TP1', 'TP2']) expect(zz).toContain(part);
-    for (const [name, id] of [['trend_pullback', 'st-s-trend'], ['asia_sweep', 'st-s-asia'], ['market_1h', 'st-s-break'], ['market_1h', 'st-s-range']] as const) {
+    for (const [name, id] of [['trend_pullback', 'st-s-trend'], ['asia_sweep', 'st-s-asia'], ['market_1h', 'st-s-break'], ['market_1h', 'st-s-range'], ['wolfe_bull_live', 'st-s-smc']] as const) {
       const t = labels(name, id);
       for (const part of ['SL', 'TP1', 'TP2', 'hypothetical']) expect(t, `${id} ${part}`).toContain(part);
     }

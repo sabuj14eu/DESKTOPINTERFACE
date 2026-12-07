@@ -5,14 +5,14 @@ import type { CandleSeries, Coverage, DecisionView, LiveBars, SignalRef } from '
 import { api } from '../api/client';
 import { FORECAST_NOTE, FORECAST_STUDIES, type DailyForecast, type FcSettings, type Ranking } from '../forecast';
 import { INDICATORS, INDICATOR_NOTE } from '../indicators';
-import { SMC_FEATURES, SmcPrimitive, buildShapes, smcTfFor, type SmcData, type SmcFeature, type SmcLevel, type SmcSettings } from '../smc';
+import { SMC_FEATURES, SMC_PLAN_ID, SMC_TOGETHER_ID, SMC_TOGETHER_NAME, SMC_TOGETHER_NOTE, SmcPrimitive, buildShapes, smcTfFor, smcTogether, smcTogetherState, type SmcData, type SmcFeature, type SmcLevel, type SmcSettings } from '../smc';
 import SmcBar from './SmcBar';
 import StudyReport, { ForecastMethod } from './StudyReport';
 import PatternReport, { PatternMethod } from './PatternReport';
 import { priceNowOf } from './SimpleTradeCard';
 import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
-import { FINISHED_LABEL, NO_COUNTS, PATTERN_NOTE, PATTERN_STUDIES, PLAN_LEGEND, PLAN_LEVELS, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
+import { FINISHED_LABEL, NO_COUNTS, PATTERN_STUDIES, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
 import V18Panels from './V18Panels';
 import EventMarks, { EventControls, useCalendar } from './EventMarks';
 import { GAP_ID, GAP_NOTE, GAP_STUDY, GapReport, buildGapShapes, type GapHistory } from '../gapStudy';
@@ -527,6 +527,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const fcActive = [...FORECAST_STUDIES, ...PATTERN_STUDIES, CHART_READ, GAP_STUDY].filter((d) => indicators.includes(d.id));
   const stIs = (id: PatternId) => indicators.includes(id);
   const nOn = active.length + fcActive.length + (v18On ? 1 : 0);
+  const smcState = smcTogetherState(smc, indicators.includes(SMC_PLAN_ID));
   const toggleInd = (id: string, on: boolean) => onIndicators(on ? [...indicators.filter((x) => x !== id), id] : indicators.filter((x) => x !== id));
   return (
     <div className={'chart' + (full ? ' is-full' : '')} data-testid="chart">
@@ -586,15 +587,14 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{CHART_READ_NOTE}</div>
             <div className="menu-title" style={{ marginTop: 8 }}>Gaps</div>
             <label title={`${GAP_STUDY.what} — ${GAP_NOTE}`}><input type="checkbox" data-testid={`ind-${GAP_ID}`} checked={gapOn} onChange={(e) => toggleInd(GAP_ID, e.target.checked)} /> <span style={{ color: GAP_STUDY.color }}>━</span> {GAP_STUDY.name}</label>
+            <div className="menu-title" style={{ marginTop: 8 }}>Smart Money</div>
+            <label data-testid="smc-together-label" title={`${smcState === 'some' ? 'some of the seven are on — tick to switch all on · ' : ''}${SMC_TOGETHER_NOTE}`}><input type="checkbox" data-testid={`ind-${SMC_TOGETHER_ID}`} checked={smcState === 'all'}
+              ref={(el) => { if (el) el.indeterminate = smcState === 'some'; }}
+              onChange={(e) => { onSmc(smcTogether(smc, e.target.checked)); toggleInd(SMC_PLAN_ID, e.target.checked); }} /> <span style={{ color: '#c084fc' }}>━</span> {SMC_TOGETHER_NAME}</label>
             <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
             {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <label title={FINISHED_LABEL} style={{ marginTop: 4 }}><input type="checkbox" data-testid="st-finished" checked={stFinished} onChange={(e) => { saveFinished(e.target.checked); setStFinished(e.target.checked); }} /> <span className="dim">finished plans too (faded)</span></label>
-            <div className="dim" style={{ fontSize: 10, maxWidth: 300 }} data-testid="st-valid-note">{stFinished ? 'finished plans are drawn faded' : 'valid only: a finished plan leaves the chart; it stays in the table and the Forecast Journal'}</div>
-            <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, and when">ⓘ method</button></div>
-            <div className="muted" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }} data-testid="plan-legend" title={PLAN_LEGEND}>study plans (hypothetical) — the same in every study:{' '}
-              {PLAN_LEVELS.map((l) => <b key={l.name} style={{ color: l.hex, marginRight: 6 }} data-testid={`plan-level-${l.name.replace(/ /g, '-')}`}>┅ {l.name}</b>)}
-              · the tag before a label names the study, in its own colour · dashed and thinner than SignalMesh's own Entry / SL / TP</div>
-            <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{PATTERN_NOTE}</div>
+            <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, what is recorded, the colours of a plan's lines, and what 'valid only' means">ⓘ method</button></div>
             <div className="menu-title" style={{ marginTop: 8 }}>Brother Sniper</div>
             <label title="the TradingView indicator, rule for rule, recalculated here on closed bars"><input type="checkbox" data-testid="ind-v18" checked={v18On} onChange={(e) => toggleInd(V18_ID, e.target.checked)} /> <span style={{ color: '#ffaa00' }}>━</span> {V18_NAME}</label>
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 2 }}>{V18_NOTE}</div>
@@ -634,7 +634,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             {stOn ? <button onClick={() => setStMethod(true)} data-testid="st-method" title="how the pattern studies are calculated">ⓘ patterns</button> : null}</>}
           extra={crOn || stOn || gapOn ? <>{crOn ? <ChartReadReport data={crData} symbol={symbol} tf={tf} /> : null}{gapOn ? <GapReport data={gapData} symbol={symbol} error={gapErr} /> : null}{stOn ? <PatternReport data={stData} on={stIs} symbol={symbol} tf={tf} now={priceNow} /> : null}</> : null} />
         {crMethod && <ChartReadMethod data={crData} onClose={() => setCrMethod(false)} />}
-        {stMethod && <PatternMethod data={stData} onClose={() => setStMethod(false)} />}
+        {stMethod && <PatternMethod data={stData} finished={stFinished} onClose={() => setStMethod(false)} />}
         {fcMethod && <ForecastMethod daily={fcDaily} ranking={fcRank} onClose={() => setFcMethod(false)} />}
         {v18On && <V18Panels data={v18Ok ? v18 : null} err={v18Err} />}
         {opts.events && series && series.symbol === symbol && series.tf === tf && series.count > 0 && <EventMarks chart={chart} series={candles} stepSec={span}

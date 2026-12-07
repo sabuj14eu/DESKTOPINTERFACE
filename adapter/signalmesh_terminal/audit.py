@@ -205,7 +205,7 @@ def fib_plan_audit(symbol: str, bars: list[dict], tf: str = "15m", stride: int =
 
 
 def strategies_audit(symbol: str, bars: list[dict], ctx: dict, tf: str, stride: int = 25) -> dict:
-    """The four strategies on every prefix of `bars` (a prefix reports exactly the setups of the whole series made by its last
+    """The strategies on every prefix of `bars` (a prefix reports exactly the setups of the whole series made by its last
     bar) and on SLIDING 500-bar windows (every recordable setup of a window equals the whole series' setup on that bar);
     every recordable setup passes the journal's validation. `ctx` holds the other timeframes; each study reads only bars
     of them that closed before its own bar."""

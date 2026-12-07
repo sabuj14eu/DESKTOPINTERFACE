@@ -65,7 +65,7 @@ if "studies" in d:
     ctx = {t: conv2(v) for t, v in (d.get("ctx") or {}).items()}
     g = audit.strategies_audit(sym, bars, ctx, tf, stride=40) if tf in ("15m", "1h", "4h") else {"state": "OK", "studies": {}, "disagreements": 0, "refused": 0}
     ok5 = g["state"] == "OK" and g["disagreements"] == 0 and g["refused"] == 0
-    print(f"{'OK  ' if ok5 else 'FAIL'} {sym:7}{tf:4} four strategies no-lookahead / no-repaint on recorded bars (prefixes and sliding 500-bar windows): "
+    print(f"{'OK  ' if ok5 else 'FAIL'} {sym:7}{tf:4} strategies no-lookahead / no-repaint on recorded bars (prefixes and sliding 500-bar windows): "
           + (" · ".join(f"{k} {v['setups']} setups, {v['checks']} checks, {v['disagreements']} disagreements" for k, v in g["studies"].items()) or "none run on this timeframe")
           + ("" if ctx else " · NOTE no 1d / 4h context file, so trend-pullback, asia-sweep and range-revert had nothing to read"))
     ok6 = True

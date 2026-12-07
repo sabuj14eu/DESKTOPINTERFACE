@@ -37,9 +37,14 @@ const tagTone = await p.$$eval('.watch .gaptag', (els) => els.map((e) => e.class
 ok(JSON.stringify(tagTone) === JSON.stringify(['good', 'dim', 'dim']), `only a confirmed open gap is coloured ${JSON.stringify(tagTone)}`);
 ok(pillPast.length >= 3 && JSON.stringify(pillPast) === JSON.stringify(pillBefore), `the gap tags do not move the Plan column (px from the panel edge, without ${JSON.stringify(pillBefore)} · with ${JSON.stringify(pillPast)})`);
 await p.click('[data-testid=chart-indicators]');
-const ids = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range'];
+const ids = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range', 'st-s-smc'];
+// the three level colours are explained in the method window, not in the list (the list stays short)
+await p.click('[data-testid=st-method-menu]'); await p.waitForSelector('[data-testid=st-method-panel]');
 const legend = await p.$$eval('[data-testid=plan-legend] b', (els) => els.map((e) => [e.textContent.replace('┅', '').trim(), getComputedStyle(e).color]));
-ok(JSON.stringify(legend) === JSON.stringify([['entry', 'rgb(241, 245, 249)'], ['stop loss', 'rgb(248, 113, 113)'], ['take profit', 'rgb(74, 222, 128)']]), `the menu shows the three level colours ${JSON.stringify(legend)}`);
+ok(JSON.stringify(legend) === JSON.stringify([['entry', 'rgb(241, 245, 249)'], ['stop loss', 'rgb(248, 113, 113)'], ['take profit', 'rgb(74, 222, 128)']]), `the method window shows the three level colours ${JSON.stringify(legend)}`);
+await p.click('[data-testid=st-method-panel] button'); await p.click('[data-testid=chart-indicators]');
+const menuText = await p.locator('[data-testid=indicator-menu]').innerText();
+ok(!/themselves are context only|study plans \(hypothetical\)|valid only:/.test(menuText), 'the indicators list carries no paragraph of the pattern studies: it is in the method window');
 const menu = await p.$$eval('[data-testid=indicator-menu] label', (els) => els.map((e) => [e.querySelector('input')?.getAttribute('data-testid'), e.querySelector('span') ? getComputedStyle(e.querySelector('span')).color : '', e.textContent]));
 await p.check('[data-testid=st-finished]');     // this run checks the colours of the FULL picture; valid-only (the default) is checked in workspace.mjs
 for (const id of ids) await p.check(`[data-testid=ind-${id}]`);
@@ -60,7 +65,7 @@ const hyp = texts.filter((x) => x.text.includes('hypothetical'));
 ok(hyp.length >= 3 && hyp.every((x) => ['241,245,249', '248,113,113', '74,222,128'].includes(rgb(x.color))), `plan labels are readable, in the level's colour (${hyp.length} labels: ${[...new Set(hyp.map((x) => rgb(x.color)))].join(' · ')})`);
 ok(hyp.filter((x) => /\bSL\b|invalid/.test(x.text)).every((x) => rgb(x.color) === '248,113,113') && hyp.filter((x) => /\bTP[12]\b|target/.test(x.text)).every((x) => rgb(x.color) === '74,222,128'), 'SL labels are red and TP labels are green');
 // tags: the study's short name in dark text, on a box in the colour shown beside the study's name in the menu
-const short = { 'Fib ext': 'st-fib', Wolfe: 'st-wolfe', Elliott: 'st-elliott', 'Swing setups': 'st-swing', ZigZag: 'st-zigzag', 'S1 Trend pullback': 'st-s-trend', 'S2 Asia sweep': 'st-s-asia', 'S3 Break-retest': 'st-s-break', 'S4 Range revert': 'st-s-range' };
+const short = { 'Fib ext': 'st-fib', Wolfe: 'st-wolfe', Elliott: 'st-elliott', 'Swing setups': 'st-swing', ZigZag: 'st-zigzag', 'S1 Trend pullback': 'st-s-trend', 'S2 Asia sweep': 'st-s-asia', 'S3 Break-retest': 'st-s-break', 'S4 Range revert': 'st-s-range', 'S5 Smart Money': 'st-s-smc' };
 const menuColor = Object.fromEntries(menu.filter((m) => m[0]).map((m) => [m[0].replace('ind-', ''), rgb(m[1])]));
 const tags = paint.map((x, i) => ({ ...x, i })).filter((x) => x.k === 'text' && short[x.text]);
 const seen = [...new Set(tags.map((x) => x.text))];

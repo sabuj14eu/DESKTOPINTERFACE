@@ -1,4 +1,4 @@
-import { STRATEGY_OF, WOLFE_GONE, fibPlanShown, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
+import { PATTERN_NOTE, PLAN_LEGEND, PLAN_LEVELS, STRATEGY_OF, WOLFE_GONE, fibPlanShown, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
 import { fmtTs, px } from '../util';
 import SimpleTradeCard, { TOO_OLD, UNPROVEN, lifeOfStatus, sideOf, staleLife, unprovenFromJournal, type PriceNow } from './SimpleTradeCard';
 
@@ -8,12 +8,21 @@ import SimpleTradeCard, { TOO_OLD, UNPROVEN, lifeOfStatus, sideOf, staleLife, un
 const ts = (t?: number | null) => (t == null ? '—' : fmtTs(new Date(t * 1000).toISOString()));
 const hyp = <span className="tag hyp">HYPOTHETICAL ANALYSIS LEVEL</span>;
 
-export function PatternMethod({ data, onClose }: { data: PatternData | null; onClose: () => void }) {
+export function PatternMethod({ data, onClose, finished = false }: { data: PatternData | null; onClose: () => void; finished?: boolean }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal about" onClick={(e) => e.stopPropagation()} data-testid="st-method-panel">
         <div style={{ display: 'flex', alignItems: 'center' }}><h3 style={{ margin: 0 }}>Pattern studies — how they are calculated</h3><span style={{ flex: 1 }} /><button onClick={onClose}>✕</button></div>
         <p className="warn" style={{ fontSize: 12 }}>Display-only studies calculated by this terminal from SignalMesh's stored CLOSED candles of the chart's timeframe. They are not SignalMesh engine output. They produce no BUY / SELL signal, change no SignalMesh decision, entry, stop-loss, take-profit or statistic, and place no order. A CONFIRMED Wolfe wave, a VALID Elliott stage and the Fibonacci entry / SL / TP plan (fib-plan-v1) are recorded in the terminal's own Forecast Journal (append-only, scored from closed bars); a developing Wolfe, an unknown or alternative Elliott count, a Fibonacci plan whose entry had already passed, the Fibonacci extension levels themselves, anchored VWAP and the volume profile are context only and kept nowhere. Every entry, stop and target shown is a HYPOTHETICAL ANALYSIS LEVEL. Volume is MT5 tick volume (activity), not traded volume.</p>
+        {/* moved here from the Indicators list (Shyam, 7 Dec 2026: "remove this and write method … save space for indicator list") */}
+        <h4>On the chart</h4>
+        <div className="kv wide">
+          <span className="k">plan lines</span><span data-testid="plan-legend" title={PLAN_LEGEND}>study plans (hypothetical) — the same in every study:{' '}
+            {PLAN_LEVELS.map((l) => <b key={l.name} style={{ color: l.hex, marginRight: 6 }} data-testid={`plan-level-${l.name.replace(/ /g, '-')}`}>┅ {l.name}</b>)}
+            · the tag before a label names the study, in its own colour · dashed and thinner than SignalMesh's own Entry / SL / TP</span>
+          <span className="k">finished plans</span><span data-testid="st-valid-note">{finished ? '"finished plans too" is ticked: finished plans are drawn faded' : 'valid only: a finished plan leaves the chart; it stays in the table and the Forecast Journal ("finished plans too" in the Indicators list draws them faded)'}</span>
+          <span className="k">what they are</span><span data-testid="st-pattern-note">{PATTERN_NOTE}</span>
+        </div>
         <h4>Method ({data?.method_version ?? 'pattern-studies-v1'})</h4>
         {data ? <div className="kv wide">{Object.entries(data.methodology).map(([k, v]) => <span key={k} style={{ display: 'contents' }}><span className="k">{k.replace(/_/g, ' ')}</span><span>{v}</span></span>)}</div>
           : <div className="dim">switch a pattern study on to load the method text</div>}

@@ -9,7 +9,7 @@
 // Swing setups (swing-setups-v1) come in the same payload under `swing` and are journalled too.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
 
-export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range';
+export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range' | 'st-s-smc';
 export interface PatternStudy { id: PatternId; name: string; short: string; color: string; what: string }
 export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-fib', name: 'Fibonacci extension — targets from the last swing, with an entry / SL / TP plan', short: 'Fib ext', color: '#fbbf24', what: 'levels C + ratio × (B − A) from the last three confirmed swing pivots, with which are reached; and a plan made when C is confirmed: BUY / SELL STOP entry at B, SL at C, TP1 at the 1.0 extension, TP2 at 1.618; recorded in the Forecast Journal (fib-plan-v1) — unproven' },
@@ -23,8 +23,9 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-s-asia', name: 'Strategy 2 — Asian range sweep (London)', short: 'S2 Asia sweep', color: '#fbbf24', what: 'London sweeps the 00-06 UTC range and closes back inside: LIMIT at 50% of the sweep candle, SL, TP1 opposite side, TP2 previous day; recorded (asia-sweep-v1, 15m / 1h)' },
   { id: 'st-s-break', name: 'Strategy 3 — Break and retest', short: 'S3 Break-retest', color: '#60a5fa', what: 'a level touched twice, broken with a strong body and RSI: LIMIT at the level, SL 1 ATR, TP1 1.5R, TP2 next swing; recorded (break-retest-v1, 1h / 4h)' },
   { id: 'st-s-range', name: 'Strategy 4 — Range mean reversion (VWAP ±2 SD, RSI, 4h ADX)', short: 'S4 Range revert', color: '#f97316', what: 'quiet 4h market, rejection of the weekly anchored VWAP ±2 SD band with RSI extreme: entry at close, SL, TP1 the VWAP, TP2 the opposite 1 SD; recorded (range-revert-v1, 1h)' },
+  { id: 'st-s-smc', name: 'Strategy 5 — Smart Money order block (BOS pullback)', short: 'S5 Smart Money', color: '#c084fc', what: 'a bar closes beyond a swing WITH the structure (a BOS; a CHoCH makes no plan): LIMIT at the order block, SL 0.5 ATR beyond it, TP1 the broken level, TP2 127.2% of the leg; the terminal\'s own rule, NOT PROVEN; recorded (smc-ob-v1, 15m / 1h), Telegram on 1h only' },
 ];
-export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert' };
+export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert', 'st-s-smc': 'smc-ob' };
 // PLAN LINES — the line's COLOUR says the LEVEL and is the same in every study (Shyam, 2026-12-01: "the same colour
 // combination"): entry white, stop loss red, take profit green. WHICH STUDY drew the line is said by the small tag its label
 // starts with — the study's short name on the study's own colour, the colour beside its name in the menu and the legend.
@@ -106,7 +107,7 @@ const C = { fib: '251,191,36', grey: '148,163,184', red: '248,113,113', green: '
 const AV_COL: Record<string, string> = { 'swing-high': C.red, 'swing-low': C.green, day: C.blue };
 const f = (v: number, d: number) => v.toFixed(d);
 export type PatternCounts = Record<PatternId, number>;
-export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0, 'st-s-trend': 0, 'st-s-asia': 0, 'st-s-break': 0, 'st-s-range': 0 };
+export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0, 'st-s-trend': 0, 'st-s-asia': 0, 'st-s-break': 0, 'st-s-range': 0, 'st-s-smc': 0 };
 
 // VALID ONLY (Shyam, 6 Dec 2026: "all indicator should show until valid, if not valid then disappear"): with
 // `finished: false` a plan that is over (target, stop, expired, invalidated, entry already passed) draws NOTHING on the chart —

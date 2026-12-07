@@ -104,7 +104,10 @@ class Settings(BaseSettings):
     telegram_v18_population: str = "v18.12"
     telegram_v18_kinds: str = "PULLBACK,SMART_SCALP"
     # Forecast Journal modules that send a line when they record a LIVE forecast. Empty = none.
-    telegram_journal_modules: str = "zigzag-pullback"
+    telegram_journal_modules: str = "zigzag-pullback,smc-ob"
+    # "module:tf+tf,module:tf" — the only timeframes a module sends on; a module not named here sends on all of its own.
+    # smc-ob is recorded and drawn on 15m and 1h and sends on 1h only (Shyam, 7 Dec 2026).
+    telegram_journal_timeframes: str = "smc-ob:1h"
 
     env: str = "development"
     cors_origins: str = ""
