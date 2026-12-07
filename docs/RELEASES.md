@@ -26,6 +26,11 @@ Found on the box paste after the 2.30.0 update (7 Dec, about 12:05 UTC). No chan
 
 ### Outstanding issues
 
+- **The 2.30.0 update on the box ended "these steps reported a failure: screenshots / chart checks"** (the log's end
+  shows a Node.js crash line; the error text above it was not pasted). The same script passes here on test data at
+  2.30.0 and 2.30.1 (31 screenshots, every UI line PASS), and passed on the box at 2.29.1 forty-five minutes earlier.
+  The cause is NOT KNOWN: a fault that only real data shows, or the page being slow while the new recorder was filling
+  its first rows. The terminal runs; acceptance passed (4,426 checks, 0 FAIL). The next update runs the step again.
 - Not run on the box. The checker's last lines are code lines and error text; the key travels in a request header and
   is not part of them.
 - **`smc-ob-v1`, first real read (7 Dec, 2.30.0 on the box):** 31 symbols have a plan; 233 BACKFILL rows and 2 LIVE.
