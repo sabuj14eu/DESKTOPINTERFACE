@@ -1,6 +1,32 @@
 # HANDOFF — the SignalMesh Terminal window (V2 written 2026-11-10; forecasting state added 2026-11-11, platform 5.201)
 
 
+> **2026-12-07 (about 15:30 UTC) — CLOSED FOR THE WEEK at Shyam's word ("make close for week and make handoff"). THE BOX RUNS 2.30.1 at `7675020` (WITNESSED: his paste — `terminal 2.30.1 7675020`). Deployed branch `claude/vibrant-albattani-kxhfwv`; this note is docs only — if the branch head is ahead of `7675020` by this note, the box needs NO update for it. READ THIS FIRST; the notes below it are the day's history.**
+>
+> **What works, witnessed on the box (7 Dec, 15:05 UTC).** Telegram ON: 9 delivered, 0 failed, 0 too old since the 2.30.1 restart. **The first two Smart Money lines reached Telegram: `smc-ob` VIX 1h LONG and US500 1h SHORT**; ZigZag lines on 15m and 1h beside them. Smart Money (`smc-ob-v1`) records on 15m and 1h for every instrument by itself — no switch, no open browser — and sends on 1h only. Acceptance at 2.30.0: 4,426 checks, 0 FAIL, four gates PASS.
+>
+> **NOT KNOWN — the first thing to witness next week, before any other word:**
+> 1. **The "screenshots / chart checks" step FAILED in the 2.30.0 update** (`✖ … these steps reported a failure: screenshots / chart checks`, a `Node.js v26.13.0` crash line at the log's end). Its error text has never been seen: both pastes held only the last line. The same script passes here on test data (31 pictures, every UI line PASS) and passed on the box at 2.29.1. Whether it failed again at 2.30.1 is not known. Note the Node version: the throw-away Playwright image is pulled by tag and its Node moved; that is a suspect, not a finding.
+> 2. **How the 2.30.1 update ended.** Its last line was not in the paste.
+>
+> Read-only block for both (hand it over as it is; it changes nothing):
+> `cd /srv/signalmesh-terminal && tail -n 5 update-2.30.1.log; echo "--- 2.30.1 error"; grep -n -B 25 "^Node.js v" update-2.30.1.log | head -n 40; echo "--- 2.30.0 error"; grep -n -B 25 "^Node.js v" update-2.30.0.log | head -n 40`
+> Ask him to paste ALL of it, from the first line. The key travels in a request header and is not in that text.
+>
+> **Shyam's plan and the honest answer to it.** "After one week we will take all who win strategy then make brain v6." One week is under 20 finished plans per strategy and symbol for most of them: luck by the Evidence Law (n<20 luck, about 100 to judge). After a week the journal can show which recorders work and the counts, with n beside every number, LIVE rows only, BACKFILL never pooled — it cannot rank strategies. Say it each time. Brain v6 is the bot window's and his; the Terminal supplies numbers, never a decision.
+>
+> **His decisions this week (do not re-ask):** Smart Money is a PLAN — "15m and 1h: display SL, TP, entry and message 1H only … I entry only 1H". One Smart Money switch. The Indicators list stays short; long text lives in each study's `ⓘ method` window. No false data, no untested code: "please do not make any false and error code".
+>
+> **Open — each needs his word; change nothing without it:**
+> - **ZigZag still sends on 15m, 1h and 4h.** Asked three times whether he wants 1h only; no answer. (`SMT_TELEGRAM_JOURNAL_TIMEFRAMES=smc-ob:1h,zigzag-pullback:1h` would do it — a box `.env` line, his to decide.)
+> - **gap-v2 is not clean on real bars**: at the week's open far more "down" than "up" (the opening spread on bid bars), FX "filled" just after the first hour, crypto gapping across a Friday-evening break. 45 minutes and 4 bars are his numbers. Exact needs the per-bar spread asked of the platform (`MESSAGE_TO_PLATFORM_2026-12-06_B.md` §4, repeated 7 Dec). **The gap PLAN `gap-fill-v1` is NOT built and must not be built on gap-v2 as it stands.**
+> - **`smc-ob-v1` has no smallest size**: some 15m plans are smaller than a spread. A size condition is a new rule = `smc-ob-v2`, never an edit. Every number of the rule is the Terminal's own choice (RELEASES 2.30.0).
+> - Older, unchanged: `/signals/{id}` first-row read and the `linked_trade` / `_v18_accounts` joins by arm; `?door=brain`; the brain's last rows under PLAN WAIT; "gates NOT BUILT" to the System page; two-entry scoring; `scripts/parity.sh` while TradingView still fires (its end date is NOT KNOWN); `/api/terminal/performance` first read 3.85 s (measured, not changed).
+>
+> **Other windows.** Platform: its note of 7 Dec is answered (`docs/MESSAGE_TO_PLATFORM_2026-12-07.md` — nothing changes here; the Terminal shows no hit-check number). Shyam carries notes between windows by hand; a note not given to him as text has not been sent.
+>
+> **How he works.** Short plain lines, no jargon. He runs one guarded block and pastes the result; often only the end of it — ask for the whole paste when the top matters. He said he is short of usage tokens: answer briefly, no repeated questions. Every update block is written only after a live read-only witness (LIVE BEFORE COMMAND) and guards branch, head and a clean tree. Work on `claude/festive-fermi-h2d1w0`, draft pull request into the deployed branch, merge only on his word.
+>
 > **2026-12-07 (about 14:30 UTC) — 2.30.1 IS MERGED (PR 60) ON SHYAM'S WORD ("Merge and give 2.30.1 final"). NOT ON THE BOX until his paste says so; the update block expects the box at `1c72b68`. OPEN AND NOT EXPLAINED: the 2.30.0 update's "screenshots / chart checks" step FAILED on the box (a Node.js crash line at the log's end; error text not seen). It passes here on test data. The 2.30.1 update runs it again and the read-only block prints the error lines of both logs — READ THEM BEFORE SAYING ANYTHING. Witnessed 14:03 UTC: Telegram delivered 6 ZigZag lines, 0 failed; the one too-old fire WAS the NVDA 1h Smart Money plan (recorded 11:44 for a bar closed 11:00, during the update). No Smart Money line has been sent yet. He asked whether he must switch the indicator on: NO — the recorder runs on the server for every instrument; the switch only draws. He said he has no tokens left: keep answers short. READ THIS FIRST.**
 >
 > **2026-12-07 (about 12:20 UTC) — THE BOX RUNS 2.30.0 at `1c72b68` (WITNESSED: Shyam's paste — `terminal 2.30.0 1c72b68`; acceptance 4,426 checks 0 FAIL, four gates PASS; journal restore rehearsal all OK). THE UPDATE'S LAST LINE WAS NOT IN THE PASTE (the log ended at the screenshots step when he read it) — asked for `tail` of `update-2.30.0.log`. 2.30.1 (one script, `acceptance.sh`) IS ON THE WORK BRANCH, PR 60 DRAFT, NOT MERGED — needs his word. READ THIS FIRST.**
