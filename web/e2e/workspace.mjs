@@ -43,8 +43,16 @@ const lv = await api('/api/terminal/live?symbol=GOLD&tf=15m');
 if (lv.state === 'LIVE' || lv.state === 'FROM_1M') {
   await pg.waitForFunction(() => window.__smtChart.liveBars() > 0, null, { timeout: 15000 });
   const closedN = await pg.evaluate(() => window.__smtChart.bars());
-  const a1 = await pg.evaluate(() => window.__smtChart.lastValue());
-  check('a forming bar is drawn after the newest closed bar', a1.time > (await api('/api/terminal/candles?symbol=GOLD&tf=15m&n=10')).candles.at(-1).time, JSON.stringify(a1));
+  let a1 = await pg.evaluate(() => window.__smtChart.lastValue());
+  const lastClosed = (await api('/api/terminal/candles?symbol=GOLD&tf=15m&n=10')).candles.at(-1).time;
+  // The chart and the candles route are read at two moments. When a 15m bar closes between them, the bar the chart had
+  // as forming IS the route's newest closed bar and the two times are equal (seen in CI at 15:30:00 UTC). That is the
+  // check racing the clock, not the chart: give the chart its next poll, then judge what it draws.
+  if (!(a1.time > lastClosed)) {
+    await pg.waitForFunction((t) => window.__smtChart.lastValue()?.time > t, lastClosed, { timeout: 20000 }).catch(() => {});
+    a1 = await pg.evaluate(() => window.__smtChart.lastValue());
+  }
+  check('a forming bar is drawn after the newest closed bar', a1.time > lastClosed, JSON.stringify(a1));
   await pg.waitForFunction((c) => window.__smtChart.lastValue()?.close !== c, a1.close, { timeout: 15000 });
   check('and it moves between polls', true);
   check('the closed series is unchanged by it', (await pg.evaluate(() => window.__smtChart.bars())) === closedN);
