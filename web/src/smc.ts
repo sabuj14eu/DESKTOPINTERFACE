@@ -34,6 +34,15 @@ export const SMC_DEFAULT: SmcSettings = {
   side: 'both', history: false, opacity: 0.16,
 };
 export const smcAll = (s: SmcSettings, v: boolean): SmcSettings => ({ ...s, on: all(v) });
+/** ONE SWITCH for the six parts Shyam named together (6 Dec 2026: "support resistance, fvg, liquidity, choch, order block, bos together … one indicator"):
+ *  the Indicators list's "Smart Money" item. It turns exactly these six on or off; inducement was not named and keeps its own switch only.
+ *  Every part keeps its own switch and analysis timeframe in the Smart Money bar. Display only, as each part is. */
+export const SMC_TOGETHER: SmcFeature[] = ['sr', 'fvg', 'liq', 'choch', 'ob', 'bos'];
+export const SMC_TOGETHER_ID = 'smc-together';
+export const SMC_TOGETHER_NAME = 'Smart Money — S/R, FVG, liquidity, CHoCH, order blocks, BOS together';
+export const SMC_TOGETHER_NOTE = 'one switch for the six parts · each part keeps its own switch and timeframe in the Smart Money bar under the chart tools · display only: not a signal, not recorded, sends nothing';
+export const smcTogether = (s: SmcSettings, v: boolean): SmcSettings => ({ ...s, on: { ...s.on, ...Object.fromEntries(SMC_TOGETHER.map((f) => [f, v])) } as Record<SmcFeature, boolean> });
+export const smcTogetherState = (s: SmcSettings): 'all' | 'some' | 'none' => { const n = SMC_TOGETHER.filter((f) => s.on[f]).length; return n === SMC_TOGETHER.length ? 'all' : n ? 'some' : 'none'; };
 export function smcSanitize(raw: Partial<SmcSettings> | undefined): SmcSettings {
   const d = SMC_DEFAULT; if (!raw) return d;
   const on = { ...d.on }, tf = { ...d.tf };

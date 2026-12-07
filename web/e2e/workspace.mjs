@@ -196,6 +196,21 @@ for (const f of FEATS) {
   await settle((x) => window.__smtChart.smc().counts[x] === 0, f);
 }
 check('1. each overlay switches on and off by itself', indep, JSON.stringify(seen));
+// ONE SWITCH in the Indicators list for the six parts Shyam named (S/R, FVG, liquidity, CHoCH, order blocks, BOS); inducement is not one of them
+const SIX = ['sr', 'fvg', 'liq', 'choch', 'ob', 'bos'];
+const together = pg.getByTestId('ind-smc-together');
+await pg.getByTestId('chart-indicators').click(); await together.check(); await pg.keyboard.press('Escape');
+await settle((six) => six.every((f) => window.__smtChart.smc().counts[f] > 0), SIX);
+const six = (await smc()).counts;
+check('1a. the one Smart Money switch turns the six parts on together, and inducement stays off', SIX.every((f) => six[f] > 0) && six.idm === 0, JSON.stringify(six));
+check('1b. each part\'s own switch shows ON in the Smart Money bar', (await Promise.all(SIX.map((f) => pg.getByTestId(`smc-${f}`).getAttribute('aria-pressed')))).every((v) => v === 'true'));
+await pg.getByTestId('smc-fvg').click(); await settle(() => window.__smtChart.smc().counts.fvg === 0);
+await pg.getByTestId('chart-indicators').click();
+const part = await together.evaluate((el) => ({ checked: el.checked, some: el.indeterminate }));
+check('1c. with one part switched off the one switch reads "some", not on', part.checked === false && part.some === true && (await pg.getByTestId('smc-together-note').innerText()).includes('some of the six are on'), JSON.stringify(part));
+await together.check(); await settle(() => window.__smtChart.smc().counts.fvg > 0); await together.uncheck(); await pg.keyboard.press('Escape');
+await settle(() => Object.values(window.__smtChart.smc().counts).every((n) => n === 0));
+check('1d. switching it off switches the six off', Object.values((await smc()).counts).every((n) => n === 0));
 await pg.getByTestId('smc-show-all').click(); await settle(() => Object.values(window.__smtChart.smc().counts).filter((n) => n > 0).length >= 6);
 const allOn = await smc();
 check('2. several overlays operate at once', Object.values(allOn.counts).filter((n) => n > 0).length >= 6, JSON.stringify(allOn.counts));

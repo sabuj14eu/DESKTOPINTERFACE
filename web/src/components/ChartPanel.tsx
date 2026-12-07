@@ -5,7 +5,7 @@ import type { CandleSeries, Coverage, DecisionView, LiveBars, SignalRef } from '
 import { api } from '../api/client';
 import { FORECAST_NOTE, FORECAST_STUDIES, type DailyForecast, type FcSettings, type Ranking } from '../forecast';
 import { INDICATORS, INDICATOR_NOTE } from '../indicators';
-import { SMC_FEATURES, SmcPrimitive, buildShapes, smcTfFor, type SmcData, type SmcFeature, type SmcLevel, type SmcSettings } from '../smc';
+import { SMC_FEATURES, SMC_TOGETHER_ID, SMC_TOGETHER_NAME, SMC_TOGETHER_NOTE, SmcPrimitive, buildShapes, smcTfFor, smcTogether, smcTogetherState, type SmcData, type SmcFeature, type SmcLevel, type SmcSettings } from '../smc';
 import SmcBar from './SmcBar';
 import StudyReport, { ForecastMethod } from './StudyReport';
 import PatternReport, { PatternMethod } from './PatternReport';
@@ -586,6 +586,10 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 4 }}>{CHART_READ_NOTE}</div>
             <div className="menu-title" style={{ marginTop: 8 }}>Gaps</div>
             <label title={`${GAP_STUDY.what} — ${GAP_NOTE}`}><input type="checkbox" data-testid={`ind-${GAP_ID}`} checked={gapOn} onChange={(e) => toggleInd(GAP_ID, e.target.checked)} /> <span style={{ color: GAP_STUDY.color }}>━</span> {GAP_STUDY.name}</label>
+            <div className="menu-title" style={{ marginTop: 8 }}>Smart Money</div>
+            <label title={`${SMC_TOGETHER_NAME} — ${SMC_TOGETHER_NOTE}`}><input type="checkbox" data-testid={`ind-${SMC_TOGETHER_ID}`} checked={smcTogetherState(smc) === 'all'}
+              ref={(el) => { if (el) el.indeterminate = smcTogetherState(smc) === 'some'; }} onChange={(e) => onSmc(smcTogether(smc, e.target.checked))} /> <span style={{ color: '#c084fc' }}>━</span> {SMC_TOGETHER_NAME}</label>
+            <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 2 }} data-testid="smc-together-note">{smcTogetherState(smc) === 'some' ? 'some of the six are on — tick to switch all six on · ' : ''}{SMC_TOGETHER_NOTE}</div>
             <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
             {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <label title={FINISHED_LABEL} style={{ marginTop: 4 }}><input type="checkbox" data-testid="st-finished" checked={stFinished} onChange={(e) => { saveFinished(e.target.checked); setStFinished(e.target.checked); }} /> <span className="dim">finished plans too (faded)</span></label>
