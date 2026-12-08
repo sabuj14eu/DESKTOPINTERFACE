@@ -29,7 +29,7 @@ describe('the plan card title', () => {
 const row = (over: Record<string, unknown>) => ({ label: 'SCALP', sent: 200, n: 150, wins: 70, losses: 80, flat: 0, win_rate: 46.7, ci: [39.0, 54.5] as [number, number], avg_rr: 0.67, planned_be: 59.9,
   evidence: 'JUDGEABLE', reading: 'the whole interval sits BELOW the planned break-even', filled: 150, no_fill: 40, running: 10, false_break: 12, ...over });
 const cards = (over: Partial<SenderCards>): SenderCards => ({ state: 'OK', note: '', terminal_rule: 'sender-cards-v1', rule: 'signal-senders-v1', reading: 'no headline win rate exists per sender', cards: [
-  { id: 'S3', name: 'NQ-EA · the NRTR EAs · DEMO account', state: 'POSTED', judged_by: 'nobody on this platform', outcome_is: "a win is 'reached TP1'", sent: 300, days: 30, with_outcome: 210, without_outcome: 90,
+  { id: 'S3', name: 'NQ-EA · the NRTR EAs', state: 'POSTED', judged_by: 'nobody on this platform', outcome_is: "a win is 'reached TP1'", sent: 300, days: 30, with_outcome: 210, without_outcome: 90,
     tables: [{ title: 'by plan kind — each line its own strategy and its own sample', kind: 'ea', rows: [row({}), row({ label: 'QML', n: 0, wins: 0, losses: 0, win_rate: null, ci: null, avg_rr: null, planned_be: null, evidence: 'UNPROVEN', reading: 'no outcome on record' })] }] },
   { id: 'S2', name: 'MT5 EA sensor', state: 'NEVER POSTED', sent: 0, days: 0, with_outcome: 0, without_outcome: 0, tables: [] },
 ], ...over });
