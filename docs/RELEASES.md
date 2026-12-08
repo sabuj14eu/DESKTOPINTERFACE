@@ -13,6 +13,9 @@ ONLY - NOT TRADED, Terminal smc-ob-v1 · a study's plan, performance NOT PROVEN"
 possible % move" · and, correcting his first "asset sleep no need send message": "system should trade all time similar like v18
 but … when small TP or when big TP, not should sleep".
 
+### Fixed bugs
+- Two test fixtures named the NRTR EAs' account "DEMO account". That account is live, so the word is removed. The Terminal's own code never wrote it: on the screen a sender's name is printed as SignalMesh sends it.
+
 ### Changes
 
 Telegram, rule `telegram-notice-v2` (`telegram.py`). What is sent and when is unchanged except where said.
@@ -65,7 +68,6 @@ The terminal's own memory leak, found and measured on the box by the platform wi
 and three smaller things from the same note. Asked through Shyam.
 
 ### Fixed bugs
-- Two test fixtures named the NRTR EAs' account "DEMO account". That account is live, so the word is removed. The Terminal's own code never wrote it: on the screen a sender's name is printed as SignalMesh sends it.
 
 - **The terminal's process grew about 0.35 GiB an hour until it was killed** (3.0 GiB on 7 Dec, 4.5 GiB on 8 Dec; the same
   slope before and after each restart). Cause, read in the code and replayed in a test: the cache (`cache.py`) stopped
