@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import type { DecisionView } from '../api/types';
 import TradingPanel from '../components/TradingPanel';
-import V18FiresCard, { V18_CARD_WALL } from '../components/V18FiresCard';
+import V18FiresCard, { NO_CURRENT_IDEA, V18_CARD_WALL } from '../components/V18FiresCard';
 import V18Panels from '../components/V18Panels';
 import type { V18Data, V18EngineData, V18Fire, V18Latest, V18LatestFire, V18LatestPopulation } from '../v18';
 import fixture from './decisionFixture.json';
@@ -81,6 +81,19 @@ describe('the v18 card of the Decision panel', () => {
     render(<V18FiresCard symbol="GOLD" decimals={2} />);
     await waitFor(() => expect(screen.getByTestId('v18-card-state').textContent).toContain('NOT READ — the fire record could not be read (503 upstream)'));
     expect(screen.getByTestId('v18-card-wall')).toBeTruthy();
+  });
+
+  it('says NO CURRENT IDEA above the fires when every one of them is finished or too old — and not while one is alive', async () => {
+    // Shyam, 8 Dec 2026: SILVER's first card was a SMART SCALP of 1 Dec, BACKFILL, "take profit 1 hit, then stop loss", 6.7 days old
+    const old = fire({ type: 'SMART_SCALP', direction: 'SELL', signal_id: 'SS-SELL-20261201213000', mode: 'BACKFILL', age_min: 6.7 * 1440,
+      journal: { module: 'v18-smart-scalp', method_version: 'v18.12-terminal-1', result: 'TP1 HIT, THEN SL', finished: true, r_multiple: 0, origin: 'BACKFILL', rule: 'score-v1' } });
+    vi.spyOn(api, 'v18Latest').mockResolvedValue(latest({ symbol: 'SILVER', populations: [pop({ fires: { PULLBACK: null, SMART_SCALP: old } }), fixedPop()] }));
+    render(<V18FiresCard symbol="SILVER" decimals={3} />);
+    const line = await screen.findByTestId('v18card-v18.12-nocurrent');
+    expect(line.textContent).toBe(NO_CURRENT_IDEA);
+    const block = screen.getByTestId('v18card-v18.12');
+    expect(block.textContent!.indexOf('NO CURRENT IDEA')).toBeLessThan(block.textContent!.indexOf('SS-SELL-20261201213000'));     // above the old fire
+    expect(screen.queryByTestId('v18card-v18.13-nocurrent')).toBeNull();          // that engine's fire is 42 minutes old and alive
   });
 
   it('never shows another symbol\'s record while the symbol changes', async () => {

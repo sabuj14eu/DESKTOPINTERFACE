@@ -12,6 +12,10 @@ services:
     build: .
     container_name: signalmesh-terminal
     restart: unless-stopped
+    # A ceiling for this container alone (8 Dec 2026). Without one, a leak here was paid by the whole box: on 7 and 8 Dec 2026
+    # the process reached 3.0 and 4.5 GiB. Normal use measured on the box is well under 1 GiB; at 2 GiB the container is
+    # stopped and started again by Docker (restart: unless-stopped) instead of starving SignalMesh beside it.
+    mem_limit: 2g
     env_file: .env
     environment:
       SMT_WEB_DIST: /srv/terminal/web/dist

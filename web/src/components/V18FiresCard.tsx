@@ -19,6 +19,7 @@ const KIND: Record<string, string> = { PULLBACK: 'PULLBACK', SMART_SCALP: 'SMART
 // journal's own horizon for a v18 fire (48 bars of 15m = 12 hours, SignalMesh's signal lifetime). A SMART SCALP enters at its
 // bar's close, a PULLBACK is a limit that waits (v18/service.py) — so without a journal row the first has started, the second waits.
 export const V18_LIFE_MIN = 720;
+export const NO_CURRENT_IDEA = 'NO CURRENT IDEA. Everything below is finished or too old — history, not a trade for now.';
 /** Shown only when the fire record carries armed_and_fired_same_bar: true (PULLBACK, v18.12 / v18.13). */
 export const V18_SAME_BAR = 'This signal was armed and fired on the same bar.';
 export function fireLife(f: V18LatestFire, market: string): TradeLife {
@@ -57,11 +58,15 @@ function Fire({ pop, kind, f, dec, b, now }: { pop: string; kind: string; f: V18
 
 function Block({ b, dec, recorderOff, now }: { b: V18LatestPopulation; dec: number; recorderOff: boolean; now?: PriceNow | null }) {
   const none = Object.values(b.fires).every((f) => f === null);
+  // NO CURRENT IDEA (8 Dec 2026): when every fire shown is finished or too old, say so ABOVE them. The top card is read as "now"
+  // (Shyam, 8 Dec: a SMART SCALP of 1 Dec, finished, stood first for SILVER and read as "trading not refresh").
+  const noCurrent = !none && Object.values(b.fires).every((f) => !f || fireLife(f, b.market).stage === 'no');
   return (
     <div className="lane" data-testid={`v18card-${b.population}`} title={`engine ${b.engine}${b.fixes.length ? ` · corrections: ${b.fixes.join(', ')}` : ''}`}>
       <div className="lane-head"><b>{b.label}</b><span style={{ flex: 1 }} />
         <span className={b.market === 'LIVE' ? 'dim' : 'warn'} data-testid={`v18card-${b.population}-market`}>{b.market === 'LIVE' ? 'market live' : b.market === 'STALE' ? 'STALE MARKET' : b.market === 'UNKNOWN' ? (recorderOff ? 'recorder off' : 'no recorder pass yet') : b.market.replace(/_/g, ' ')}</span></div>
       {b.market !== 'LIVE' && b.market_note && <div className="warn" style={{ fontSize: 10.5 }}>{b.market_note}{none ? '' : ' — the fires below are the last ones recorded, not current'}</div>}
+      {noCurrent && <div className="warn" style={{ fontSize: 11.5, fontWeight: 700, margin: '3px 0' }} data-testid={`v18card-${b.population}-nocurrent`}>{NO_CURRENT_IDEA}</div>}
       {Object.keys(b.fires).map((k) => <Fire key={k} pop={b.population} kind={k} f={b.fires[k]} dec={dec} b={b} now={now} />)}
       <div className="dim" style={{ fontSize: 10 }}>{b.tradingview_twin ? 'parity with TradingView\'s real fires: NOT proven' : 'no TradingView twin — judged only on its own live record'} · recorded: {b.counts.LIVE ?? 0} LIVE, {b.counts.BACKFILL ?? 0} BACKFILL (all instruments)</div>
     </div>);

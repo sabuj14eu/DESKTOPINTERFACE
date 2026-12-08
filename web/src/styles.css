@@ -70,6 +70,7 @@ table.grid tr.row:hover td { background: rgba(255,255,255,.04); cursor: pointer;
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); background: rgba(11,18,32,.75); z-index: 2; text-align: center; padding: 20px; }
 .chart-badge { position: absolute; left: 10px; top: 8px; z-index: 3; pointer-events: none; background: rgba(11,18,32,.6); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 10.5px; max-width: 46%; }
 .chart-badge .struct { font-size: 15px; font-weight: 800; letter-spacing: .04em; }
+.chart-stale { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 4; pointer-events: none; background: rgba(120,53,15,.92); border: 1px solid #f59e0b; color: #fde68a; border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 700; max-width: 92%; text-align: center; }
 .chart-badge .pine { margin-top: 3px; line-height: 1.5; }
 .chart-badge .pine b { margin-right: 2px; }
 .ladder-list span { margin-right: 8px; font-family: var(--mono); font-size: 10px; }

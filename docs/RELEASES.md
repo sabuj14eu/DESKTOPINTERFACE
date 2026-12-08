@@ -5,6 +5,56 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.30.2 — 2026-12-08
+
+The terminal's own memory leak, found and measured on the box by the platform window (note of 8 Dec, 14:30 and 14:55 UTC),
+and three smaller things from the same note. Asked through Shyam.
+
+### Fixed bugs
+
+- **The terminal's process grew about 0.35 GiB an hour until it was killed** (3.0 GiB on 7 Dec, 4.5 GiB on 8 Dec; the same
+  slope before and after each restart). Cause, read in the code and replayed in a test: the cache (`cache.py`) stopped
+  SERVING an expired entry but never REMOVED it, and five kinds of entry carry the newest bar's time in their key
+  (`smc:`, `studies:`, `swing:`, `zigzag:`, `strategies:`), so every closed bar made keys that were never asked for again
+  and never left. Measured here on test data: about 490 KiB for one symbol and timeframe at each closed bar. In service
+  since those keys were introduced; not seen in testing because no test ran for hours.
+- **A stale chart did not say so in words.** During the platform's outage of 8 Dec (the MT5 terminal that feeds SignalMesh
+  lost its broker for 20 and for 106 minutes) the chart showed a small pill and "closed 1.5h ago", nothing more.
+- **An old, finished idea stood first in the trading panel and read as "now".** For SILVER the v18 card showed a SMART
+  SCALP of 1 Dec — BACKFILL, finished, 6.7 days old — with "Do nothing" inside the card but nothing above it.
+
+### Changes
+
+- `cache.py`: an expired entry is removed (on a write, at most every 5 seconds). A ceiling of 4,000 entries drops the
+  entries nearest their end if the store is ever full of live ones — the box held about 700; reaching the ceiling is a
+  fault to read, counted in `cap_removed`. Replay test: one new key a minute for a week — the old cache ends with
+  10,080 entries, the new one never holds more than 11.
+- `GET /api/terminal/health` and `/system` → `adapter.cache` adds `live`, `expired_removed`, `cap_removed`, `max_entries`;
+  new `adapter.memory` = the process's own `rss_mib` and `peak_rss_mib` read from the kernel (`NOT AVAILABLE`, never a
+  number, where it cannot be read). The fix is judged by these two read hours apart: flat `entries` and flat memory.
+- `docker-compose.yml`: `mem_limit: 2g` for the terminal's container. Until now it had none, so a leak here was paid by
+  the whole box. At 2 GiB Docker stops and restarts this container alone.
+- **NO NEW BAR on the chart** (`staleness.ts`): an amber line across the chart, in words, when the instrument's newest
+  1-minute bar closed more than 10 minutes ago, or the chart's own newest bar closed more than two of its bars ago
+  (never under 10 minutes) — unless SignalMesh's market clock says the market is closed. It states the fact and the
+  bar's time; it names no cause.
+- **NO CURRENT IDEA** above the v18 card's fires when every fire shown is finished or too old.
+
+### Outstanding issues
+
+- **Whether the cache was the whole leak is NOT KNOWN until it is measured on the box.** Read `adapter.cache.entries` and
+  `adapter.memory.rss_mib` twice, hours apart. Flat entries and flat memory = fixed. Flat entries and rising memory =
+  another store grows too (the recorder's series, the notifier, the journal reads) and the search goes on.
+- Memory already taken may not be given back to the system by Python at once: after the update the number should
+  level off, not necessarily fall.
+- 2 GiB, 4,000 entries, 10 minutes and two bars are numbers chosen here, not measured ones. They are Shyam's to change.
+- NO NEW BAR has been seen on built values only (unit tests); a real outage has not been watched with it. A thin
+  instrument with no trade for ten minutes on an open market will show the line too — that is the fact, said plainly.
+- A cached answer is still keyed by the newest bar's time and lives up to 10 minutes: a bar that SignalMesh rewrites
+  under the same bar time (as it did after the outage) can be shown in its old form for that long, then not again.
+- From the same note, answered not built: whether SILVER's newest idea is truly the newest (the recorder's counts grew
+  from 45 to 51 LIVE between 6 and 8 Dec, so it has not stopped; the read-only block prints SILVER's newest fires).
+
 ## 2.30.1 — 2026-12-07
 
 Found on the box paste after the 2.30.0 update (7 Dec, about 12:05 UTC). No change to the terminal itself: one script.
