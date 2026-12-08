@@ -71,6 +71,7 @@ def notifier() -> tg.Notifier:
     global _notifier
     if _notifier is None:
         _notifier = tg.from_settings(get_settings())
+        _notifier.day_context = lambda sym: _daily_forecast(str(sym).strip().upper())      # the DAY line of a message: daily-forecast-v1, read when the message is written
     return _notifier
 
 
@@ -1084,7 +1085,7 @@ def system():
     except ProviderError as exc:
         accts, aerr = None, str(exc)
     out["readiness"] = ready.summary(accts, aerr, _v18_accounts(), out["execution"]["readiness"])
-    out["telegram"] = notifier().status()        # telegram-notice-v1: state, counts and Telegram's own verdicts — never the token or the chat id
+    out["telegram"] = notifier().status()        # telegram-notice-v2: state, counts and Telegram's own verdicts — never the token or the chat id
     return out
 
 

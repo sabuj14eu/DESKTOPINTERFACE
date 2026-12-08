@@ -380,16 +380,16 @@ function SystemTab({ pollMs }: { pollMs: number }) {
   );
 }
 
-// telegram-notice-v1: what the terminal's own Telegram line is doing. DELIVERED = Telegram answered ok with a message id;
+// telegram-notice-v2: what the terminal's own Telegram line is doing. DELIVERED = Telegram answered ok with a message id;
 // the token and the chat id are never sent to the browser (only whether each is set).
-export interface TelegramStatus { rule: string; state: string; note: string; token_set: boolean; chat_set: boolean; v18_population: string; v18_kinds: string[]; journal_modules: string[]; head: string; waiting: number; counts: Record<string, number>; recent: { sender?: string; symbol?: string; tf?: string; signal_id?: string; side?: string; state: string; detail: string; message_id: number | null; at: string }[] }
+export interface TelegramStatus { rule: string; state: string; note: string; token_set: boolean; chat_set: boolean; v18_population: string; v18_kinds: string[]; journal_modules: string[]; format?: string; day_context?: string; waiting: number; counts: Record<string, number>; recent: { sender?: string; symbol?: string; tf?: string; signal_id?: string; side?: string; state: string; detail: string; message_id: number | null; at: string }[] }
 export function TelegramLine({ t }: { t: TelegramStatus }) {
   const on = t.state === 'ON';
   const c = t.counts || {};
   return (
     <span data-testid="sys-telegram" title={t.rule}>
       <b className={on ? 'good' : 'muted'}>{t.state}</b> <span className="dim">· {t.note}</span>
-      {on && <div>V18 indicator <b>{t.v18_population}</b> ({t.v18_kinds.join(', ') || 'none'}) · studies: {t.journal_modules.join(', ') || 'none'} · every line starts "{t.head}"</div>}
+      {on && <div>V18 indicator <b>{t.v18_population}</b> ({t.v18_kinds.join(', ') || 'none'}) · studies: {t.journal_modules.join(', ') || 'none'} · a message is a notice about a paper record, never a trade{t.day_context ? ` · day line: ${t.day_context}` : ''}</div>}
       {on && <div>delivered <b className="good">{c.delivered ?? 0}</b> · failed <b className={c.failed ? 'bad' : ''}>{c.failed ?? 0}</b> · not sent, older than one bar <b>{c.too_old ?? 0}</b> · waiting {t.waiting} <span className="dim">(since this adapter started)</span></div>}
       {on && t.recent.slice(0, 5).map((r, i) => <div key={i} className={r.state === 'DELIVERED' ? 'dim' : 'bad'}>{fmtTs(r.at)} · {r.state} · {r.sender} {r.symbol} {r.tf} {r.side} · {r.signal_id}{r.message_id != null ? ` · message ${r.message_id}` : ` · ${r.detail}`}</div>)}
     </span>

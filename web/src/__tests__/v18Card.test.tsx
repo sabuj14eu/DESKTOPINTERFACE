@@ -10,7 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import type { DecisionView } from '../api/types';
-import TradingPanel from '../components/TradingPanel';
+import TradingPanel, { PLAN_EXPIRED_SHORT } from '../components/TradingPanel';
 import V18FiresCard, { NO_CURRENT_IDEA, V18_CARD_WALL } from '../components/V18FiresCard';
 import V18Panels from '../components/V18Panels';
 import type { V18Data, V18EngineData, V18Fire, V18Latest, V18LatestFire, V18LatestPopulation } from '../v18';
@@ -94,6 +94,52 @@ describe('the v18 card of the Decision panel', () => {
     const block = screen.getByTestId('v18card-v18.12');
     expect(block.textContent!.indexOf('NO CURRENT IDEA')).toBeLessThan(block.textContent!.indexOf('SS-SELL-20261201213000'));     // above the old fire
     expect(screen.queryByTestId('v18card-v18.13-nocurrent')).toBeNull();          // that engine's fire is 42 minutes old and alive
+  });
+
+  it('SHORT leaves a finished or old fire out and says how many; detail shows them all', async () => {
+    // Shyam, 8 Dec 2026: "what expire should not show here"
+    const old = fire({ type: 'SMART_SCALP', direction: 'SELL', signal_id: 'SS-SELL-20261201213000', mode: 'BACKFILL', age_min: 6.7 * 1440,
+      journal: { module: 'v18-smart-scalp', method_version: 'v18.12-terminal-1', result: 'TP1 HIT, THEN SL', finished: true, r_multiple: 0, origin: 'BACKFILL', rule: 'score-v1' } });
+    vi.spyOn(api, 'v18Latest').mockResolvedValue(latest({ populations: [pop({ fires: { PULLBACK: fire({}), SMART_SCALP: old } })] }));
+    const { unmount } = render(<V18FiresCard symbol="GOLD" decimals={2} short />);
+    const hid = await screen.findByTestId('v18card-v18.12-hidden');
+    expect(hid.textContent).toContain('1 finished or old idea not shown (SMART SCALP)');
+    expect(screen.queryByText(/SS-SELL-20261201213000/)).toBeNull();                 // the old fire is not on the panel
+    expect(screen.getByTestId('v18card-v18.12').textContent).toContain('PB-BUY-20261201101500');      // the live one is
+    expect(screen.queryByTestId('v18card-v18.12-nocurrent')).toBeNull();
+    unmount();
+    render(<V18FiresCard symbol="GOLD" decimals={2} />);
+    await screen.findByText(/SS-SELL-20261201213000/);                                 // detail: nothing is left out
+    expect(screen.queryByTestId('v18card-v18.12-hidden')).toBeNull();
+  });
+
+  it('the Decision panel is SHORT until "detail" is pressed, and remembers the choice', async () => {
+    localStorage.removeItem('smt.decision.detail');
+    vi.spyOn(api, 'v18Latest').mockResolvedValue(latest());
+    const d = fixture as unknown as DecisionView;
+    const { unmount } = render(<TradingPanel d={d} err="" health={null} onTicket={() => undefined} />);
+    const panel = screen.getByTestId('decision-panel');
+    expect(panel.className).toContain('dp-short'); expect(panel.getAttribute('data-detail')).toBe('off');
+    fireEvent.click(screen.getByTestId('decision-detail'));
+    expect(panel.className).not.toContain('dp-short'); expect(localStorage.getItem('smt.decision.detail')).toBe('1');
+    unmount();
+    render(<TradingPanel d={d} err="" health={null} onTicket={() => undefined} />);
+    expect(screen.getByTestId('decision-panel').getAttribute('data-detail')).toBe('on');      // remembered
+    localStorage.removeItem('smt.decision.detail');
+  });
+
+  it('SHORT says NO CURRENT PLAN for an expired plan; detail does not add the line', async () => {
+    localStorage.removeItem('smt.decision.detail');
+    vi.spyOn(api, 'v18Latest').mockResolvedValue(latest());
+    const base = fixture as unknown as DecisionView;
+    if (!base.brain_plan.signal) return;                                                // the fixture carries a plan; without one there is nothing to hide
+    const d = { ...base, brain_plan: { ...base.brain_plan, state: 'STALE' } } as DecisionView;
+    render(<TradingPanel d={d} err="" health={null} onTicket={() => undefined} />);
+    expect(screen.getByTestId('plan-expired-short').textContent).toBe(PLAN_EXPIRED_SHORT);
+    expect(screen.getByTestId('brain-plan').className).toContain('plan-expired');
+    fireEvent.click(screen.getByTestId('decision-detail'));
+    expect(screen.queryByTestId('plan-expired-short')).toBeNull();
+    localStorage.removeItem('smt.decision.detail');
   });
 
   it('never shows another symbol\'s record while the symbol changes', async () => {

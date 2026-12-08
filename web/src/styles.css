@@ -404,3 +404,7 @@ button.ev-mark.imp-high, button.ev-mark.imp-medium, button.ev-mark.imp-low, butt
 .stc-no .stc-do { border-style: dashed; } .stc-no .stc-row { opacity: .6; }
 .stc-unproven { margin-top: 6px; padding: 5px 8px; border: 1px solid var(--stc-warn); border-radius: 4px; background: rgba(251,191,36,.10); color: var(--stc-warn); font-size: 12.5px; }
 .stc-more { color: var(--muted); font-size: 10.5px; letter-spacing: .06em; margin: 2px 0 1px; }
+/* The Decision panel SHORT (default): the levels and one line what to do. "detail" removes the class and everything is back. */
+.dp-short .stc-money, .dp-short .stc-more, .dp-short .stc-more + .plan4, .dp-short .stc + .plan4 { display: none; }
+.dp-short .stc-unproven { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; padding: 2px 8px; margin-top: 4px; }
+.dp-short .plan-expired .stc, .dp-short .plan-expired .plan4 { display: none; }

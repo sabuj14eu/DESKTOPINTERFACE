@@ -1,10 +1,11 @@
-"""TELEGRAM NOTICES (telegram-notice-v1) — one line to Shyam's own chat when the terminal records a NEW, LIVE fire.
+"""TELEGRAM NOTICES (telegram-notice-v2) — one message to Shyam's own chat when the terminal records a NEW, LIVE fire.
 
 Asked for by Shyam (2026-12-06): "we need telegram message from V18 indicator and zigzag buy sell telegram message",
 so that he can leave TradingView. This is the ONLY thing the terminal sends anywhere, and it is a notice to a person:
   * no order, no webhook, nothing to SignalMesh, the brain, a bridge or an executor — a chat message and nothing else;
-  * every message starts with WATCH ONLY - NOT TRADED. A terminal fire is a paper record; only a broker ticket says a
-    trade exists;
+  * a terminal fire is a paper record; only a broker ticket says a trade exists. Until 8 Dec 2026 every message said so
+    in its first line (WATCH ONLY - NOT TRADED) and its last (performance NOT PROVEN). Shyam had both removed from his
+    own chat that day ("remove extra text"); the facts have not changed and stay on the terminal's own screens;
   * OFF until SMT_TELEGRAM_BOT_TOKEN and SMT_TELEGRAM_CHAT_ID are both set (the box's .env, never the repository).
     The token and the chat id are never logged, never returned by a route and never part of an error text.
 
@@ -20,6 +21,20 @@ WHAT IS SENT (and what is not):
     timeframe ago, or more than 30 minutes ago (whichever is shorter), is NOT sent late. It is counted as TOO_OLD and
     stays in the record. Every message prints its bar's close time and how many minutes after it the line was sent.
 
+THE MESSAGE (v2, Shyam 8 Dec 2026: asset name bold, the possible % move, "understand day top, bottom … when sleep asset",
+"system should trade all time … when small TP or when big TP, not should sleep"):
+  * the asset's name is bold (Telegram HTML; every other character is escaped);
+  * SL, TP1 and TP2 carry their distance from the entry in percent;
+  * a DAY line from the terminal's own daily forecast (daily-forecast-v1, the ADR study): the day's state in that study's
+    own words (FRESH (quiet) · MOVING UP / DOWN · NEAR FULL · DONE - sleep), how much of a normal day's range is used, and
+    the room left to the day's forecast top (a BUY) or bottom (a SELL) in percent;
+  * an AIM line — WORDS ONLY, the plan's levels are never changed: TP2 (big) when the plan goes WITH a moving day, TP1
+    (small) when the day is quiet, late, full, or the plan goes against the day's move. This mapping is the terminal's
+    own and is not a tested rule. No message is ever held back because an asset is quiet;
+  * when the daily forecast cannot be read the DAY line says NOT AVAILABLE and there is no AIM line — nothing is guessed.
+SMT_TELEGRAM_JOURNAL_SYMBOL_TIMEFRAMES adds timeframes for named instruments on top of a module's own list
+(default smc-ob:GOLD:15m,smc-ob:SILVER:15m — "more message even 15m Smart Money, special gold, silver").
+
 ONE MESSAGE PER FIRE: the key is sender + population / module + signal id + symbol + timeframe, never the id alone
 (one Pine id is the same on every symbol that fires on that bar).
 
@@ -27,6 +42,7 @@ DELIVERED means Telegram answered ok with a message_id. Anything else is FAILED 
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import threading
@@ -36,13 +52,14 @@ import urllib.request
 from collections import deque
 from datetime import datetime, timezone
 
+from .forecast import rot_state
 from .journal import TF_SECONDS
 from .normalize import decimals_for
 
 log = logging.getLogger("signalmesh_terminal.telegram")
 
-RULE = "telegram-notice-v1"
-HEAD = "WATCH ONLY - NOT TRADED"
+RULE = "telegram-notice-v2"
+FORMAT = "HTML: the asset name bold, every other character escaped; no header line, no footer line"
 V18_KINDS = ("PULLBACK", "SMART_SCALP")
 MAX_QUEUE = 50            # more than this waiting = something is wrong; the rest are counted, never sent in a flood
 PACE_S = 1.1              # Telegram allows about one message a second to one chat
@@ -75,51 +92,94 @@ def _age_line(bar_close: float, now: float) -> str:
     return f"bar closed {_hm(bar_close)} UTC · sent {late} min after"
 
 
-def v18_text(symbol: str, tf: str, fire: dict, engine_version: str, population: str, now: float) -> str:
-    """The message for one v18 fire. Every number is the fire's own payload value, reformatted, never recalculated."""
+def _e(v) -> str:
+    return html.escape(str(v), quote=False)
+
+
+def _pct(level, ref) -> str:
+    """' (0.39%)' — how far a level is from the entry, in percent of the entry. Empty when either is not a number."""
+    try:
+        level, ref = float(level), float(ref)
+        return f" ({abs(level - ref) / abs(ref) * 100:.2f}%)" if ref else ""
+    except (TypeError, ValueError):
+        return ""
+
+
+def day_lines(symbol: str, side: str, ref, tp1, ctx: dict | None) -> list[str]:
+    """The DAY and AIM lines. `ctx` is the daily forecast's own answer for the instrument (daily-forecast-v1) or None.
+    The state word is that study's (forecast.rot_state). The AIM mapping is this module's own words — see the module text."""
+    try:
+        if not ctx or ctx.get("state") != "OK":
+            raise ValueError
+        used, move, top, bottom, ref = float(ctx["used_pct"]), float(ctx["move_pct"]), float(ctx["top"]), float(ctx["bottom"]), float(ref)
+    except (TypeError, ValueError, KeyError):
+        return ["Day: NOT AVAILABLE (no daily forecast for this instrument)"]
+    state, _ = rot_state(used, move)
+    buy = side == "BUY"
+    edge, word = (top, "top") if buy else (bottom, "bottom")
+    room = (top - ref) if buy else (ref - bottom)
+    room_txt = (f"room {'up' if buy else 'down'} {room / abs(ref) * 100:.2f}% to the day {word} {_px(symbol, edge)}" if room > 0 and ref
+                else f"entry is already beyond the day {word} {_px(symbol, edge)}")
+    if state.startswith("DONE"):
+        aim = "TP1 (small) - the day's range is full"
+    elif state.startswith("NEAR"):
+        aim = "TP1 (small) - late in the day's range"
+    elif state.startswith("MOVING"):
+        aim = "TP2 (big) - with the day's move" if buy == state.endswith("UP") else "TP1 (small) - against the day's move"
+    else:
+        aim = "TP1 (small) - quiet so far today"
+    try:
+        if room > 0 and abs(float(tp1) - ref) > room:
+            aim += f" · TP1 is beyond the day {word}"
+    except (TypeError, ValueError):
+        pass
+    return [f"Day: {state} · {used:.0f}% of a normal day's range used · {room_txt}", f"Aim: {aim}"]
+
+
+def v18_text(symbol: str, tf: str, fire: dict, engine_version: str, population: str, now: float, ctx: dict | None = None) -> str:
+    """The message for one v18 fire. Every level is the fire's own payload value, reformatted, never recalculated."""
     p = fire["payload"]
     side, kind = fire["direction"], str(fire["type"]).replace("_", " ")
     close = fire["bar_time"] + TF_SECONDS[tf]
     grade = f" · grade {p['grade']}" if p.get("grade") not in (None, "") else ""
     rr = f" · RR {p['rr']}" if p.get("rr") not in (None, "") else ""
+    ref = p.get("entry")
     return "\n".join([
-        HEAD,
-        f"V18 indicator · {kind} {side}",
-        f"{symbol} {tf}{grade}{rr}",
-        f"Entry {_px(symbol, p.get('entry'))} · SL {_px(symbol, p.get('sl'))}",
-        f"TP1 {_px(symbol, p.get('tp1'))} · TP2 {_px(symbol, p.get('tp2'))}",
-        _age_line(close, now),
-        f"id {p.get('signal_id') or 'not stated'} · Terminal {population}",
+        f"<b>{_e(symbol)}</b> {_e(tf)} · V18 {_e(kind)} {_e(side)}{_e(grade)}{_e(rr)}",
+        _e(f"Entry {_px(symbol, ref)} · SL {_px(symbol, p.get('sl'))}{_pct(p.get('sl'), ref)}"),
+        _e(f"TP1 {_px(symbol, p.get('tp1'))}{_pct(p.get('tp1'), ref)} · TP2 {_px(symbol, p.get('tp2'))}{_pct(p.get('tp2'), ref)}"),
+        *[_e(x) for x in day_lines(symbol, str(side).upper(), ref, p.get("tp1"), ctx)],
+        _e(_age_line(close, now)),
+        _e(f"id {p.get('signal_id') or 'not stated'} · {population}"),
     ])
 
 
-def journal_text(f: dict, now: float) -> str:
-    """The message for one Forecast Journal forecast (the ZigZag pullback plan and any module named beside it)."""
+def journal_text(f: dict, now: float, ctx: dict | None = None) -> str:
+    """The message for one Forecast Journal forecast (the ZigZag pullback plan, the Smart Money plan and any module named beside them)."""
     sym, tf = f["symbol"], f["timeframe"]
     side = "BUY" if str(f.get("direction")).upper() == "LONG" else "SELL" if str(f.get("direction")).upper() == "SHORT" else str(f.get("direction"))
     lo, hi = f.get("entry_low"), f.get("entry_high")
     zone = f.get("entry_mode") == "zone" and lo is not None and hi is not None and lo != hi
     entry = f"Zone {_px(sym, lo)} – {_px(sym, hi)}" if zone else f"Entry {_px(sym, lo if lo is not None else f.get('made_price'))}"
+    ref = (float(lo) + float(hi)) / 2 if zone else (lo if lo is not None else f.get("made_price"))     # percent is measured from the middle of a zone
     order = (" LIMIT" if f.get("entry_mode") == "zone" else "")
     name = JOURNAL_NAMES.get(str(f.get("module")), str(f.get("module")))
     after = (f.get("detail") or {}).get("after")
     at = " at the order block" if f.get("module") == "smc-ob" else ""
     close = f["made_bar"] + TF_SECONDS[tf]
     return "\n".join([
-        HEAD,
-        f"{name} · {side}{order}{at}" + (f" after {after}" if after else ""),
-        f"{sym} {tf} · price {_px(sym, f.get('made_price'))}",
-        f"{entry} · SL {_px(sym, f.get('sl'))}",
-        f"TP1 {_px(sym, f.get('tp1'))} · TP2 {_px(sym, f.get('tp2'))}",
-        _age_line(close, now),
-        f"Terminal {f.get('method_version') or f.get('module')} · a study's plan, performance NOT PROVEN",
+        f"<b>{_e(sym)}</b> {_e(tf)} · {_e(name)} · {_e(side)}{order}{at}" + (f" after {_e(after)}" if after else ""),
+        _e(f"Price {_px(sym, f.get('made_price'))} · {entry}"),
+        _e(f"SL {_px(sym, f.get('sl'))}{_pct(f.get('sl'), ref)} · TP1 {_px(sym, f.get('tp1'))}{_pct(f.get('tp1'), ref)} · TP2 {_px(sym, f.get('tp2'))}{_pct(f.get('tp2'), ref)}"),
+        *[_e(x) for x in day_lines(sym, side, ref, f.get("tp1"), ctx)],
+        _e(_age_line(close, now)),
     ])
 
 
 def post(token: str, chat_id: str, text: str) -> dict:
-    """One sendMessage call. Returns Telegram's own JSON answer. Raises OSError / ValueError on anything else.
+    """One sendMessage call; `text` is Telegram HTML (the builders escape everything but their own <b>). Returns Telegram's own JSON answer. Raises OSError / ValueError on anything else.
     urllib is used on purpose: it writes no request line to any log, so the token (which is part of the URL) cannot leak."""
-    body = json.dumps({"chat_id": chat_id, "text": text, "disable_web_page_preview": True}).encode()
+    body = json.dumps({"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}).encode()
     req = urllib.request.Request(f"{API}/bot{token}/sendMessage", data=body, headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
@@ -133,11 +193,15 @@ def post(token: str, chat_id: str, text: str) -> dict:
 
 class Notifier:
     def __init__(self, token: str = "", chat_id: str = "", *, v18_population: str = "v18.12", v18_kinds: tuple = V18_KINDS,
-                 journal_modules: tuple = ("zigzag-pullback",), journal_timeframes: dict | None = None, transport=None, clock=time.time,
+                 journal_modules: tuple = ("zigzag-pullback",), journal_timeframes: dict | None = None, journal_symbol_timeframes: dict | None = None,
+                 day_context=None, transport=None, clock=time.time,
                  pace_s: float = PACE_S, retry_s: float = RETRY_S):
         self._token, self._chat = (token or "").strip(), (chat_id or "").strip()
         self.v18_population, self.v18_kinds, self.journal_modules = v18_population, tuple(v18_kinds), tuple(journal_modules)
         self.journal_timeframes = {m: tuple(t) for m, t in (journal_timeframes or {}).items()}      # module -> the only timeframes it sends on
+        # (module, SYMBOL) -> timeframes ADDED for that instrument on top of the module's own list
+        self.journal_symbol_timeframes = {(m, str(sym).upper()): tuple(t) for (m, sym), t in (journal_symbol_timeframes or {}).items()}
+        self.day_context = day_context          # symbol -> the daily forecast's answer (or None); set by the app, absent in a bare Notifier
         self._transport = transport or post
         self._clock, self._pace, self._retry = clock, pace_s, retry_s
         self._lock = threading.Lock()
@@ -168,7 +232,9 @@ class Notifier:
                     "token_set": bool(self._token), "chat_set": bool(self._chat),
                     "v18_population": self.v18_population, "v18_kinds": list(self.v18_kinds), "journal_modules": list(self.journal_modules),
                     "journal_timeframes": {m: list(t) for m, t in self.journal_timeframes.items()},
-                    "head": HEAD, "waiting": len(self._queue), "counts": dict(self.counts), "recent": list(self.recent),
+                    "journal_symbol_timeframes": {f"{m}:{sym}": list(t) for (m, sym), t in self.journal_symbol_timeframes.items()},
+                    "format": FORMAT, "day_context": "daily-forecast-v1" if self.day_context else "NOT CONNECTED",
+                    "waiting": len(self._queue), "counts": dict(self.counts), "recent": list(self.recent),
                     "worker": bool(self._thread and self._thread.is_alive())}
 
     # ------------------------------------------------------------------ the two doors (called by the recorders)
@@ -178,7 +244,7 @@ class Notifier:
         sid = (fire.get("payload") or {}).get("signal_id") or f"{fire.get('type')}-{fire.get('bar_time')}"
         key = f"terminal-v18|{population}|{sid}|{symbol}|{tf}"
         close = fire["bar_time"] + TF_SECONDS[tf]
-        return self._offer(key, mode, close, max_age(tf), lambda now: v18_text(symbol, tf, fire, engine_version, population, now),
+        return self._offer(key, mode, close, max_age(tf), lambda now: v18_text(symbol, tf, fire, engine_version, population, now, self._ctx(symbol)),
                            {"sender": "v18", "population": population, "signal_id": sid, "symbol": symbol, "tf": tf,
                             "kind": fire.get("type"), "side": fire.get("direction")})
 
@@ -187,12 +253,21 @@ class Notifier:
             return self._count("not_selected")
         tf = forecast["timeframe"]
         only = self.journal_timeframes.get(forecast["module"])
-        if only is not None and tf not in only:
+        if only is not None and tf not in only and tf not in self.journal_symbol_timeframes.get((forecast["module"], str(forecast["symbol"]).upper()), ()):
             return self._count("not_selected")          # recorded and shown on this timeframe, not sent (it stays in the journal)
         close = forecast["made_bar"] + TF_SECONDS[tf]
-        return self._offer(f"terminal-journal|{forecast['module']}|{fid}", origin, close, max_age(tf), lambda now: journal_text(forecast, now),
+        return self._offer(f"terminal-journal|{forecast['module']}|{fid}", origin, close, max_age(tf), lambda now: journal_text(forecast, now, self._ctx(forecast["symbol"])),
                            {"sender": forecast["module"], "signal_id": fid, "symbol": forecast["symbol"], "tf": tf,
                             "kind": forecast.get("pattern"), "side": forecast.get("direction")})
+
+    def _ctx(self, symbol: str) -> dict | None:
+        """The daily forecast for the instrument, or None. A failure here must never cost the message: the line then says NOT AVAILABLE."""
+        if self.day_context is None:
+            return None
+        try:
+            return self.day_context(symbol)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _count(self, word: str) -> str:
         with self._lock:
@@ -295,7 +370,7 @@ class Notifier:
         """One TEST line, so the token and the chat can be proven before a real fire. Says plainly that it is no signal."""
         if not self.configured:
             return {"state": "NOT CONFIGURED", "delivered": False, "detail": "SMT_TELEGRAM_BOT_TOKEN and SMT_TELEGRAM_CHAT_ID are not both set"}
-        text = "\n".join(["TEST - NOT A SIGNAL", "SignalMesh Terminal: the Telegram line works.",
+        text = "\n".join(["<b>TEST</b> - NOT A SIGNAL", "SignalMesh Terminal: the Telegram line works.",
                           f"sent {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC · {RULE}"])
         ok, detail, mid, _ = self._send(text)
         return {"state": "DELIVERED" if ok else "FAILED", "delivered": ok, "detail": detail, "message_id": mid}
@@ -313,11 +388,26 @@ def parse_timeframes(text: str) -> dict:
     return out
 
 
+def parse_symbol_timeframes(text: str) -> dict:
+    """'smc-ob:GOLD:15m,smc-ob:SILVER:15m+1h' -> {(module, SYMBOL): (timeframes)}. A part that is not module:SYMBOL:known-timeframes
+    is DROPPED: a typo adds nothing."""
+    out: dict = {}
+    for part in str(text or "").split(","):
+        bits = [b.strip() for b in part.strip().split(":")]
+        if len(bits) != 3 or not all(bits):
+            continue
+        tfs = tuple(t.strip() for t in bits[2].split("+") if t.strip() in TF_SECONDS)
+        if tfs:
+            out[(bits[0], bits[1].upper())] = tfs
+    return out
+
+
 def from_settings(s) -> Notifier:
     kinds = tuple(k.strip().upper() for k in str(s.telegram_v18_kinds).split(",") if k.strip().upper() in V18_KINDS)
     mods = tuple(m.strip() for m in str(s.telegram_journal_modules).split(",") if m.strip())
     return Notifier(s.telegram_bot_token, s.telegram_chat_id, v18_population=str(s.telegram_v18_population).strip() or "v18.12",
-                    v18_kinds=kinds, journal_modules=mods, journal_timeframes=parse_timeframes(getattr(s, "telegram_journal_timeframes", "")))
+                    v18_kinds=kinds, journal_modules=mods, journal_timeframes=parse_timeframes(getattr(s, "telegram_journal_timeframes", "")),
+                    journal_symbol_timeframes=parse_symbol_timeframes(getattr(s, "telegram_journal_symbol_timeframes", "")))
 
 
 if __name__ == "__main__":      # python -m signalmesh_terminal.telegram  → one TEST line; prints Telegram's verdict, never a secret
