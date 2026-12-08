@@ -125,6 +125,18 @@ def _cached(key: str, fn, ttl=None):
     return cache().get_or_compute(key, fn, ttl)
 
 
+def _memory() -> dict:
+    """What this process holds in memory, read from the kernel (Linux). A number to watch over hours beside the
+    cache's `entries`: flat entries and flat memory is healthy; rising memory with flat entries is another store."""
+    try:
+        with open("/proc/self/status") as f:
+            kb = {k: int(v.split()[0]) for k, v in (ln.split(":", 1) for ln in f) if k in ("VmRSS", "VmHWM")}
+        return {"state": "OK", "rss_mib": round(kb["VmRSS"] / 1024, 1), "peak_rss_mib": round(kb["VmHWM"] / 1024, 1),
+                "source": "/proc/self/status (VmRSS, VmHWM) of the adapter process"}
+    except Exception as exc:                                 # not Linux, or the file is not readable: say so, never a number
+        return {"state": "NOT AVAILABLE", "rss_mib": None, "peak_rss_mib": None, "source": f"/proc/self/status could not be read ({type(exc).__name__})"}
+
+
 def _signals_raw():
     return _cached("signals", lambda: provider().signals(200))
 
@@ -178,7 +190,7 @@ def health():
     p = provider()
     up = p.readiness()
     return {"adapter": {"version": __version__, "as_of": _now(), "env": s.env, "poll_s": s.poll_s,
-                        "cache": cache().stats(), "auth": s.auth if s.auth in ("signalmesh", "token", "open") else "open",
+                        "cache": cache().stats(), "memory": _memory(), "auth": s.auth if s.auth in ("signalmesh", "token", "open") else "open",
                         "login_url": s.login_path},
             "build": build_info.identity(s.env, p.is_fixture),
             "provider": {"name": p.name, "is_fixture": p.is_fixture, "configured": getattr(p, "configured", True),
@@ -1049,7 +1061,7 @@ def system():
     s = get_settings()
     p = provider()
     out = {"as_of": _now(), "adapter": {"version": __version__, "env": s.env, "provider": p.name, "is_fixture": p.is_fixture,
-                                          "cache": cache().stats(), "poll_s": s.poll_s, "signalmesh_url": s.signalmesh_url if p.name == "signalmesh" else None},
+                                          "cache": cache().stats(), "memory": _memory(), "poll_s": s.poll_s, "signalmesh_url": s.signalmesh_url if p.name == "signalmesh" else None},
            "upstream": p.readiness(), "execution": {"enabled": s.execution_enabled, "phase": s.execution_phase, "can_place": False,
                                                     "gates": _execution_gates(), "readiness": _execution_readiness()}}
     try:

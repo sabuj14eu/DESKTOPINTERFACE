@@ -18,6 +18,7 @@ import EventMarks, { EventControls, useCalendar } from './EventMarks';
 import { GAP_ID, GAP_NOTE, GAP_STUDY, GapReport, buildGapShapes, type GapHistory } from '../gapStudy';
 import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
+import { staleSentence } from '../staleness';
 import type { Workspace } from '../workspace';
 
 interface Props {
@@ -520,6 +521,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   // the simple trade cards measure every level from the header's price: the last closed 1-minute bar of THIS instrument, usable only while LIVE
   const priceNow = priceNowOf(decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null);
   const lb = series?.last_bar;
+  // NO NEW BAR, in words on the chart (staleness.ts): two witnesses, this chart's newest bar and the instrument's newest 1-minute bar
+  const stale = staleSentence(symbol, tf, lb, f?.state, decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null);
   const dec = series?.decimals ?? decision?.decimals ?? 2;
   const h = hover;
   const span = TF_SEC[tf] ?? 900;
@@ -617,6 +620,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       </div>}
       <div className="chart-body">
         <div ref={host} />
+        {stale && <div className="chart-stale" data-testid="chart-stale" role="status">{stale}</div>}
         {decision && decision.symbol === symbol && !compact && !full && (
           <div className="chart-badge">
             <div className={`struct ${toneOf(decision.structure)}`}>{decision.structure ?? 'STRUCTURE UNKNOWN'}{decision.bias ? <span className={`bias ${toneOf(decision.bias)}`}> · {decision.bias.toUpperCase()}</span> : null}{decision.regime ? <span className="dim"> · {decision.regime}</span> : null}</div>
