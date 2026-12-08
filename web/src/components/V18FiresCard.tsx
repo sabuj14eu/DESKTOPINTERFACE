@@ -56,23 +56,26 @@ function Fire({ pop, kind, f, dec, b, now }: { pop: string; kind: string; f: V18
     </div>);
 }
 
-function Block({ b, dec, recorderOff, now }: { b: V18LatestPopulation; dec: number; recorderOff: boolean; now?: PriceNow | null }) {
+function Block({ b, dec, recorderOff, now, short }: { b: V18LatestPopulation; dec: number; recorderOff: boolean; now?: PriceNow | null; short?: boolean }) {
   const none = Object.values(b.fires).every((f) => f === null);
   // NO CURRENT IDEA (8 Dec 2026): when every fire shown is finished or too old, say so ABOVE them. The top card is read as "now"
   // (Shyam, 8 Dec: a SMART SCALP of 1 Dec, finished, stood first for SILVER and read as "trading not refresh").
   const noCurrent = !none && Object.values(b.fires).every((f) => !f || fireLife(f, b.market).stage === 'no');
+  // short: a finished or too-old fire is left out and counted in one line ("what expire should not show here")
+  const hidden = short ? Object.keys(b.fires).filter((k) => { const f = b.fires[k]; return !!f && fireLife(f, b.market).stage === 'no'; }) : [];
   return (
     <div className="lane" data-testid={`v18card-${b.population}`} title={`engine ${b.engine}${b.fixes.length ? ` · corrections: ${b.fixes.join(', ')}` : ''}`}>
       <div className="lane-head"><b>{b.label}</b><span style={{ flex: 1 }} />
         <span className={b.market === 'LIVE' ? 'dim' : 'warn'} data-testid={`v18card-${b.population}-market`}>{b.market === 'LIVE' ? 'market live' : b.market === 'STALE' ? 'STALE MARKET' : b.market === 'UNKNOWN' ? (recorderOff ? 'recorder off' : 'no recorder pass yet') : b.market.replace(/_/g, ' ')}</span></div>
       {b.market !== 'LIVE' && b.market_note && <div className="warn" style={{ fontSize: 10.5 }}>{b.market_note}{none ? '' : ' — the fires below are the last ones recorded, not current'}</div>}
       {noCurrent && <div className="warn" style={{ fontSize: 11.5, fontWeight: 700, margin: '3px 0' }} data-testid={`v18card-${b.population}-nocurrent`}>{NO_CURRENT_IDEA}</div>}
-      {Object.keys(b.fires).map((k) => <Fire key={k} pop={b.population} kind={k} f={b.fires[k]} dec={dec} b={b} now={now} />)}
+      {Object.keys(b.fires).filter((k) => !hidden.includes(k)).map((k) => <Fire key={k} pop={b.population} kind={k} f={b.fires[k]} dec={dec} b={b} now={now} />)}
+      {hidden.length > 0 && <div className="dim" style={{ fontSize: 10.5 }} data-testid={`v18card-${b.population}-hidden`}>{hidden.length} finished or old idea{hidden.length === 1 ? '' : 's'} not shown ({hidden.map((k) => KIND[k] ?? k).join(', ')}) — press "detail", or see the Forecast Journal</div>}
       <div className="dim" style={{ fontSize: 10 }}>{b.tradingview_twin ? 'parity with TradingView\'s real fires: NOT proven' : 'no TradingView twin — judged only on its own live record'} · recorded: {b.counts.LIVE ?? 0} LIVE, {b.counts.BACKFILL ?? 0} BACKFILL (all instruments)</div>
     </div>);
 }
 
-export default function V18FiresCard({ symbol, decimals, now }: { symbol: string; decimals: number; now?: PriceNow | null }) {
+export default function V18FiresCard({ symbol, decimals, now, short }: { symbol: string; decimals: number; now?: PriceNow | null; short?: boolean }) {
   const [d, setD] = useState<V18Latest | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -94,7 +97,7 @@ export default function V18FiresCard({ symbol, decimals, now }: { symbol: string
       {ok && ok.recorder.state === 'OFF' && <div className="warn" data-testid="v18-card-state"><b>RECORDER OFF</b> — {ok.recorder.note}</div>}
       {ok && ok.recorder.state === 'RUNNING' && <div className="dim" style={{ fontSize: 10 }} data-testid="v18-card-state">recorder running · last pass {ok.recorder.last_pass_at ? ok.recorder.last_pass_at.slice(11, 19) + ' UTC' : 'not yet'} · the chart's v18 indicator does not have to be on</div>}
       {ok && ok.config_error && <div className="bad" style={{ fontSize: 10.5 }}>{ok.config_error}</div>}
-      {ok && ok.populations.map((b) => <Block key={b.population} b={b} dec={decimals} recorderOff={!!off} now={now} />)}
+      {ok && ok.populations.map((b) => <Block key={b.population} b={b} dec={decimals} recorderOff={!!off} now={now} short={short} />)}
       <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>Information only. Not the SignalMesh plan above, not a broker order; no button acts on it.</div>
     </div>);
 }

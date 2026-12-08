@@ -117,7 +117,17 @@ export function VerdictBoardCard({ vb, symbol }: { vb: VerdictBoard | undefined;
   );
 }
 
+// SHORT by default (Shyam, 8 Dec 2026: "lot extra message … better remove extra message because terminal is show and faster …
+// what expire should not show here"). Short hides the long sentences and the repeated rows (styles: .dp-short) and leaves out
+// finished and expired ideas; "detail" brings everything back. Nothing is deleted: the Forecast Journal keeps every row.
+const DETAIL_KEY = 'smt.decision.detail';
+export const loadDecisionDetail = (): boolean => { try { return localStorage.getItem(DETAIL_KEY) === '1'; } catch { return false; } };
+const saveDecisionDetail = (on: boolean) => { try { localStorage.setItem(DETAIL_KEY, on ? '1' : '0'); } catch { /* private mode: the choice lasts for this page only */ } };
+export const PLAN_EXPIRED_SHORT = 'NO CURRENT PLAN. The last one is expired and is not shown — press "detail" to see it.';
+
 export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d: DecisionView | null; err: string; health: Health | null; onTicket: () => void; onSignal?: (id: string) => void }) {
+  const [detail, setDetail] = useState(loadDecisionDetail);
+  const short = !detail;
   if (err && !d) return <div className="panel"><div className="section-title">Trading panel</div><div className="note bad">{err}</div></div>;
   if (!d) return <div className="panel"><div className="section-title">Trading panel</div><div className="note">loading decision…</div></div>;
   const dec = d.decimals;
@@ -129,8 +139,10 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
   const ref = d.price.engine_reference;
   const now = priceNowOf(d.price?.last_closed_1m);   // the header's price: the simple cards measure every level from it, only while it is LIVE
   return (
-    <div className="panel">
-      <div className="section-title">SignalMesh decision · {d.symbol}</div>
+    <div className={'panel' + (short ? ' dp-short' : '')} data-testid="decision-panel" data-detail={detail ? 'on' : 'off'}>
+      <div className="section-title">SignalMesh decision · {d.symbol}
+        <button className={detail ? 'on' : ''} style={{ float: 'right', fontSize: 10 }} data-testid="decision-detail" onClick={() => { saveDecisionDetail(!detail); setDetail(!detail); }}
+          title="short: the levels and one line what to do; finished and expired ideas are left out. detail: every sentence, every row, every old idea">{detail ? 'detail ✓' : 'detail'}</button></div>
       {err && <div className="note bad">stale panel — {err}</div>}
 
       <div className="card" style={{ borderColor: d.summary === 'READY' ? 'var(--good)' : d.summary === 'INVALIDATED' ? 'var(--bad)' : 'var(--warn)' }}>
@@ -149,11 +161,12 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
         <SideCard s={d.sides.SELL} d={d} />
       </div>
 
-      <div className="card" data-testid="brain-plan" title={d.brain_plan.rule}>
+      <div className={'card' + (d.brain_plan.state === 'STALE' ? ' plan-expired' : '')} data-testid="brain-plan" title={d.brain_plan.rule}>
         <h4><span data-testid="plan-title">{planTitle(d.brain_plan)}</span> <span className={`pill ${d.brain_plan.state === 'LIVE' ? 'good' : d.brain_plan.state === 'STALE' ? 'warn' : 'muted'}`} style={{ float: 'right' }}>{d.brain_plan.state.replace('_', ' ')}</span></h4>
         {d.brain_plan.signal ? (() => { const b = d.brain_plan.signal!; const stale = d.brain_plan.state === 'STALE'; return <>
           <div className={stale ? 'muted' : toneOf(b.direction)} style={{ fontSize: 15, fontWeight: 800 }}>{b.direction || 'UNKNOWN'}{b.grade ? ` · grade ${b.grade}` : ''}</div>
           <div data-testid="plan-sender" className={d.brain_plan.brain ? 'accent' : 'warn'} style={{ fontSize: 11, fontWeight: 700, margin: '2px 0 3px' }} title={`${b.sender?.note ?? ''} · signal-sender-v1: read from the row's own system field (${b.system || 'empty'}), nothing else`}>sender: {b.sender?.name ?? (b.system || 'not stated')}{d.brain_plan.brain ? '' : ' — its own plan, not judged by the council'}</div>
+          {short && stale && <div className="warn" style={{ fontSize: 11.5, fontWeight: 700 }} data-testid="plan-expired-short">{PLAN_EXPIRED_SHORT}</div>}
           <SimpleTradeCard testid="stc-plan" side={sideOf(b.direction)} entry={b.entry} stop={b.sl} targets={[b.tp1, b.tp2]} dec={dec} now={now} life={planLife(d.brain_plan)} />
           <div className="stc-more">THE DETAILED ROWS</div>
           <div className="plan4" style={{ opacity: stale ? 0.55 : 1 }}>
@@ -167,7 +180,7 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
       </div>
 
       {/* the terminal's own recalculated v18 fires — a card of its own (dashed border), after SignalMesh's plan card, far from the execution card */}
-      <V18FiresCard symbol={d.symbol} decimals={dec} now={now} />
+      <V18FiresCard symbol={d.symbol} decimals={dec} now={now} short={short} />
 
       <div className="card" data-testid="desk-lanes">
         <h4>Desk lanes <span className="pill muted" style={{ float: 'right' }} title="the platform's own research lanes — frozen engines, paper only, never an executable plan">PAPER</span></h4>

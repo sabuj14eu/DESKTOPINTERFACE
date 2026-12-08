@@ -13,6 +13,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
 const b = await chromium.launch();
 const open = async (w, h, inds, right = 400) => {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => { try { localStorage.setItem('smt.decision.detail', '1'); } catch { /* no storage */ } });   // this script reads the FULL card: the Decision panel's "detail" is on
   const p = await ctx.newPage();
   await p.goto(BASE + '/');
   await p.evaluate(([i, r]) => localStorage.setItem('smt_workspace_v2', JSON.stringify({ v: 2, left: { open: false, w: 300 }, right: { open: true, w: r }, bottom: { open: false, h: 300 }, full: false, tab: 'Active Signals', bars: 500, indicators: i, fc: { side: 'both', history: false, report: true } })), [inds, right]);

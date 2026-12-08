@@ -53,6 +53,15 @@ const card = await p.textContent('[data-testid=v18-card]');
 ok(/Terminal's recalculated Pine fire — not a TradingView alert, not a SignalMesh or council decision, no order is sent\./.test(card), 'the Decision panel card says what it is');
 ok(/v18\.12 — the Pine as it is/.test(await p.textContent('[data-testid="v18card-v18.12"]')) && /v18\.13 — corrected \(no TradingView twin\)/.test(await p.textContent('[data-testid="v18card-v18.13"]')),
   'the card shows v18.12 and v18.13 as two labelled blocks');
+// SHORT is the default: the long sentences are not on the screen and a finished or old fire is left out and counted.
+ok((await p.getAttribute('[data-testid=decision-panel]', 'data-detail')) === 'off', 'the Decision panel opens SHORT');
+ok(await p.$eval('[data-testid=decision-panel]', (e) => [...e.querySelectorAll('.stc-money, .stc-more')].every((x) => getComputedStyle(x).display === 'none')), 'short: the long sentences and the repeated rows are not shown');
+ok(await p.$eval('[data-testid="v18card-v18.12"]', (e) => { const kinds = ['PULLBACK', 'SMART_SCALP']; const shown = kinds.filter((k) => e.querySelector(`[data-testid="v18card-v18.12-${k}"]`)).length;
+  const hid = e.querySelector('[data-testid="v18card-v18.12-hidden"]'); const n = hid ? parseInt(hid.textContent, 10) : 0; return shown + n === kinds.length; }),
+  'short: every fire is either shown or counted in the "not shown" line — none is lost');
+await p.click('[data-testid=decision-detail]');
+ok((await p.getAttribute('[data-testid=decision-panel]', 'data-detail')) === 'on' && await p.$eval('[data-testid=decision-panel]', (e) => [...e.querySelectorAll('.stc-money')].every((x) => getComputedStyle(x).display !== 'none')),
+  'detail: every sentence is back');
 ok(/PULLBACK/.test(await p.textContent('[data-testid="v18card-v18.12-PULLBACK"]')) && /SMART SCALP/.test(await p.textContent('[data-testid="v18card-v18.12-SMART_SCALP"]')),
   'each block shows a PULLBACK and a SMART SCALP line (a fire, or "no fire recorded")');
 ok(await p.$eval('[data-testid=v18-card]', (e) => e.querySelectorAll('button, a, input').length === 0 && !e.closest('[data-testid=brain-plan]')), 'the card has no control and is not inside the SignalMesh plan card');

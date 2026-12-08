@@ -34,6 +34,17 @@ Telegram, rule `telegram-notice-v2` (`telegram.py`). What is sent and when is un
   still sent.
 - `/api/terminal/system` → Telegram status: `journal_symbol_timeframes`, `format`, `day_context`; `head` is gone.
 
+The Decision panel, asked the same day: "lot extra message … better remove extra message because terminal is show and faster …
+what expire should not show here".
+
+- **The Decision panel is SHORT by default.** Every trade card keeps: side, price now, ENTRY, STOP LOSS, TAKE PROFIT 1 and 2
+  with their distances, and the one line "What to do". Hidden in short: the "if it goes wrong / right" sentences, the
+  repeated "detailed rows", and all but the first line of the NOT PROVEN box (the words NOT PROVEN stay visible).
+- **A `detail` button** at the top of the panel brings every sentence and row back. The choice is remembered in the browser.
+- **Finished and expired ideas are left out in short.** A v18 fire that is finished or too old is not drawn; one line says
+  how many are not shown and of which kind. An expired plan in the plan card reads `NO CURRENT PLAN`. Nothing is deleted:
+  `detail` shows them, and the Forecast Journal keeps every row.
+
 ### Outstanding issues
 
 - **The AIM line is the terminal's own wording, not a tested rule.** Whether "with the day's move → TP2" pays has never
@@ -43,6 +54,10 @@ Telegram, rule `telegram-notice-v2` (`telegram.py`). What is sent and when is un
 - Not one v2 message has reached a real chat. Telegram's HTML mode is new here: tested against the request body, not
   against Telegram itself. `scripts/telegram_test.sh` proves the bold line on the box.
 - More messages: 15m for GOLD and SILVER adds to the daily count. ZigZag still sends on 15m, 1h and 4h.
+- The short panel hides by style, on the Decision panel only. The same cards in the chart's study tables, the Limit
+  Checklist and Ask AI are unchanged. A pending idea ("Do nothing. Not yet: waiting to be approved") is NOT hidden: it is
+  not finished. The desk lanes' paper plans are not hidden either.
+- The short panel was checked in a browser on test data only; on the box it shows after a hard refresh.
 
 ## 2.30.2 — 2026-12-08
 
