@@ -80,7 +80,7 @@ def test_the_default_settings_send_nothing(fixture_app):
 
 def test_system_route_reports_the_telegram_state_and_no_secret(client, monkeypatch):
     d = client.get("/api/terminal/system").json()
-    assert d["telegram"]["state"] == "NOT CONFIGURED" and d["telegram"]["rule"] == "telegram-notice-v1"
+    assert d["telegram"]["state"] == "NOT CONFIGURED" and d["telegram"]["rule"] == "telegram-notice-v2"
     from signalmesh_terminal import routes
     monkeypatch.setenv("SMT_TELEGRAM_BOT_TOKEN", TOKEN)
     monkeypatch.setenv("SMT_TELEGRAM_CHAT_ID", CHAT)
@@ -99,11 +99,11 @@ def test_a_new_live_v18_fire_is_one_line_with_the_fires_own_levels():
     assert n.v18_fire("GOLD", "15m", fire(), "LIVE", "v18.12", "v18.12") == "QUEUED"
     assert send(n) == 1 and len(wire.sent) == 1
     lines = wire.sent[0].split("\n")
-    assert lines[0] == "WATCH ONLY - NOT TRADED"
-    assert lines[1] == "V18 indicator · PULLBACK BUY" and lines[2] == "GOLD 15m · grade A · RR 0.92"
-    assert lines[3] == "Entry 3793.82 · SL 3788.10" and lines[4] == "TP1 3799.00 · TP2 3805.25"
-    assert re.fullmatch(r"bar closed \d\d:\d\d UTC · sent 1 min after", lines[5])
-    assert lines[6] == "id PB-BUY-20270115081500 · Terminal v18.12"
+    assert lines[0] == "<b>GOLD</b> 15m · V18 PULLBACK BUY · grade A · RR 0.92"             # the asset name bold, no header line
+    assert lines[1] == "Entry 3793.82 · SL 3788.10 (0.15%)" and lines[2] == "TP1 3799.00 (0.14%) · TP2 3805.25 (0.30%)"
+    assert lines[3] == "Day: NOT AVAILABLE (no daily forecast for this instrument)"        # a bare notifier has no daily forecast: said, not guessed
+    assert re.fullmatch(r"bar closed \d\d:\d\d UTC · sent 1 min after", lines[4])
+    assert lines[5] == "id PB-BUY-20270115081500 · v18.12" and len(lines) == 6
     st = n.status()
     assert st["counts"]["delivered"] == 1 and st["recent"][0]["state"] == "DELIVERED" and st["recent"][0]["message_id"] == 101
 
@@ -116,7 +116,7 @@ def test_the_same_fire_twice_is_one_line_and_one_id_on_two_symbols_is_two():
     assert n.v18_fire("GOLD", "15m", f, "LIVE", "v18.12", "v18.12") == "DUPLICATE"
     assert n.v18_fire("SILVER", "15m", f, "LIVE", "v18.12", "v18.12") == "QUEUED"      # a Pine id holds no symbol
     send(n)
-    assert len(wire.sent) == 2 and "GOLD 15m" in wire.sent[0] and "SILVER 15m" in wire.sent[1]
+    assert len(wire.sent) == 2 and "<b>GOLD</b> 15m" in wire.sent[0] and "<b>SILVER</b> 15m" in wire.sent[1]
 
 
 def test_one_population_speaks_so_a_fire_is_never_two_messages():
@@ -162,10 +162,10 @@ def test_a_live_zigzag_plan_is_one_buy_or_sell_line():
     send(n)
     assert len(wire.sent) == 2
     buy = wire.sent[0].split("\n")
-    assert buy[0] == "WATCH ONLY - NOT TRADED" and buy[1] == "ZigZag · BUY LIMIT after HH" and buy[2] == "BTC 1h · price 99010.0"
-    assert buy[3] == "Zone 98200.0 – 98500.5 · SL 97500.0" and buy[4] == "TP1 99900.0 · TP2 101200.0"
-    assert buy[6] == "Terminal zigzag-v2 · a study's plan, performance NOT PROVEN"
-    assert wire.sent[1].split("\n")[1] == "ZigZag · SELL LIMIT after LL"
+    assert buy[0] == "<b>BTC</b> 1h · ZigZag · BUY LIMIT after HH" and buy[1] == "Price 99010.0 · Zone 98200.0 – 98500.5"
+    assert buy[2] == "SL 97500.0 (0.86%) · TP1 99900.0 (1.58%) · TP2 101200.0 (2.90%)"       # percent from the middle of the zone, 98350.25
+    assert buy[3].startswith("Day: NOT AVAILABLE") and buy[4].startswith("bar closed ") and len(buy) == 5
+    assert wire.sent[1].split("\n")[0] == "<b>BTC</b> 1h · ZigZag · SELL LIMIT after LL"
 
 
 def smc_plan(tf="1h", side="LONG"):
@@ -184,12 +184,11 @@ def test_the_smart_money_plan_sends_on_1h_only_and_stays_recorded_on_15m():
     send(n)
     assert len(wire.sent) == 2
     line = wire.sent[0].split("\n")
-    assert line[0] == "WATCH ONLY - NOT TRADED" and line[1] == "Smart Money · BUY LIMIT at the order block" and line[2] == "BTC 1h · price 99010.0"
-    assert line[3] == "Zone 98200.0 – 98500.5 · SL 97500.0" and line[4] == "TP1 99900.0 · TP2 101200.0"
-    assert line[6] == "Terminal smc-ob-v1 · a study's plan, performance NOT PROVEN"
+    assert line[0] == "<b>BTC</b> 1h · Smart Money · BUY LIMIT at the order block" and line[1] == "Price 99010.0 · Zone 98200.0 – 98500.5"
+    assert line[2] == "SL 97500.0 (0.86%) · TP1 99900.0 (1.58%) · TP2 101200.0 (2.90%)"
     assert n.status()["journal_timeframes"] == {"smc-ob": ["1h"]} and n.counts["not_selected"] == 1
-    sell = tg.journal_text(smc_plan("1h", "SHORT"), NOW).split("\n")[1]
-    assert sell == "Smart Money · SELL LIMIT at the order block"
+    sell = tg.journal_text(smc_plan("1h", "SHORT"), NOW).split("\n")[0]
+    assert sell == "<b>BTC</b> 1h · Smart Money · SELL LIMIT at the order block"
 
 
 def test_a_timeframe_setting_with_a_typo_narrows_never_widens():
@@ -241,7 +240,7 @@ def test_the_test_line_says_it_is_not_a_signal():
     wire = Wire()
     out = notifier(wire).send_test()
     assert out == {"state": "DELIVERED", "delivered": True, "detail": "Telegram answered ok", "message_id": 101}
-    assert wire.sent[0].startswith("TEST - NOT A SIGNAL")
+    assert wire.sent[0].startswith("<b>TEST</b> - NOT A SIGNAL")
 
 
 def test_a_flood_is_counted_never_sent():
@@ -324,7 +323,94 @@ def test_telegram_is_the_only_door_out_and_it_reaches_telegram_only():
     assert not re.search(r'@router\.(post|put|patch|delete)\("/telegram', routes)      # no route sends or configures it
 
 
-def test_every_message_starts_with_the_watch_only_line():
+def test_no_header_and_no_footer_line_and_the_asset_name_is_the_only_bold():
+    # Shyam, 8 Dec 2026: "remove extra text - WATCH ONLY - NOT TRADED, Terminal smc-ob-v1 · a study's plan, performance NOT PROVEN make asset name bold"
     n = time.time()
-    assert tg.v18_text("GOLD", "15m", fire(bar=int(n) - 900), "v18.12", "v18.12", n).split("\n")[0] == tg.HEAD == "WATCH ONLY - NOT TRADED"
-    assert tg.journal_text(zz(), n).split("\n")[0] == tg.HEAD
+    for text in (tg.v18_text("GOLD", "15m", fire(bar=int(n) - 900), "v18.12", "v18.12", n), tg.journal_text(zz(), n), tg.journal_text(smc_plan(), n)):
+        assert "WATCH ONLY" not in text and "NOT PROVEN" not in text and "a study's plan" not in text
+        assert text.count("<b>") == 1 and text.startswith("<b>") and text.count("</b>") == 1
+
+
+def test_everything_but_the_bold_tag_is_escaped_for_telegram_html():
+    f = {**zz(), "symbol": "A<B&C", "detail": {"after": "<HH>"}}
+    line = tg.journal_text(f, NOW).split("\n")[0]
+    assert line.startswith("<b>A&lt;B&amp;C</b> 1h") and "after &lt;HH&gt;" in line
+    sent = {}
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"ok": true, "result": {"message_id": 1}}'
+    import json as _json
+    def fake_open(req, timeout=0):
+        sent.update(_json.loads(req.data.decode())); return Resp()
+    real = tg.urllib.request.urlopen
+    tg.urllib.request.urlopen = fake_open
+    try:
+        tg.post("T", "C", "<b>X</b>")
+    finally:
+        tg.urllib.request.urlopen = real
+    assert sent["parse_mode"] == "HTML" and sent["text"] == "<b>X</b>"
+
+
+DAY = {"state": "OK", "used_pct": 62.0, "move_pct": -31.0, "top": 100000.0, "bottom": 97000.0}
+
+
+def test_the_day_line_uses_the_daily_forecasts_own_state_and_the_room_to_the_days_top_or_bottom():
+    # Shyam, 8 Dec 2026: "should understand day top, bottom, when first move asset when sleep asset ... add that information possible %move"
+    buy = tg.day_lines("BTC", "BUY", 98350.25, 99900.0, DAY)
+    assert buy[0] == "Day: MOVING DOWN · 62% of a normal day's range used · room up 1.68% to the day top 100000.0"
+    assert buy[1] == "Aim: TP1 (small) - against the day's move"
+    sell = tg.day_lines("BTC", "SELL", 98350.25, 97800.0, DAY)
+    assert sell[0].endswith("room down 1.37% to the day bottom 97000.0") and sell[1] == "Aim: TP2 (big) - with the day's move"
+    assert tg.day_lines("BTC", "BUY", 98350.25, 99900.0, {**DAY, "move_pct": 12.0})[1] == "Aim: TP2 (big) - with the day's move"
+
+
+def test_the_aim_is_small_when_the_day_is_quiet_late_or_full_and_a_quiet_asset_still_gets_its_message():
+    # Shyam, 8 Dec 2026: "system should trade all time similar like v18 but ... when small tp or when big tp, not should sleep"
+    quiet = tg.day_lines("BTC", "BUY", 98350.25, 98600.0, {**DAY, "used_pct": 18.0, "move_pct": 3.0})
+    assert quiet[0].startswith("Day: FRESH (quiet) · 18%") and quiet[1] == "Aim: TP1 (small) - quiet so far today"
+    assert tg.day_lines("BTC", "BUY", 98350.25, 98600.0, {**DAY, "used_pct": 85.0})[1] == "Aim: TP1 (small) - late in the day's range"
+    assert tg.day_lines("BTC", "SELL", 98350.25, 98000.0, {**DAY, "used_pct": 120.0})[1] == "Aim: TP1 (small) - the day's range is full"
+    wire = Wire()
+    n = notifier(wire, journal_modules=("smc-ob",), day_context=lambda sym: {**DAY, "used_pct": 18.0, "move_pct": 3.0})
+    assert n.journal_forecast(smc_plan("1h"), "q", "LIVE") == "QUEUED"          # quiet is words on the line, never a reason to stay silent
+    send(n)
+    assert "Day: FRESH (quiet)" in wire.sent[0] and "Aim: TP1 (small)" in wire.sent[0]
+
+
+def test_a_target_beyond_the_days_forecast_edge_is_said():
+    far = tg.day_lines("BTC", "BUY", 98350.25, 100500.0, {**DAY, "move_pct": 20.0})
+    assert far[1] == "Aim: TP2 (big) - with the day's move · TP1 is beyond the day top"
+    past = tg.day_lines("BTC", "BUY", 100200.0, 100500.0, DAY)
+    assert "entry is already beyond the day top 100000.0" in past[0]
+
+
+def test_without_a_daily_forecast_the_line_says_not_available_and_no_aim_is_invented():
+    for ctx in (None, {"state": "NOT_AVAILABLE"}, {"state": "OK", "used_pct": None}, {"state": "OK"}):
+        assert tg.day_lines("BTC", "BUY", 98350.25, 99900.0, ctx) == ["Day: NOT AVAILABLE (no daily forecast for this instrument)"]
+    wire = Wire()
+    def broken(sym): raise RuntimeError("upstream down")
+    n = notifier(wire, journal_modules=("smc-ob",), day_context=broken)
+    assert n.journal_forecast(smc_plan("1h"), "x", "LIVE") == "QUEUED"
+    send(n)
+    assert len(wire.sent) == 1 and "Day: NOT AVAILABLE" in wire.sent[0] and "Aim:" not in wire.sent[0]      # the message is not lost with the forecast
+
+
+def test_gold_and_silver_also_send_smart_money_on_15m_and_no_other_instrument_does():
+    # Shyam, 8 Dec 2026: "i want more message even 15m Smart Money special gold, silver"
+    wire = Wire()
+    n = notifier(wire, journal_modules=("smc-ob",), journal_timeframes={"smc-ob": ("1h",)},
+                 journal_symbol_timeframes=tg.parse_symbol_timeframes("smc-ob:GOLD:15m,smc-ob:SILVER:15m"))
+    plan = lambda sym, tf: {**smc_plan(tf), "symbol": sym}
+    assert n.journal_forecast(plan("GOLD", "15m"), "g", "LIVE") == "QUEUED"
+    assert n.journal_forecast(plan("SILVER", "15m"), "s", "LIVE") == "QUEUED"
+    assert n.journal_forecast(plan("GOLD", "1h"), "g1", "LIVE") == "QUEUED"
+    assert n.journal_forecast(plan("BTC", "15m"), "b", "LIVE") == "NOT_SELECTED"
+    assert n.journal_forecast(plan("BTC", "1h"), "b1", "LIVE") == "QUEUED"
+    assert n.status()["journal_symbol_timeframes"] == {"smc-ob:GOLD": ["15m"], "smc-ob:SILVER": ["15m"]}
+
+
+def test_a_typo_in_the_instrument_setting_adds_nothing():
+    assert tg.parse_symbol_timeframes("smc-ob:GOLD:15m, smc-ob:silver:15m+1h") == {("smc-ob", "GOLD"): ("15m",), ("smc-ob", "SILVER"): ("15m", "1h")}
+    assert tg.parse_symbol_timeframes("smc-ob:GOLD:15mins,smc-ob:GOLD,GOLD:15m:,::,") == {}
+    assert tg.parse_symbol_timeframes("") == {} and tg.parse_symbol_timeframes(None) == {}

@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     # by naming it: "v18.13,v18.13+pb_fill". Empty = only the Pine port runs. They reuse the bars the port loaded.
     v18_variants: str = "v18.13"
 
-    # TELEGRAM NOTICES (telegram.py, telegram-notice-v1) — one line to ONE chat when the terminal records a NEW, LIVE fire.
+    # TELEGRAM NOTICES (telegram.py, telegram-notice-v2) — one line to ONE chat when the terminal records a NEW, LIVE fire.
     # OFF until BOTH are set. Written to the box's .env only: never in the repository, never logged, never returned by a route.
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
@@ -108,6 +108,9 @@ class Settings(BaseSettings):
     # "module:tf+tf,module:tf" — the only timeframes a module sends on; a module not named here sends on all of its own.
     # smc-ob is recorded and drawn on 15m and 1h and sends on 1h only (Shyam, 7 Dec 2026).
     telegram_journal_timeframes: str = "smc-ob:1h"
+    # timeframes ADDED for named instruments on top of the list above: module:SYMBOL:tf+tf (Shyam, 8 Dec 2026: "more message even 15m
+    # Smart Money, special gold, silver"). A part that does not parse adds nothing.
+    telegram_journal_symbol_timeframes: str = "smc-ob:GOLD:15m,smc-ob:SILVER:15m"
 
     env: str = "development"
     cors_origins: str = ""

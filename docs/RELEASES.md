@@ -5,6 +5,45 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.31.0 — 2026-12-08
+
+Asked by Shyam on 8 Dec: "i want more message even 15m Smart Money special gold, silver" · "this Smart money should understand
+day top, bottom, when first move asset when sleep asset so think and write also with trade plan" · "remove extra text - WATCH
+ONLY - NOT TRADED, Terminal smc-ob-v1 · a study's plan, performance NOT PROVEN" · "make asset name bold" · "add that information
+possible % move" · and, correcting his first "asset sleep no need send message": "system should trade all time similar like v18
+but … when small TP or when big TP, not should sleep".
+
+### Changes
+
+Telegram, rule `telegram-notice-v2` (`telegram.py`). What is sent and when is unchanged except where said.
+
+- **The message is shorter and the asset name is bold.** The first line `WATCH ONLY - NOT TRADED` and the last line
+  `Terminal … · a study's plan, performance NOT PROVEN` are gone, by Shyam's decision for his own chat. The facts are
+  unchanged: a message is a notice about a paper record, never a trade, and no plan here is proven.
+- **Percent on every level**: SL, TP1 and TP2 carry their distance from the entry (from the middle of a zone) in percent.
+- **A DAY line** from the terminal's own daily forecast (`daily-forecast-v1`, the ADR top / bottom study): the day's state
+  in that study's own words — `FRESH (quiet)`, `MOVING UP`, `MOVING DOWN`, `NEAR FULL`, `DONE - sleep` — how much of a
+  normal day's range is used, and the room left to the day's forecast top (a BUY) or bottom (a SELL) in percent.
+- **An AIM line**: `TP2 (big)` when the plan goes with a moving day; `TP1 (small)` when the day is quiet, late, full, or
+  the plan goes against the day's move; plus `TP1 is beyond the day top / bottom` when it is. WORDS ONLY — the plan's
+  entry, SL and targets are the strategy's own and are not changed.
+- **A quiet asset still gets its message.** Nothing is held back because an asset "sleeps"; the line says so instead.
+- **GOLD and SILVER also send the Smart Money plan on 15m** (`SMT_TELEGRAM_JOURNAL_SYMBOL_TIMEFRAMES`, default
+  `smc-ob:GOLD:15m,smc-ob:SILVER:15m`: timeframes added for named instruments). Every other instrument: 1h, as before.
+- When the daily forecast cannot be read the line says `Day: NOT AVAILABLE` and there is no AIM line. The message is
+  still sent.
+- `/api/terminal/system` → Telegram status: `journal_symbol_timeframes`, `format`, `day_context`; `head` is gone.
+
+### Outstanding issues
+
+- **The AIM line is the terminal's own wording, not a tested rule.** Whether "with the day's move → TP2" pays has never
+  been measured. It reads the day's state at the moment the message is written.
+- **The spread is not in the data**, so the message cannot say when a small target is about the size of the spread. The
+  percent beside each level is there to be judged by eye.
+- Not one v2 message has reached a real chat. Telegram's HTML mode is new here: tested against the request body, not
+  against Telegram itself. `scripts/telegram_test.sh` proves the bold line on the box.
+- More messages: 15m for GOLD and SILVER adds to the daily count. ZigZag still sends on 15m, 1h and 4h.
+
 ## 2.30.2 — 2026-12-08
 
 The terminal's own memory leak, found and measured on the box by the platform window (note of 8 Dec, 14:30 and 14:55 UTC),
