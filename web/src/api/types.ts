@@ -172,6 +172,13 @@ export interface Instruments { as_of: string; watch: string[]; pinned: string[];
 export interface StressIndicator { key: string; name: string | null; state: string; word: string | null; value: number | null; unit: string | null; as_of: string | null; age_days: number | null; pct: number | null; n: number | null; history_from: string | null; source: string | null; added: boolean | null; why: string | null; freshness?: string | null; descriptive?: boolean | null }
 export interface StressRow {
   symbol: string; state: 'ANSWERED' | 'NO_ANSWER'; word: 'NORMAL' | 'ELEVATED' | 'CRITICAL' | 'UNKNOWN' | null; display: string; text: string; coverage: string | null; driver: string | null;
-  as_of: string | null; module: string | null; module_label: string | null; stored_as: string | null; why: string; basis?: string | null; indicators: StressIndicator[]; descriptive?: StressIndicator[]; blind: { key: string; state: string; why: string }[];
+  as_of: string | null; module: string | null; module_label: string | null; stored_as: string | null; why: string; basis?: string | null; measured?: number | null; of?: number | null; indicators: StressIndicator[]; descriptive?: StressIndicator[]; blind: { key: string; state: string; why: string }[];
 }
 export interface StressData { rule: string; state: 'ANSWERED' | 'NO_ANSWER' | 'OFF'; why: string; asked_at: string | null; ask_every_s: number; authority: string; platform_rule: string | null; platform_computed_at: string | null; platform_coverage: string | null; assets: StressRow[] }
+
+/** macro-box-v1 (adapter macro_readings.py): SignalMesh's macro readings (macro-readings-v1, platform 5.271), untouched. */
+export interface MacroBias { state: 'LIVE' | 'STALE' | 'NEVER_POSTED' | 'NO_ROW' | string; trend: string | null; stamp: string | null; age_h: number | null; limit_h: number | null; why: string; clock?: string }
+export interface MacroOfficial { series: string; name: string; unit: string; source: string; state: 'MEASURED' | 'STALE' | 'NO_DATA' | string; value: number | null; as_of: string | null; previous: number | null; previous_as_of: string | null; change: number | null; age_days: number | null; limit_days: number | null; freshness: string | null; meaning: string; why: string }
+export interface MacroOwnBars { tf: string; state: 'LIVE' | 'STALE' | 'NONE' | string; newest_bar: string | null; age_min: number | null; limit_min: number | null; source: string | null; why: string }
+export interface MacroRow { symbol: string; bias: MacroBias; official: MacroOfficial | null; own_bars: MacroOwnBars; witness: { word: 'AGREE' | 'DISAGREE' | 'NOT_COMPARED' | string; why: string } }
+export interface MacroReadingsData { rule: string; state: 'ANSWERED' | 'NO_ANSWER'; why: string; asked_at: string | null; ask_every_s: number; platform_rule: string | null; platform_as_of: string | null; authority: string; bias_live: number | null; bias_of: number | null; rows: MacroRow[] }

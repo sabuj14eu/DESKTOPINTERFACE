@@ -97,6 +97,10 @@ class SignalMeshProvider:
     def macro_scorecard(self) -> dict:
         return self._get("/api/v1/macro/scorecard")
 
+    def macro_readings(self) -> dict:
+        """What stands behind the macro symbols (macro-readings-v1, platform 5.271; a 404 = an older build). Display only."""
+        return self._get("/api/v1/macro/readings")
+
     def macro_engine(self) -> dict:
         return self._get("/api/v1/macro/engine")
 

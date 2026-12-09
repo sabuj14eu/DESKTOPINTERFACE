@@ -41,7 +41,9 @@ function tip(r: StressRow, d: StressData): string {
   return lines.filter(Boolean).join('\n');
 }
 
-export function StressBoxView({ symbol, data, error }: { symbol: string; data: StressData | null; error: string }) {
+/** `compact` (the menu bar, 10 Dec 2026 — Shyam: "menu bar"): the word with its coverage as "1/3" and the age; the platform's full
+ *  `display` and the date are the first line of the hover text. Without the platform's own count the full `display` is printed. */
+export function StressBoxView({ symbol, data, error, compact = false }: { symbol: string; data: StressData | null; error: string; compact?: boolean }) {
   if (!error && (!data || data.state === 'OFF')) return null;                    // switched off (or not read yet): no box
   const row = !error && data && data.state === 'ANSWERED' ? data.assets.find((a) => a.symbol === symbol) : undefined;
   if (!row || row.state !== 'ANSWERED' || !row.word) {
@@ -49,15 +51,25 @@ export function StressBoxView({ symbol, data, error }: { symbol: string; data: S
     return <span className="stress-box noanswer" data-testid="stress-box" data-word="NO_ANSWER" title={why}>{STRESS_NO_ANSWER}</span>;
   }
   const age = stressAgeDays(row.as_of);
+  const counted = typeof row.measured === 'number' && typeof row.of === 'number';
+  if (compact && counted) {
+    return (
+      <span className={`stress-box ${tone(row)}`} data-testid="stress-box" data-word={row.word} data-form="compact"
+        title={`${row.display} · as of ${row.as_of ?? 'no date'}\n${tip(row, data as StressData)}`}>
+        <b>STRESS</b> {row.word} {row.measured}/{row.of}{row.word === 'UNKNOWN' ? ' · not measured' : ''}
+        <span className="stress-date" data-testid="stress-date"> · {row.as_of ? (age != null ? `${age} d old` : row.as_of) : 'no date'}</span>
+      </span>
+    );
+  }
   return (
-    <span className={`stress-box ${tone(row)}`} data-testid="stress-box" data-word={row.word} title={tip(row, data as StressData)}>
+    <span className={`stress-box ${tone(row)}`} data-testid="stress-box" data-word={row.word} data-form="full" title={tip(row, data as StressData)}>
       <b>STRESS</b> {row.display}{row.word === 'UNKNOWN' ? ' · not measured' : ''}
       <span className="stress-date" data-testid="stress-date"> · {row.as_of ? `as of ${row.as_of}${age != null ? ` (${age} d old)` : ''}` : 'no date'}</span>
     </span>
   );
 }
 
-export default function StressBox({ symbol }: { symbol: string }) {
+export default function StressBox({ symbol, compact = false }: { symbol: string; compact?: boolean }) {
   const { data, error } = usePoll<StressData>(() => api.stress(), STRESS_POLL_MS, []);
-  return <StressBoxView symbol={symbol} data={data} error={error} />;
+  return <StressBoxView symbol={symbol} data={data} error={error} compact={compact} />;
 }

@@ -2,6 +2,7 @@ import type { AccountView, Accounts, Coverage, DecisionView, Health, LiveBars, M
 import { fmtAge, fmtHM, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import type { Workspace } from '../workspace';
 import AccountSelector from './AccountSelector';
+import StressBox from './StressBox';
 import VersionBadge from './VersionBadge';
 
 interface Props {
@@ -48,6 +49,7 @@ export default function TopBar({ health, healthErr, symbols, symbol, onSymbol, t
         </span>
         <span className={`pill ${toneOf(fresh)}`} title={own?.freshness.detail || ''}>{fresh}</span>
         <span className={`pill ${sourceTone(own?.source_kind)} hide-s`} title={own?.source_warning || own?.source}>{sourceWord(own?.source_kind)}</span>
+        <StressBox symbol={symbol} compact />
         <span className="muted hide-s" title={exch.map((e) => `${e.name} ${e.state}${e.holiday_note ? ' · ' + e.holiday_note : ''}`).join('\n')}>session <b className="accent">{session}</b>{exch.length ? <span className="dim"> · open: {exch.filter((e) => e.state === 'ACTIVE').map((e) => e.name).join(', ') || 'none'}</span> : null}</span>
         <span style={{ flex: 1 }} />
         <AccountSelector data={accounts} error={accountsErr} selected={account} onSelect={onAccount} />

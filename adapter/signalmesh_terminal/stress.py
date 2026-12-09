@@ -28,7 +28,13 @@ AUTHORITY = ("DISPLAY ONLY — SignalMesh's description of where each market sit
 def _none(symbol: str, why: str) -> dict:
     return {"symbol": symbol, "state": NO_ANSWER, "word": None, "display": "STRESS: NO ANSWER", "text": "", "coverage": None,
             "driver": None, "as_of": None, "module": None, "module_label": None, "stored_as": None, "why": why,
-            "basis": None, "indicators": [], "descriptive": [], "blind": []}
+            "basis": None, "measured": None, "of": None, "indicators": [], "descriptive": [], "blind": []}
+
+
+def _count(asset: dict, key: str) -> int | None:
+    c = asset.get("completeness")
+    v = c.get(key) if isinstance(c, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
 
 
 def no_answer(symbols: list[str], asked_at: str, why: str) -> dict:
@@ -73,6 +79,8 @@ def view(payload: dict | None, symbols: list[str], asked_at: str) -> dict:
                      "coverage": a.get("coverage"), "driver": a.get("driver"), "as_of": a.get("as_of"),
                      "module": a.get("module"), "module_label": m.get("label"), "stored_as": a.get("stored_as"), "why": str(a.get("why") or ""),
                      "basis": a.get("basis"),
+                     # platform 5.270's own count behind `coverage` (completeness.measured / .of), for the short form "1/3"; None on an older answer
+                     "measured": _count(a, "measured"), "of": _count(a, "of"),
                      "indicators": [{k: i.get(k) for k in _IND_KEYS} for i in behind],
                      "descriptive": [{k: i.get(k) for k in _IND_KEYS} for i in inds if i.get("descriptive")],
                      "blind": [b for b in (m.get("blind") or []) if isinstance(b, dict) and b.get("key") in keys]})

@@ -52,6 +52,20 @@ describe('the Stress Monitor box', () => {
     rerender(<StressBoxView symbol="GOLD" data={data([row({ state: 'NO_ANSWER', word: null, display: STRESS_NO_ANSWER })])} error="" />);
     expect(box().textContent).toBe(STRESS_NO_ANSWER); expect(box().className).not.toContain('normal');
   });
+  it('the menu-bar form is short: word, coverage as 1/3, age — the full display and the date are the hover text', () => {
+    render(<StressBoxView symbol="GOLD" data={data([row({ measured: 1, of: 3 })])} error="" compact />);
+    expect(box().textContent).toMatch(/^STRESS ELEVATED 1\/3 · \d+ d old$/);
+    expect(box().getAttribute('title')).toContain('ELEVATED (1 of 3 indicators measured) · as of 2026-12-07');
+    cleanup();
+    render(<StressBoxView symbol="GOLD" data={data([row({ word: 'UNKNOWN', display: 'UNKNOWN (0 of 2 indicators measured)', measured: 0, of: 2, as_of: null })])} error="" compact />);
+    expect(box().textContent).toBe('STRESS UNKNOWN 0/2 · not measured · no date'); expect(box().className).toContain('unknown');
+    cleanup();
+    render(<StressBoxView symbol="GOLD" data={data([row({})])} error="" compact />);                              // an older answer without the count: the full display
+    expect(box().textContent).toContain('ELEVATED (1 of 3 indicators measured)');
+    cleanup();
+    render(<StressBoxView symbol="GOLD" data={data([row({ measured: 1, of: 3 })])} error="HTTP 502" compact />);
+    expect(box().textContent).toBe(STRESS_NO_ANSWER);
+  });
   it('switched off, or not read yet: no box at all', () => {
     const { container, rerender } = render(<StressBoxView symbol="GOLD" data={data([], { state: 'OFF' })} error="" />);
     expect(container.firstChild).toBeNull();
