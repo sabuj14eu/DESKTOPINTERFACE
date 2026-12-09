@@ -24,14 +24,18 @@ export function stressAgeDays(asOf: string | null | undefined, now: number = Dat
 
 const tone = (r: StressRow) => (r.word === 'CRITICAL' ? 'critical' : r.word === 'ELEVATED' ? 'elevated' : r.word === 'NORMAL' ? 'normal' : 'unknown');
 
+const reading = (i: StressRow['indicators'][number]) =>
+  `value ${i.value}${i.unit ? ' ' + i.unit : ''} · ${i.pct != null ? i.pct + 'th percentile of ' + i.n + ' days' : 'no rank'} · ${i.as_of ?? 'no date'}${i.freshness && i.freshness !== 'FRESH' ? ' (' + i.freshness + ')' : ''} · ${i.source ?? 'source not stated'}${i.added ? ' · added by the platform from stored prices' : ''}`;
+
 function tip(r: StressRow, d: StressData): string {
-  const lines = [r.text, `${r.module_label || r.module || 'no stress module'}${r.driver ? ` · decided by ${r.driver}` : ''}${r.stored_as && r.stored_as !== r.symbol ? ` · SignalMesh name ${r.stored_as}` : ''}`];
+  const own = r.basis === 'own' ? ` · ${r.symbol}'s own word` : r.basis === 'shared' ? ' · the word of the module\'s shared indicators' : '';
+  const lines = [r.text, `${r.module_label || r.module || 'no stress module'}${own}${r.driver ? ` · decided by ${r.driver}` : ''}${r.stored_as && r.stored_as !== r.symbol ? ` · SignalMesh name ${r.stored_as}` : ''}`];
   if (r.why) lines.push(r.why);
   for (const i of r.indicators) {
-    lines.push(i.state === 'MEASURED'
-      ? `• ${i.key}: ${i.word} · value ${i.value}${i.unit ? ' ' + i.unit : ''} · ${i.pct != null ? i.pct + 'th percentile of ' + i.n + ' days' : 'no rank'} · ${i.as_of ?? 'no date'} · ${i.source ?? 'source not stated'}${i.added ? ' · added by the platform from stored prices' : ''}`
-      : `• ${i.key}: not measured (${i.state}) — ${i.why || 'no reason sent'}`);
+    lines.push(i.state === 'MEASURED' ? `• ${i.key}: ${i.word} · ${reading(i)}` : `• ${i.key}: not measured (${i.state}) — ${i.why || 'no reason sent'}`);
   }
+  for (const i of r.descriptive ?? []) lines.push(`• ${i.key}: descriptive, gives no word · ${reading(i)}`);
+  if (r.as_of) lines.push(`The date on the box is the OLDEST reading behind the word (${r.as_of}).`);
   lines.push(`Daily data, not live${d.asked_at ? ` · read from SignalMesh ${fmtHM(d.asked_at)} UTC` : ''} · asked every ${Math.round(d.ask_every_s / 60)} min`);
   lines.push('Display only — not a signal, not a gate.');
   return lines.filter(Boolean).join('\n');

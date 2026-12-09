@@ -19,7 +19,8 @@ ASK_EVERY_S = 300.0          # the platform asked: at most once every 5 minutes 
 MAX_SYMBOLS = 200            # the platform's own limit for one request
 WORDS = ("NORMAL", "ELEVATED", "CRITICAL", "UNKNOWN")
 NO_ANSWER = "NO_ANSWER"
-_IND_KEYS = ("key", "name", "state", "word", "value", "unit", "as_of", "age_days", "pct", "n", "history_from", "source", "added", "why")
+_IND_KEYS = ("key", "name", "state", "word", "value", "unit", "as_of", "age_days", "pct", "n", "history_from", "source", "added", "why",
+             "freshness", "descriptive")      # the last two: platform 5.270 (FRESH / AGING / STALE; a descriptive reading gives no word)
 AUTHORITY = ("DISPLAY ONLY — SignalMesh's description of where each market sits in its own record (daily data). "
              "Not a signal, not a gate; nothing in the terminal reads it for a decision.")
 
@@ -27,7 +28,7 @@ AUTHORITY = ("DISPLAY ONLY — SignalMesh's description of where each market sit
 def _none(symbol: str, why: str) -> dict:
     return {"symbol": symbol, "state": NO_ANSWER, "word": None, "display": "STRESS: NO ANSWER", "text": "", "coverage": None,
             "driver": None, "as_of": None, "module": None, "module_label": None, "stored_as": None, "why": why,
-            "indicators": [], "blind": []}
+            "basis": None, "indicators": [], "descriptive": [], "blind": []}
 
 
 def no_answer(symbols: list[str], asked_at: str, why: str) -> dict:
@@ -58,11 +59,23 @@ def view(payload: dict | None, symbols: list[str], asked_at: str) -> dict:
             rows.append(_none(sym, f"SignalMesh sent a word this terminal does not know ({word!r}) or no display text — nothing is guessed"))
             continue
         m = modules.get(a.get("module")) or {}
+        inds = [i for i in (m.get("indicators") or []) if isinstance(i, dict)]
+        # Platform 5.270: a named asset (GOLD, SILVER) reads its OWN word — the module's shared indicators plus its own, never
+        # another asset's — and the answer names the keys that stand behind it. Only those are listed under this asset.
+        # An older answer names no keys: then the word is the module's and every judged indicator of the module stands behind it.
+        mk, xk = a.get("measured_keys"), a.get("missing_keys")
+        if isinstance(mk, list) and isinstance(xk, list):
+            behind = [i for i in inds if i.get("key") in mk or i.get("key") in xk]
+        else:
+            behind = [i for i in inds if not i.get("descriptive")]
+        keys = {i.get("key") for i in behind}
         rows.append({"symbol": sym, "state": "ANSWERED", "word": word, "display": display, "text": str(a.get("text") or ""),
                      "coverage": a.get("coverage"), "driver": a.get("driver"), "as_of": a.get("as_of"),
                      "module": a.get("module"), "module_label": m.get("label"), "stored_as": a.get("stored_as"), "why": str(a.get("why") or ""),
-                     "indicators": [{k: i.get(k) for k in _IND_KEYS} for i in (m.get("indicators") or []) if isinstance(i, dict)],
-                     "blind": [b for b in (m.get("blind") or []) if isinstance(b, dict)]})
+                     "basis": a.get("basis"),
+                     "indicators": [{k: i.get(k) for k in _IND_KEYS} for i in behind],
+                     "descriptive": [{k: i.get(k) for k in _IND_KEYS} for i in inds if i.get("descriptive")],
+                     "blind": [b for b in (m.get("blind") or []) if isinstance(b, dict) and b.get("key") in keys]})
     return {"rule": RULE, "state": "ANSWERED", "why": "", "asked_at": asked_at, "ask_every_s": ASK_EVERY_S, "authority": AUTHORITY,
             "platform_rule": payload.get("rule"), "platform_computed_at": payload.get("computed_at"), "platform_coverage": payload.get("coverage"),
             "assets": rows}

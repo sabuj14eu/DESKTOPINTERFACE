@@ -169,9 +169,9 @@ export interface Instrument { symbol: string; category: string; decimals: number
 export interface Instruments { as_of: string; watch: string[]; pinned: string[]; source: string; instruments: Instrument[] }
 
 /** stress-box-v1 (adapter stress.py): SignalMesh's Stress Monitor word per instrument (platform 5.268). Every value is the platform's. */
-export interface StressIndicator { key: string; name: string | null; state: string; word: string | null; value: number | null; unit: string | null; as_of: string | null; age_days: number | null; pct: number | null; n: number | null; history_from: string | null; source: string | null; added: boolean | null; why: string | null }
+export interface StressIndicator { key: string; name: string | null; state: string; word: string | null; value: number | null; unit: string | null; as_of: string | null; age_days: number | null; pct: number | null; n: number | null; history_from: string | null; source: string | null; added: boolean | null; why: string | null; freshness?: string | null; descriptive?: boolean | null }
 export interface StressRow {
   symbol: string; state: 'ANSWERED' | 'NO_ANSWER'; word: 'NORMAL' | 'ELEVATED' | 'CRITICAL' | 'UNKNOWN' | null; display: string; text: string; coverage: string | null; driver: string | null;
-  as_of: string | null; module: string | null; module_label: string | null; stored_as: string | null; why: string; indicators: StressIndicator[]; blind: { key: string; state: string; why: string }[];
+  as_of: string | null; module: string | null; module_label: string | null; stored_as: string | null; why: string; basis?: string | null; indicators: StressIndicator[]; descriptive?: StressIndicator[]; blind: { key: string; state: string; why: string }[];
 }
 export interface StressData { rule: string; state: 'ANSWERED' | 'NO_ANSWER' | 'OFF'; why: string; asked_at: string | null; ask_every_s: number; authority: string; platform_rule: string | null; platform_computed_at: string | null; platform_coverage: string | null; assets: StressRow[] }

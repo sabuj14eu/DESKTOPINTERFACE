@@ -1,5 +1,5 @@
 {
- "as_of": "2026-12-09T11:24:00+00:00",
+ "as_of": "2026-12-09T13:00:00+00:00",
  "read_only": true,
  "rule": "stress-monitor-v1",
  "word_rule": "stress-rule-v1",
@@ -15,9 +15,9 @@
   "min_n": 250,
   "history_years": 10
  },
- "means": "FIXTURE \u2014 the shape of platform 5.268's answer (services/stress_monitor.answer); the values are invented for tests and are not a market",
+ "means": "FIXTURE \u2014 the shape of platform 5.270's answer (services/stress_monitor.answer); the values are invented for tests and are not a market",
  "authority": "DISPLAY ONLY. FIXTURE.",
- "computed_at": "2026-12-09T11:23:10+00:00",
+ "computed_at": "2026-12-09T12:59:10+00:00",
  "cache_s": 120,
  "modules": [
   {
@@ -25,12 +25,28 @@
    "label": "Metals",
    "word": "ELEVATED",
    "text": "Market pressure increasing.",
-   "display": "ELEVATED (1 of 3 indicators measured)",
+   "display": "ELEVATED (2 of 4 indicators measured)",
    "driver": "GOLD_VOL",
-   "measured": 1,
-   "indicators_total": 3,
-   "coverage": "1 of 3 indicators measured",
-   "as_of": "2026-12-07",
+   "measured": 2,
+   "indicators_total": 4,
+   "coverage": "2 of 4 indicators measured",
+   "as_of": "2026-12-08",
+   "measured_keys": [
+    "GOLD_VOL",
+    "SILVER_VOL"
+   ],
+   "missing_keys": [
+    "COMEX_STOCKS",
+    "LEASE_RATES"
+   ],
+   "completeness": {
+    "measured": 2,
+    "of": 4,
+    "pct": 50.0,
+    "fresh": 2,
+    "aging": 0,
+    "oldest_age_days": 1
+   },
    "blind": [
     {
      "key": "COMEX_STOCKS",
@@ -54,10 +70,10 @@
      "why": "",
      "value": 0.0142,
      "unit": null,
-     "as_of": "2026-12-07",
-     "age_days": 2,
+     "as_of": "2026-12-08",
+     "age_days": 1,
      "fresh_days": 8,
-     "pct": 93.4,
+     "pct": 93.6,
      "n": 2480,
      "history_from": "2016-12-12",
      "side": "high",
@@ -65,7 +81,40 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": true,
-     "detail": null
+     "detail": null,
+     "freshness": "FRESH",
+     "descriptive": false,
+     "assets": [
+      "GOLD"
+     ]
+    },
+    {
+     "key": "SILVER_VOL",
+     "name": "Silver 20-day realised volatility",
+     "state": "MEASURED",
+     "word": "NORMAL",
+     "source": "candle table: SILVER 1d, closed bars (FIXTURE)",
+     "series": null,
+     "why": "",
+     "value": 0.0201,
+     "unit": null,
+     "as_of": "2026-12-08",
+     "age_days": 1,
+     "fresh_days": 8,
+     "pct": 71.0,
+     "n": 2496,
+     "history_from": "2016-12-12",
+     "side": "high",
+     "calc": null,
+     "means": "FIXTURE \u2014 not a market reading",
+     "fetch": null,
+     "added": true,
+     "detail": null,
+     "freshness": "FRESH",
+     "descriptive": false,
+     "assets": [
+      "SILVER"
+     ]
     },
     {
      "key": "COMEX_STOCKS",
@@ -88,7 +137,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "LEASE_RATES",
@@ -111,9 +163,119 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
+    },
+    {
+     "key": "GOLD_SILVER_RATIO",
+     "name": "Gold / silver ratio",
+     "state": "DESCRIPTIVE",
+     "word": null,
+     "source": "candle table: GOLD and SILVER 1d, closed bars (FIXTURE)",
+     "series": null,
+     "why": "descriptive: ranked against its own history, gives no word and stands behind none",
+     "value": 83.36,
+     "unit": null,
+     "as_of": "2026-12-08",
+     "age_days": 1,
+     "fresh_days": 8,
+     "pct": 56.2,
+     "n": 2496,
+     "history_from": "2016-12-12",
+     "side": "high",
+     "calc": null,
+     "means": "FIXTURE \u2014 not a market reading",
+     "fetch": null,
+     "added": true,
+     "detail": null,
+     "freshness": "FRESH",
+     "descriptive": true,
+     "assets": null
     }
-   ]
+   ],
+   "descriptive": [
+    "GOLD_SILVER_RATIO"
+   ],
+   "by_asset": {
+    "GOLD": {
+     "word": "ELEVATED",
+     "text": "Market pressure increasing.",
+     "display": "ELEVATED (1 of 3 indicators measured)",
+     "driver": "GOLD_VOL",
+     "measured": 1,
+     "indicators_total": 3,
+     "coverage": "1 of 3 indicators measured",
+     "as_of": "2026-12-08",
+     "measured_keys": [
+      "GOLD_VOL"
+     ],
+     "missing_keys": [
+      "COMEX_STOCKS",
+      "LEASE_RATES"
+     ],
+     "completeness": {
+      "measured": 1,
+      "of": 3,
+      "pct": 33.3,
+      "fresh": 1,
+      "aging": 0,
+      "oldest_age_days": 1
+     },
+     "basis": "own"
+    },
+    "SILVER": {
+     "word": "NORMAL",
+     "text": "No unusual stress detected.",
+     "display": "NORMAL (1 of 3 indicators measured)",
+     "driver": "SILVER_VOL",
+     "measured": 1,
+     "indicators_total": 3,
+     "coverage": "1 of 3 indicators measured",
+     "as_of": "2026-12-08",
+     "measured_keys": [
+      "SILVER_VOL"
+     ],
+     "missing_keys": [
+      "COMEX_STOCKS",
+      "LEASE_RATES"
+     ],
+     "completeness": {
+      "measured": 1,
+      "of": 3,
+      "pct": 33.3,
+      "fresh": 1,
+      "aging": 0,
+      "oldest_age_days": 1
+     },
+     "basis": "own"
+    }
+   },
+   "shared": {
+    "word": "UNKNOWN",
+    "text": "Not measured. This is not Normal: no indicator of this module has a usable reading.",
+    "display": "UNKNOWN (0 of 2 indicators measured)",
+    "driver": null,
+    "measured": 0,
+    "indicators_total": 2,
+    "coverage": "0 of 2 indicators measured",
+    "as_of": null,
+    "measured_keys": [],
+    "missing_keys": [
+     "COMEX_STOCKS",
+     "LEASE_RATES"
+    ],
+    "completeness": {
+     "measured": 0,
+     "of": 2,
+     "pct": 0.0,
+     "fresh": 0,
+     "aging": 0,
+     "oldest_age_days": null
+    },
+    "basis": "shared"
+   }
   },
   {
    "module": "FOREX",
@@ -125,7 +287,21 @@
    "measured": 1,
    "indicators_total": 2,
    "coverage": "1 of 2 indicators measured",
-   "as_of": "2026-12-07",
+   "as_of": "2026-12-08",
+   "measured_keys": [
+    "EURUSD_VOL"
+   ],
+   "missing_keys": [
+    "FX_FUNDING"
+   ],
+   "completeness": {
+    "measured": 1,
+    "of": 2,
+    "pct": 50.0,
+    "fresh": 1,
+    "aging": 0,
+    "oldest_age_days": 1
+   },
    "blind": [
     {
      "key": "FX_FUNDING",
@@ -144,8 +320,8 @@
      "why": "",
      "value": 0.0041,
      "unit": null,
-     "as_of": "2026-12-07",
-     "age_days": 2,
+     "as_of": "2026-12-08",
+     "age_days": 1,
      "fresh_days": 8,
      "pct": 38.0,
      "n": 2475,
@@ -155,7 +331,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": true,
-     "detail": null
+     "detail": null,
+     "freshness": "FRESH",
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "FX_FUNDING",
@@ -178,9 +357,15 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
     }
-   ]
+   ],
+   "descriptive": [],
+   "by_asset": null,
+   "shared": null
   },
   {
    "module": "BONDS",
@@ -193,6 +378,20 @@
    "indicators_total": 3,
    "coverage": "0 of 3 indicators measured",
    "as_of": null,
+   "measured_keys": [],
+   "missing_keys": [
+    "MOVE",
+    "YIELD_CURVE",
+    "HY_SPREAD"
+   ],
+   "completeness": {
+    "measured": 0,
+    "of": 3,
+    "pct": 0.0,
+    "fresh": 0,
+    "aging": 0,
+    "oldest_age_days": null
+   },
    "blind": [
     {
      "key": "MOVE",
@@ -232,7 +431,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "YIELD_CURVE",
@@ -255,7 +457,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "HY_SPREAD",
@@ -268,7 +473,7 @@
      "value": 3.1,
      "unit": null,
      "as_of": "2026-11-20",
-     "age_days": 2,
+     "age_days": 19,
      "fresh_days": 8,
      "pct": null,
      "n": 0,
@@ -278,9 +483,15 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": "STALE",
+     "descriptive": false,
+     "assets": null
     }
-   ]
+   ],
+   "descriptive": [],
+   "by_asset": null,
+   "shared": null
   },
   {
    "module": "CRYPTO",
@@ -292,7 +503,22 @@
    "measured": 1,
    "indicators_total": 3,
    "coverage": "1 of 3 indicators measured",
-   "as_of": "2026-12-07",
+   "as_of": "2026-12-08",
+   "measured_keys": [
+    "BTC_VOL"
+   ],
+   "missing_keys": [
+    "FUNDING",
+    "LIQUIDATIONS"
+   ],
+   "completeness": {
+    "measured": 1,
+    "of": 3,
+    "pct": 33.3,
+    "fresh": 1,
+    "aging": 0,
+    "oldest_age_days": 1
+   },
    "blind": [
     {
      "key": "FUNDING",
@@ -316,8 +542,8 @@
      "why": "",
      "value": 0.021,
      "unit": null,
-     "as_of": "2026-12-07",
-     "age_days": 2,
+     "as_of": "2026-12-08",
+     "age_days": 1,
      "fresh_days": 8,
      "pct": 22.5,
      "n": 2600,
@@ -327,7 +553,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": true,
-     "detail": null
+     "detail": null,
+     "freshness": "FRESH",
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "FUNDING",
@@ -350,7 +579,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "LIQUIDATIONS",
@@ -373,9 +605,15 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
     }
-   ]
+   ],
+   "descriptive": [],
+   "by_asset": null,
+   "shared": null
   },
   {
    "module": "OIL",
@@ -387,7 +625,22 @@
    "measured": 2,
    "indicators_total": 3,
    "coverage": "2 of 3 indicators measured",
-   "as_of": "2026-12-05",
+   "as_of": "2026-12-01",
+   "measured_keys": [
+    "OIL_VOL",
+    "OVX"
+   ],
+   "missing_keys": [
+    "INVENTORIES"
+   ],
+   "completeness": {
+    "measured": 2,
+    "of": 3,
+    "pct": 66.7,
+    "fresh": 1,
+    "aging": 1,
+    "oldest_age_days": 8
+   },
    "blind": [
     {
      "key": "INVENTORIES",
@@ -406,8 +659,8 @@
      "why": "",
      "value": 0.031,
      "unit": null,
-     "as_of": "2026-12-07",
-     "age_days": 2,
+     "as_of": "2026-12-08",
+     "age_days": 1,
      "fresh_days": 8,
      "pct": 91.2,
      "n": 2410,
@@ -417,7 +670,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": true,
-     "detail": null
+     "detail": null,
+     "freshness": "FRESH",
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "OVX",
@@ -429,8 +685,8 @@
      "why": "",
      "value": 31.2,
      "unit": null,
-     "as_of": "2026-12-05",
-     "age_days": 2,
+     "as_of": "2026-12-01",
+     "age_days": 8,
      "fresh_days": 8,
      "pct": 61.0,
      "n": 2500,
@@ -440,7 +696,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": "AGING",
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "INVENTORIES",
@@ -463,9 +722,15 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": null,
+     "descriptive": false,
+     "assets": null
     }
-   ]
+   ],
+   "descriptive": [],
+   "by_asset": null,
+   "shared": null
   },
   {
    "module": "EQUITIES",
@@ -477,7 +742,21 @@
    "measured": 3,
    "indicators_total": 3,
    "coverage": "3 of 3 indicators measured",
-   "as_of": "2026-12-05",
+   "as_of": "2026-12-07",
+   "measured_keys": [
+    "VIX",
+    "US100_VOL",
+    "CREDIT"
+   ],
+   "missing_keys": [],
+   "completeness": {
+    "measured": 3,
+    "of": 3,
+    "pct": 100.0,
+    "fresh": 1,
+    "aging": 2,
+    "oldest_age_days": 2
+   },
    "blind": [],
    "indicators": [
     {
@@ -490,7 +769,7 @@
      "why": "",
      "value": 44.8,
      "unit": null,
-     "as_of": "2026-12-05",
+     "as_of": "2026-12-07",
      "age_days": 2,
      "fresh_days": 8,
      "pct": 99.4,
@@ -501,7 +780,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": "AGING",
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "US100_VOL",
@@ -513,8 +795,8 @@
      "why": "",
      "value": 0.019,
      "unit": null,
-     "as_of": "2026-12-07",
-     "age_days": 2,
+     "as_of": "2026-12-08",
+     "age_days": 1,
      "fresh_days": 8,
      "pct": 94.0,
      "n": 2490,
@@ -524,7 +806,10 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": true,
-     "detail": null
+     "detail": null,
+     "freshness": "FRESH",
+     "descriptive": false,
+     "assets": null
     },
     {
      "key": "CREDIT",
@@ -536,7 +821,7 @@
      "why": "",
      "value": 1.1,
      "unit": null,
-     "as_of": "2026-12-05",
+     "as_of": "2026-12-07",
      "age_days": 2,
      "fresh_days": 8,
      "pct": 40.0,
@@ -547,17 +832,24 @@
      "means": "FIXTURE \u2014 not a market reading",
      "fetch": null,
      "added": false,
-     "detail": null
+     "detail": null,
+     "freshness": "AGING",
+     "descriptive": false,
+     "assets": null
     }
-   ]
+   ],
+   "descriptive": [],
+   "by_asset": null,
+   "shared": null
   }
  ],
- "measured": 8,
- "indicators_total": 17,
- "coverage": "8 of 17 indicators measured",
+ "measured": 9,
+ "indicators_total": 18,
+ "coverage": "9 of 18 indicators measured",
  "_fixture_asset_module": {
   "GOLD": "METALS",
   "SILVER": "METALS",
+  "PLATINUM": "METALS",
   "EURUSD": "FOREX",
   "GBPUSD": "FOREX",
   "USDJPY": "FOREX",

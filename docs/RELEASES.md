@@ -29,15 +29,23 @@ per instrument. Shyam, 9 Dec: "turn it on but not merge because platform maybe g
   measured and why, and when SignalMesh was read.
 - One request to SignalMesh for all instruments, at most once in 5 minutes, a failed one included; none when no terminal
   page is open. `/api/terminal/stress`.
+- **A named asset lists only its own indicators** (platform 5.270, read on 9 Dec): GOLD and SILVER each read their own
+  word, so SILVER's box does not list gold's volatility. A descriptive reading (the gold / silver ratio) is shown apart
+  as "gives no word"; an AGING reading says so beside its date. An older answer without the key lists still reads.
+- **Market Watch, short view: `SOURCE UNSTATED` beside a symbol is now `SRC ?`** — Shyam, 9 Dec: "keep this word small
+  because make wide market watch". The full words and the reason are the hover text. BRIDGE, FIXTURE and NOT MT5 are as
+  they were; the detail view and the chart still print the full word.
 - `SMT_STRESS` (`.env`): ON by default by Shyam's word. `false` = no box and SignalMesh is not asked.
 - **Display only.** Nothing in the terminal reads the word: not the plans, not the journal, not Telegram.
 
 ### Outstanding issues
-- **Not seen against the real SignalMesh.** The box is built from the platform's own code (`services/stress_monitor.py`,
-  read on 9 Dec) and a fixture in that shape with invented values. The first words on the box (GOLD, EURUSD, BTC, US100)
+- **Not seen against the real SignalMesh.** The box is built from the platform's own code (`services/stress_monitor.py`
+  at 5.270, read on 9 Dec) and a fixture in that shape with invented values. The first words on the box (GOLD, EURUSD, BTC, US100)
   are owed to the platform after the update, to compare with its page `/stress`.
-- The platform's own note: `as_of` of its volatility readings is one day too old until it ships a fix (the date the
-  daily bar opened). The box prints the date as sent.
+- The date on the box is the OLDEST reading behind the word (the platform's rule): oil's can be a week old while the
+  word is still given. The hover text says so.
+- One-minute bars are missing on the platform for 8 Dec 09:53–09:57 UTC (28 series) and 9 Dec 03:25–04:21 UTC until its
+  repair (not before 12 Dec). The terminal draws what is stored: a hole stays a hole, nothing is filled or joined.
 - The box sits in the line under the toolbar, which a narrow or full-screen chart hides. It is not in the Market Watch.
 - The terminal's names are sent as they are (GOLD, US100, BTC …). A name the platform maps to no module reads UNKNOWN.
 

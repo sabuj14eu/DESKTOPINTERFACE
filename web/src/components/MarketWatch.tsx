@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GapRow, Instrument, MarketWatchRow } from '../api/types';
-import { fmtAge, pct, px, sourceTone, sourceWord, toneOf } from '../util';
+import { fmtAge, pct, px, sourceShort, sourceTone, sourceWord, toneOf } from '../util';
 
 const ORDER = ['metals', 'indices', 'forex', 'crypto', 'energy', 'stocks', 'other'];
 const KEY = 'smt.watch.detail';
@@ -108,7 +108,7 @@ export default function MarketWatch({ rows, instruments, selected, onSelect, err
             <tr key={r.symbol} className={'row' + (r.symbol === selected ? ' sel' : '')} onClick={() => onSelect(r.symbol)} title={r.error || r.source_warning || r.source}>
               <td title={`bias ${r.bias ?? 'UNKNOWN'} · ${sourceWord(r.source_kind)}${r.source_warning ? ` · ${r.source_warning}` : ''}`}>
                 <span className={`biasmark ${toneOf(r.bias)}`} data-testid={`bias-${r.symbol}`}>{biasMark(r.bias)}</span><b>{r.symbol}</b>
-                {!srcOk && <span className={`srctag ${sourceTone(r.source_kind)}`} data-testid={`src-${r.symbol}`}>{sourceWord(r.source_kind)}</span>}</td>
+                {!srcOk && <span className={`srctag ${sourceTone(r.source_kind)}`} data-testid={`src-${r.symbol}`} title={`${sourceWord(r.source_kind)}${r.source_warning ? ` — ${r.source_warning}` : ''}`}>{sourceShort(r.source_kind)}</span>}</td>
               <td className="mono" style={{ textAlign: 'right' }} title={priceTitle}><span className={live ? '' : 'notlive'}>{px(r.price, r.decimals)}</span>
                 {st && <div className={`feedshort ${st.tone}`} data-testid={`feed-${r.symbol}`}>{st.word}</div>}</td>
               <td className={`mono ${r.change_pct == null ? 'dim' : r.change_pct >= 0 ? 'good' : 'bad'}`} style={{ textAlign: 'right' }} title={`${r.change_basis} — ${gap.title}`}>{pct(r.change_pct)}

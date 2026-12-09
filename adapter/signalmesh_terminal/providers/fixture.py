@@ -339,11 +339,16 @@ class FixtureProvider:
         d["assets"] = []
         for raw in symbols:
             m = by.get(which.get(raw.upper()))
+            c = m
+            if m and m.get("by_asset") is not None:          # platform 5.270: a named asset reads its OWN word, every other name the shared one
+                c = m["by_asset"].get(raw.upper()) or m["shared"]
             d["assets"].append({"asked": raw.upper(), "stored_as": raw.upper(), "module": m["module"] if m else None,
-                                "word": m["word"] if m else "UNKNOWN", "text": m["text"] if m else unknown,
-                                "display": m["display"] if m else "UNKNOWN (no stress module is mapped to this name)",
-                                "coverage": m["coverage"] if m else None, "driver": m["driver"] if m else None, "as_of": m["as_of"] if m else None,
-                                "why": "" if m else "no stress module is mapped to this name — UNKNOWN, never Normal"})
+                                "word": c["word"] if c else "UNKNOWN", "text": c["text"] if c else unknown,
+                                "display": c["display"] if c else "UNKNOWN (no stress module is mapped to this name)",
+                                "coverage": c["coverage"] if c else None, "driver": c["driver"] if c else None, "as_of": c["as_of"] if c else None,
+                                "why": "" if m else "no stress module is mapped to this name — UNKNOWN, never Normal",
+                                "basis": (c.get("basis") or "module") if c else None, "measured_keys": c["measured_keys"] if c else [],
+                                "missing_keys": c["missing_keys"] if c else [], "completeness": c["completeness"] if c else None})
         return d
 
     def accounts(self, path: str):

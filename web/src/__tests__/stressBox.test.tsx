@@ -28,6 +28,14 @@ describe('the Stress Monitor box', () => {
     expect(box().getAttribute('title')).toContain('COMEX_STOCKS: not measured (NO_SOURCE)');
     expect(box().getAttribute('title')).toContain('not a signal');
   });
+  it('the hover text names the oldest reading, an aging one, and a descriptive one as giving no word', () => {
+    const ratio = { key: 'GOLD_SILVER_RATIO', name: 'ratio', state: 'DESCRIPTIVE', word: null, value: 83.36, unit: null, as_of: '2026-12-08', age_days: 1, pct: 56.2, n: 2496, history_from: '2016-12-12', source: 'candle table', added: true, why: 'descriptive', freshness: 'FRESH', descriptive: true };
+    const r = row({ basis: 'own', descriptive: [ratio] }); r.indicators[0] = { ...r.indicators[0], freshness: 'AGING' };
+    render(<StressBoxView symbol="GOLD" data={data([r])} error="" />);
+    const tt = box().getAttribute('title') || '';
+    expect(tt).toContain("GOLD's own word"); expect(tt).toContain('2026-12-07 (AGING)');
+    expect(tt).toContain('GOLD_SILVER_RATIO: descriptive, gives no word'); expect(tt).toContain('OLDEST reading behind the word (2026-12-07)');
+  });
   it('UNKNOWN has its own look and says "not measured" — never the look of NORMAL', () => {
     render(<StressBoxView symbol="US10Y" data={data([row({ symbol: 'US10Y', word: 'UNKNOWN', display: 'UNKNOWN (0 of 3 indicators measured)', as_of: null, driver: null })])} error="" />);
     expect(box().className).toContain('unknown'); expect(box().className).not.toContain('normal');

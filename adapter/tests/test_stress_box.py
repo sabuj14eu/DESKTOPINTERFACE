@@ -24,11 +24,32 @@ def test_every_value_is_the_platforms_untouched_and_display_carries_the_coverage
         mine = r[a["asked"]]
         assert (mine["word"], mine["display"], mine["text"], mine["coverage"], mine["driver"], mine["as_of"]) == \
                (a["word"], a["display"], a["text"], a["coverage"], a["driver"], a["as_of"])
-    assert r["GOLD"]["display"] == "ELEVATED (1 of 3 indicators measured)" and r["SILVER"]["driver"] == "GOLD_VOL"   # rule b; SILVER reads the METALS word
-    assert r["GOLD"]["as_of"] == "2026-12-07"                                            # rule c: the date is carried
+    assert r["GOLD"]["display"] == "ELEVATED (1 of 3 indicators measured)" and r["GOLD"]["driver"] == "GOLD_VOL"     # rule b
+    assert r["GOLD"]["as_of"] == "2026-12-08"                                            # rule c: the date is carried
     assert v["platform_rule"] == "stress-monitor-v1" and "DISPLAY ONLY" in v["authority"]
-    assert [i["key"] for i in r["GOLD"]["indicators"]] == ["GOLD_VOL", "COMEX_STOCKS", "LEASE_RATES"] and r["GOLD"]["indicators"][0]["added"] is True
+
+
+def test_a_named_asset_lists_only_the_indicators_behind_its_own_word():
+    """Platform 5.270: GOLD and SILVER each read their own word. SILVER's box must not list gold's volatility, and the other way."""
+    r = rows(stress.view(answer(ASKED + ["PLATINUM"]), ASKED + ["PLATINUM"], "t"))
+    assert [i["key"] for i in r["GOLD"]["indicators"]] == ["GOLD_VOL", "COMEX_STOCKS", "LEASE_RATES"] and r["GOLD"]["basis"] == "own"
+    assert [i["key"] for i in r["SILVER"]["indicators"]] == ["SILVER_VOL", "COMEX_STOCKS", "LEASE_RATES"]
+    assert r["SILVER"]["display"] == "NORMAL (1 of 3 indicators measured)" and r["SILVER"]["driver"] == "SILVER_VOL"
+    assert r["PLATINUM"]["display"] == "UNKNOWN (0 of 2 indicators measured)" and r["PLATINUM"]["basis"] == "shared"
+    assert [i["key"] for i in r["PLATINUM"]["indicators"]] == ["COMEX_STOCKS", "LEASE_RATES"]                      # no other asset's reading under it
     assert [b["key"] for b in r["GOLD"]["blind"]] == ["COMEX_STOCKS", "LEASE_RATES"]
+    # a descriptive reading gives no word and stands behind none: listed apart, never among the indicators
+    assert [i["key"] for i in r["GOLD"]["descriptive"]] == ["GOLD_SILVER_RATIO"] and r["GOLD"]["descriptive"][0]["word"] is None
+    assert r["GOLD"]["indicators"][0]["added"] is True and r["GOLD"]["indicators"][0]["freshness"] == "FRESH"
+    assert [i["freshness"] for i in r["OIL"]["indicators"]][:2] == ["FRESH", "AGING"]                               # aging is still a word
+
+
+def test_an_older_answer_without_key_lists_reads_the_modules_indicators():
+    raw = answer(["EURUSD"])
+    for k in ("measured_keys", "missing_keys", "basis", "completeness"):
+        raw["assets"][0].pop(k)
+    r = rows(stress.view(raw, ["EURUSD"], "t"))["EURUSD"]
+    assert [i["key"] for i in r["indicators"]] == ["EURUSD_VOL", "FX_FUNDING"] and r["basis"] is None
 
 
 def test_unknown_is_its_own_word_never_normal_and_never_blank():
@@ -91,4 +112,5 @@ def test_a_failed_call_reads_no_answer_and_is_not_asked_again_at_once(client, mo
 
 def test_the_fixture_has_the_platforms_field_names():
     m = json.loads((FIX / "stress.json").read_text())["modules"][0]
-    assert set(m) == {"module", "label", "word", "text", "display", "driver", "measured", "indicators_total", "coverage", "as_of", "blind", "indicators"}
+    assert {"module", "label", "word", "text", "display", "driver", "measured", "indicators_total", "coverage", "as_of", "blind", "indicators",
+            "measured_keys", "missing_keys", "completeness", "descriptive", "by_asset", "shared"} == set(m)          # platform 5.270, read on 9 Dec 2026
