@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from . import __version__, accounts as acct
+from . import breaks
 from . import build as build_info
 from . import forecast as fc
 from . import journal as fj
@@ -184,6 +185,12 @@ def _execution_readiness() -> dict:
     return ready.execution_state(get_settings().execution_enabled, False, _execution_gates())
 
 
+def _upstream_requests() -> dict:
+    """What the terminal asked of SignalMesh, counted in the provider (providers/meter.py). The fixture provider asks nobody."""
+    m = getattr(provider(), "meter", None)
+    return m.stats() if m is not None else {"state": "NOT MEASURED", "why": "this provider sends nothing to SignalMesh"}
+
+
 # ------------------------------------------------------------------ health
 @router.get("/health")
 def health():
@@ -191,7 +198,7 @@ def health():
     p = provider()
     up = p.readiness()
     return {"adapter": {"version": __version__, "as_of": _now(), "env": s.env, "poll_s": s.poll_s,
-                        "cache": cache().stats(), "memory": _memory(), "auth": s.auth if s.auth in ("signalmesh", "token", "open") else "open",
+                        "cache": cache().stats(), "memory": _memory(), "upstream_requests": _upstream_requests(), "auth": s.auth if s.auth in ("signalmesh", "token", "open") else "open",
                         "login_url": s.login_path},
             "build": build_info.identity(s.env, p.is_fixture),
             "provider": {"name": p.name, "is_fixture": p.is_fixture, "configured": getattr(p, "configured", True),
@@ -347,7 +354,22 @@ def candles(symbol: str, tf: str = "15m", n: int = Query(300, ge=10, le=1000)):
         raw = _cached(f"candles:{sym}:{tf}:{n}", lambda: provider().candles(sym, tf, n))
     except ProviderError as exc:
         raise _err(exc)
-    return jsonable(candle_series(provider().name, sym, tf, raw))
+    out = jsonable(candle_series(provider().name, sym, tf, raw))
+    out["usual_break"] = _usual_break(sym)      # usual-break-v1: the chart's NO NEW BAR banner is silent in the instrument's own nightly break
+    return out
+
+
+def _usual_break(sym: str) -> dict:
+    """breaks.usual_break on the instrument's stored 15m bars — the recorder's own read (key fc:SYM:15m), so no extra request
+    for an instrument on the watch list. A failed read is UNKNOWN, and UNKNOWN never silences the banner."""
+    def fn():
+        try:
+            bars = _journal_bars(sym, "15m")
+        except ProviderError as exc:
+            return {"rule": breaks.RULE, "state": "UNKNOWN", "slot_utc": None, "days_read": 0, "days_without_bar": 0,
+                    "days_needed": breaks.DAYS_NEEDED, "why": f"the 15m bars could not be read ({exc.state})"}
+        return breaks.usual_break([b["t"] for b in bars], time.time())
+    return _cached(f"break:{sym}", fn, ttl=60)
 
 
 @router.get("/live")
@@ -1062,7 +1084,7 @@ def system():
     s = get_settings()
     p = provider()
     out = {"as_of": _now(), "adapter": {"version": __version__, "env": s.env, "provider": p.name, "is_fixture": p.is_fixture,
-                                          "cache": cache().stats(), "memory": _memory(), "poll_s": s.poll_s, "signalmesh_url": s.signalmesh_url if p.name == "signalmesh" else None},
+                                          "cache": cache().stats(), "memory": _memory(), "upstream_requests": _upstream_requests(), "poll_s": s.poll_s, "signalmesh_url": s.signalmesh_url if p.name == "signalmesh" else None},
            "upstream": p.readiness(), "execution": {"enabled": s.execution_enabled, "phase": s.execution_phase, "can_place": False,
                                                     "gates": _execution_gates(), "readiness": _execution_readiness()}}
     try:

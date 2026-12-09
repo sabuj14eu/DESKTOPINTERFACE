@@ -5,6 +5,48 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.31.1 — 2026-12-09
+
+Two things. Shyam, 8 Dec, with a picture of the chart's banner "NO NEW BAR for 11m — SILVER's newest 1-minute bar closed
+21:59 UTC" taken at about 22:10 UTC: "please remove this because market close or weekend". And the platform window, the same
+evening: "since when do you ask candles about 5 a second; how many requests do you hold in flight to us at once" — the
+terminal had no number to answer with, and reading its own code for one found two faults.
+
+### Fixed bugs
+- **The NO NEW BAR banner spoke during an instrument's own nightly break.** SignalMesh's market clock knows the week only
+  (Friday 22:00 to Sunday 22:00 UTC), so silver's shut hour (22:00–23:00 UTC) read "open" and the banner appeared every
+  night. New display rule `usual-break-v1` (`breaks.py`): from the instrument's own stored 15m bars — when this same
+  quarter-hour has no bar on each of the last 3 trading days, it is the instrument's USUAL BREAK and the banner is silent.
+  One day with a bar there = NOT A BREAK. Fewer than 3 readable days = UNKNOWN, and UNKNOWN silences nothing. The pill and
+  the age number beside the chart are unchanged. Known limits, on purpose: a feed that fails at the same quarter-hour three
+  trading days running would look like a break; after a clock change the hour is learned three days late.
+- **A slow SignalMesh was asked MORE often, not less** (`cache.py`, in the code since the first version). An entry's
+  lifetime ran from the moment the read STARTED. An answer that took longer than its own lifetime (1.5 s for the forming
+  bar, 5 s and 10 s for the bars under it, 15 s by default) was stored already expired, so the next caller asked again at
+  once. It now runs from the moment the answer ARRIVED. Replayed in `test_cache.py`.
+- **Several callers of one expired key each asked SignalMesh.** Now one asks and the others take that answer, or that
+  error (`shared` in the cache numbers). No caller waits longer than 30 s for another's read, and a thread never waits for
+  itself (`wait_timeouts` should stay 0).
+- **The login check had the same timing fault** (`auth.py`): a failed check is remembered 5 s, counted from before the
+  check — with SignalMesh slow or down it was never remembered, and every request of the browser checked again.
+
+### Changes
+- **The terminal counts what it asks of SignalMesh** (`providers/meter.py`): requests a second over the last minute and the
+  last five, by route; in flight now and the most there were; answers slower than 5 s; requests with no answer. Read it in
+  `/api/terminal/health` → `adapter.upstream_requests`. It measures; it limits nothing.
+- `/api/terminal/candles` carries `usual_break` (rule, state, the quarter-hour, days read, days without a bar, why).
+
+### Outstanding issues
+- **Whether these faults are what the platform saw on 8 Dec is NOT KNOWN.** They are real and replayed in tests; the box
+  has not been measured. After the update, read `adapter.upstream_requests` twice and send the numbers to the platform.
+- What the code asks in a steady state, read not measured: the instrument list probes every symbol on 7 timeframes every
+  5 minutes, 8 at a time (about 250–280 requests in a burst); the journal recorder reads each watched symbol's 15m bars
+  once in 55 s and its 1h and 4h bars once in 290 s; the v18 recorder re-reads its chart bars every 2 minutes. Making the
+  5-minute probe rarer would be a changed threshold — it needs Shyam's word and is not done.
+- The Stress Monitor box (platform 5.268, `/api/v1/market/stress`) is NOT built. Shyam's decision of 8 Dec gives the engine
+  to the platform and the box to the terminal; the platform asked that it is not shipped before 5.268 is on its box.
+- Still open from 2.31.0: the memory verdict needs a second reading of the box some hours after the first.
+
 ## 2.31.0 — 2026-12-08
 
 Asked by Shyam on 8 Dec: "i want more message even 15m Smart Money special gold, silver" · "this Smart money should understand

@@ -33,4 +33,12 @@ describe('NO NEW BAR on the chart', () => {
     expect(staleSentence('GOLD', '15m', { since_close_min: null }, 'UNKNOWN', bar(null, 'UNKNOWN'))).toBeNull();
     expect(staleSentence('GOLD', '15m', null, undefined, null)).toBeNull();
   });
+  it('an instrument inside its own usual break is not stale — and only that word silences it', () => {
+    const ub = (state: 'USUAL_BREAK' | 'NOT_A_BREAK' | 'UNKNOWN') => ({ rule: 'usual-break-v1', state, slot_utc: '22:00', days_read: 3, days_without_bar: state === 'USUAL_BREAK' ? 3 : 0, days_needed: 3, why: '' });
+    const silver = () => bar(11, 'LIVE');                                      // the picture of 8 Dec, 22:10 UTC: SILVER, no 1m bar for 11 minutes
+    expect(staleSentence('SILVER', '15m', { since_close_min: 10 }, 'LIVE', silver(), ub('USUAL_BREAK'))).toBeNull();
+    expect(staleSentence('SILVER', '15m', { since_close_min: 10 }, 'LIVE', silver(), ub('NOT_A_BREAK'))).toContain('NO NEW BAR for 11m');
+    expect(staleSentence('SILVER', '15m', { since_close_min: 10 }, 'LIVE', silver(), ub('UNKNOWN'))).toContain('NO NEW BAR');
+    expect(staleSentence('SILVER', '15m', { since_close_min: 10 }, 'LIVE', silver(), null)).toContain('NO NEW BAR');
+  });
 });

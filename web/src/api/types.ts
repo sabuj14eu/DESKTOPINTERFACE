@@ -24,7 +24,10 @@ export interface Candle { time: number; open: number; high: number; low: number;
 export interface CandleSeries {
   symbol: string; tf: string; count: number; closed_only: boolean; candles: Candle[]; freshness: Freshness; freshness_basis: string; newest_bar: string;
   last_bar: BarRef | null; provenance: Provenance; platform_label: string; source_kind: string; source_warning: string; decimals: number;
+  usual_break?: UsualBreak | null;
 }
+/** usual-break-v1 (adapter breaks.py): does this instrument usually have no bar in this quarter-hour? UNKNOWN silences nothing. */
+export interface UsualBreak { rule: string; state: 'USUAL_BREAK' | 'NOT_A_BREAK' | 'UNKNOWN'; slot_utc: string | null; days_read: number; days_without_bar: number; days_needed: number; why: string }
 
 export interface Level { key: string; label: string; kind: 'entry' | 'sl' | 'tp'; value: number; stale: boolean; origin: string; sender?: string }
 

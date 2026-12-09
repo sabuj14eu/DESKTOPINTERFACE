@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import httpx
 
 from .config import get_settings
+from .providers.meter import METER
 
 PROBE = "/chart/levels.json"      # session-protected JSON, cheap, read-only
 
@@ -54,8 +55,9 @@ def session_gate(cookie: str) -> Verdict:
         if hit and hit[0] > now:
             return hit[1]
     try:
-        r = _c().get(s.signalmesh_url.rstrip("/") + PROBE, params={"symbol": s.default_symbol},
-                     cookies={"bb_session": cookie}, headers={"Accept": "application/json"})
+        with METER.request(PROBE + " (login check)"):
+            r = _c().get(s.signalmesh_url.rstrip("/") + PROBE, params={"symbol": s.default_symbol},
+                         cookies={"bb_session": cookie}, headers={"Accept": "application/json"})
         if r.status_code == 200 and "json" in r.headers.get("content-type", ""):
             v = Verdict(True)
         elif r.status_code in (301, 302, 303, 307, 308):
@@ -65,7 +67,9 @@ def session_gate(cookie: str) -> Verdict:
     except httpx.HTTPError as exc:
         v = Verdict(False, f"SignalMesh unreachable for the session check: {type(exc).__name__}")
     with _lock:
-        _cache[key] = (now + (s.auth_cache_s if v.ok else 5.0), v)
+        # the verdict lives from the moment it ARRIVED (9 Dec 2026): timed from the question, a check that took longer than
+        # 5 s was stored already expired and every request of the browser asked SignalMesh again — most when it was slowest
+        _cache[key] = (time.monotonic() + (s.auth_cache_s if v.ok else 5.0), v)
     return v
 
 

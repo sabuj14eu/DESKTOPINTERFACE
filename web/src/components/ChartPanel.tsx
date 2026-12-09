@@ -522,7 +522,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const priceNow = priceNowOf(decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null);
   const lb = series?.last_bar;
   // NO NEW BAR, in words on the chart (staleness.ts): two witnesses, this chart's newest bar and the instrument's newest 1-minute bar
-  const stale = staleSentence(symbol, tf, lb, f?.state, decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null);
+  const stale = staleSentence(symbol, tf, lb, f?.state, decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null, series?.symbol === symbol ? series.usual_break : null);
   const dec = series?.decimals ?? decision?.decimals ?? 2;
   const h = hover;
   const span = TF_SEC[tf] ?? 900;

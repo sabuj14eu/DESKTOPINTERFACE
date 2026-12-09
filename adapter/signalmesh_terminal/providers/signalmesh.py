@@ -8,6 +8,7 @@ from __future__ import annotations
 import httpx
 
 from .base import ProviderError
+from .meter import METER
 
 
 class SignalMeshProvider:
@@ -19,12 +20,14 @@ class SignalMeshProvider:
         self._headers = {"Authorization": f"Bearer {api_key}", "User-Agent": "signalmesh-terminal/0.1 (read-only)"}
         self._client = httpx.Client(timeout=timeout_s)
         self.configured = bool(api_key)
+        self.meter = METER                    # every GET below is counted (health: adapter.upstream_requests)
 
     def _get(self, path: str, params: dict | None = None):
         if not self.configured:
             raise ProviderError("SMT_SIGNALMESH_API_KEY is empty — the adapter has no read key", state="NOT_CONFIGURED")
         try:
-            r = self._client.get(self.base_url + path, params=params, headers=self._headers)
+            with self.meter.request(path):
+                r = self._client.get(self.base_url + path, params=params, headers=self._headers)
         except httpx.HTTPError as exc:
             raise ProviderError(f"SignalMesh unreachable: {type(exc).__name__}: {exc}", state="DOWN") from exc
         if r.status_code in (401, 403):
@@ -44,7 +47,8 @@ class SignalMeshProvider:
     # --- readiness (public, no key) -------------------------------------
     def readiness(self) -> dict:
         try:
-            r = self._client.get(self.base_url + "/readyz")
+            with self.meter.request("/readyz"):
+                r = self._client.get(self.base_url + "/readyz")
             body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
             return {"reachable": True, "http": r.status_code, **(body if isinstance(body, dict) else {})}
         except httpx.HTTPError as exc:
@@ -120,8 +124,9 @@ class SignalMeshProvider:
         if not session_cookie:
             raise ProviderError("no SignalMesh session cookie on this request", state="NO_SESSION")
         try:
-            r = self._client.get(self.base_url + "/chart/candles.json", params={"symbol": symbol, "tf": tf_minutes, "n": n},
-                                 cookies={"bb_session": session_cookie}, headers={"Accept": "application/json"})
+            with self.meter.request("/chart/candles.json"):
+                r = self._client.get(self.base_url + "/chart/candles.json", params={"symbol": symbol, "tf": tf_minutes, "n": n},
+                                     cookies={"bb_session": session_cookie}, headers={"Accept": "application/json"})
         except httpx.HTTPError as exc:
             raise ProviderError(f"SignalMesh unreachable: {type(exc).__name__}", state="DOWN") from exc
         if r.status_code in (301, 302, 303, 307, 308, 401, 403):
