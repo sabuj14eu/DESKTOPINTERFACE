@@ -5,6 +5,46 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.33.0 — 2026-12-10
+
+Three asks of 9 Dec. Shyam, with the stress line of his chart: "menu bar for next update". Shyam, pasting the plan-state
+card of the Decision panel (PLAN NO PLAN · Execution NOT READY · BUY plan INVALID · SELL plan INVALID): "this never work".
+The platform window, 15:36 UTC: platform 5.271 is on its box — "asked by Shyam: draw the macro readings".
+
+### Fixed bugs
+- None.
+
+### Changes
+- **The stress box is in the top menu bar, short: `STRESS ELEVATED 1/3 · 1 d old`.** The word, the coverage as measured /
+  total (the platform's own count), the age of the oldest reading. Hover: SignalMesh's full sentence
+  (`ELEVATED (1 of 3 indicators measured) · as of 2026-12-08`), then everything the box said before. It no longer takes
+  a line of its own under the chart's toolbar. UNKNOWN still says "not measured"; a failed read still says
+  `STRESS: NO ANSWER`. An answer without the count prints the full sentence as before.
+- **Macro readings in the Decision panel's "News · macro" card** (`macro_readings.py` macro-box-v1, `MacroReadings.tsx`,
+  `/api/terminal/macro-readings`): for DXY, US10Y and VIX one line each, three parts kept apart — the bot's **bias**, the
+  **official daily value** and SignalMesh's **own 15m bars** — exactly as the platform sends them (macro-readings-v1).
+  The platform's five drawing rules, tested one by one: the parts are never merged into one word; an official value is
+  printed as value + unit + "as of <date>" + FRESH / AGING / STALE under the label "FRED daily", never coloured as a
+  trend, no arrow; a STALE or NO DATA official prints its state and reason, no number without its date; the bias state
+  is printed as it is (STALE has no trend, NO ROW, NEVER POSTED — never neutral, never left out); DISAGREE is printed
+  beside the trend in the warning colour. One read of SignalMesh in two minutes. A failed read says
+  `MACRO READINGS: NO ANSWER` and shows the snapshot's own bias words under it, as before this release.
+- **Short Decision panel, no plan ready: the plan-state card is two lines** — `PLAN NO PLAN` and its `Why`. The planner's
+  note, the "Next plan" sentence, the execution line, the engine words and the two idle BUY / SELL cards are behind
+  `detail`. With a READY plan nothing is hidden. Nothing was removed from the data.
+
+### Outstanding issues
+- **Why that card "never works": it is empty, not broken.** A SignalMesh plan exists only while the brain's latest
+  approved signal for the symbol is standing (12 hours); with no such signal it reads NO PLAN every day. "Execution NOT
+  READY — gates NOT BUILT" is by design: the terminal places no order. Whether the card should stay at all is Shyam's
+  decision; it is only shortened here.
+- The macro readings and the stress box are built from the platform's own code (5.271 and 5.270, read on 9 Dec) and
+  fixtures in that shape. What they print against the real SignalMesh is owed to the platform after the update.
+- The Market Watch row of US10Y still reads RETIRED with no number. The platform offered its official daily value for
+  that row ("FRED daily, not a price feed"); not done — the same value is now in the macro readings with its date.
+- The memory verdict (2.30.2) and how the updates of 8 and 9 Dec ended are still not witnessed: no Block 2 paste has
+  come back since 8 Dec 17:47 UTC.
+
 ## 2.32.0 — 2026-12-09
 
 The Stress Monitor box. Shyam's decision of 8 Dec: the platform makes the engine (stress-monitor-v1, platform 5.268,

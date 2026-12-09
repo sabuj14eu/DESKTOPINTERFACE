@@ -31,9 +31,12 @@ console.log('== version identification ==');
 const hb = (await api('/api/terminal/health')).build;
 check('toolbar shows the running version', (await pg.getByTestId('version').innerText()) === `V${hb.version}`, await pg.getByTestId('version').innerText());
 check('toolbar shows the environment', (await pg.getByTestId('environment').innerText()) === hb.environment, hb.environment);
-// stress-box-v1 (9 Dec 2026): SignalMesh's stress word of the instrument on the chart — the word WITH its coverage, the date, no movement
+// stress-box-v1 (9 Dec 2026; in the menu bar since 10 Dec): SignalMesh's stress word of the instrument — word, coverage as n/m, age; the full display and date on hover
 { const sb = pg.getByTestId('stress-box'); await sb.waitFor({ timeout: 15000 }); const t = (await sb.innerText()).replace(/\s+/g, ' ');
-  check('the Stress Monitor box prints the word with its coverage and the date', /STRESS (NORMAL|ELEVATED|CRITICAL|UNKNOWN) \(\d+ of \d+ indicators measured\)/.test(t) && /as of \d{4}-\d{2}-\d{2} \(\d+ d old\)/.test(t), t);
+  const tip = await sb.getAttribute('title');
+  check('the Stress Monitor box in the menu bar prints the word with its coverage and its age', /^STRESS (NORMAL|ELEVATED|CRITICAL|UNKNOWN) \d+\/\d+( · not measured)? · (\d+ d old|no date)$/.test(t), t);
+  check('its hover text starts with SignalMesh\'s full display and the date', /^(NORMAL|ELEVATED|CRITICAL|UNKNOWN) \(\d+ of \d+ indicators measured\) · as of \d{4}-\d{2}-\d{2}/.test(tip || ''), (tip || '').slice(0, 80));
+  check('the stress box is inside the top bar, not in the chart', await sb.evaluate((e) => !e.closest('.chart-sub') && !e.closest('.chart-body')));
   check('the stress box is still (daily data, not an alarm) and its tooltip says display only', await sb.evaluate((e) => getComputedStyle(e).animationName === 'none' && /not a signal/.test(e.getAttribute('title') || ''))); }
 check('toolbar shows build number and git commit of the server build', (await pg.getByTestId('build-commit').innerText()).includes(hb.commit), await pg.getByTestId('build-commit').innerText());
 check('fixture data is named in the toolbar when it is fixtures', hb.data !== 'TEST FIXTURES' || (await pg.getByTestId('data-kind').innerText()) === 'TEST FIXTURES');
@@ -66,6 +69,12 @@ if (lv.state === 'LIVE' || lv.state === 'FROM_1M') {
 console.log('== brain plan and desk lanes ==');
 const dv = await api(`/api/terminal/decision?symbol=${await pg.locator('.pricebox').getAttribute('data-symbol')}`);
 await pg.getByTestId('desk-lanes').waitFor();
+// macro-box-v1 (10 Dec 2026): three parts per macro symbol, kept apart; the plan-state card is one state and its Why in the short view
+{ const mr = pg.getByTestId('macro-readings'); await mr.waitFor({ timeout: 15000 });
+  check('macro readings: DXY, US10Y and VIX each have a bias, an official and an own-bars part', await mr.evaluate((e) => ['DXY', 'US10Y', 'VIX'].every((s) => { const r = e.querySelector(`[data-testid="macro-${s}"]`); return r && ['bias', 'official', 'bars'].every((p) => r.querySelector(`[data-part="${p}"]`)); })));
+  check('macro readings: the official value carries its date and the label FRED daily', /FRED daily [\d.]+ percent as of \d{4}-\d{2}-\d{2}/i.test((await pg.getByTestId('macro-US10Y').innerText()).replace(/\s+/g, ' ')), (await pg.getByTestId('macro-US10Y').innerText()).replace(/\s+/g, ' '));
+  if (dv.summary !== 'READY') check('short view, no plan ready: the plan card hides the planner note, the execution line and the idle side cards', await pg.evaluate(() => { const off = (q) => { const e = document.querySelector(q); return !e || getComputedStyle(e).display === 'none' || e.offsetParent === null; };
+    return document.querySelector('[data-testid=decision-panel]').getAttribute('data-detail') !== 'off' || (off('[data-testid=plan-state-note]') && off('[data-testid=plan-execution-line]') && off('[data-testid=plan-sides]') && !off('[data-testid=plan-state]')); })); }
 check('Latest brain plan shows the engine\'s plan state', (await pg.getByTestId('brain-plan').innerText()).toUpperCase().includes(dv.brain_plan.state.replace('_', ' ')));
 check('one row per desk lane, marked PAPER', (await pg.locator('[data-testid=desk-lanes] .lane').count()) === dv.lanes.length && (await pg.getByTestId('desk-lanes').innerText()).includes('PAPER'), `${dv.lanes.length} lanes`);
 // desk-evidence-v1 — the platform's own evidence beside the lanes (PAPER): a break word, a lane's own history, the verdict board

@@ -34,6 +34,7 @@ from . import zigzag
 from . import strategies
 from . import stress as stress_box
 from . import limitplan
+from . import macro_readings as macro_box
 from . import telegram as tg
 from . import gaps as gap_read
 from . import outlook as ov
@@ -426,6 +427,19 @@ def _smc_bars(sym: str, tf: str) -> tuple[list[dict], str]:
     raw = _cached(f"candles:{sym}:{tf}:500", lambda: p.candles(sym, tf, 500))
     last = (raw.get("candles") or [{}])[-1]
     return smc_study.bars_from(raw), f"SignalMesh closed {tf} bars · per-candle source {last.get('source') or 'unstated'}"
+
+
+@router.get("/macro-readings")
+def macro_readings():
+    """macro-box-v1: SignalMesh's three-part reading of DXY, US10Y and VIX (platform 5.271), untouched. One upstream read in
+    two minutes, a failed one included. Display only."""
+    def fn():
+        at = _now()
+        try:
+            return macro_box.view(provider().macro_readings(), at)
+        except ProviderError as exc:
+            return macro_box.no_answer(at, f"SignalMesh gave no macro readings: {exc}")
+    return _cached("macro-readings", fn, ttl=macro_box.ASK_EVERY_S)
 
 
 @router.get("/stress")

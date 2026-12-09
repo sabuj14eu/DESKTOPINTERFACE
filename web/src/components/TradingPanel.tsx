@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MacroReadings from './MacroReadings';
 import type { BrainPlan, DecisionView, DeskRead, Health, LaneCard, SideState, VerdictBoard } from '../api/types';
 import { fmtAge, fmtHM, fmtTs, px, toneOf } from '../util';
 import { ExecutionLine, PLAN_STATE_NOTE, PLAN_STATE_TITLE } from './Readiness';
@@ -145,18 +146,20 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
           title="short: the levels and one line what to do; finished and expired ideas are left out. detail: every sentence, every row, every old idea">{detail ? 'detail ✓' : 'detail'}</button></div>
       {err && <div className="note bad">stale panel — {err}</div>}
 
-      <div className="card" style={{ borderColor: d.summary === 'READY' ? 'var(--good)' : d.summary === 'INVALIDATED' ? 'var(--bad)' : 'var(--warn)' }}>
+      {/* SHORT + no plan ready (10 Dec 2026 — Shyam pasted this card: "this never work"): the card is the state and its Why, one line each.
+          The planner's note, the next-plan sentence, the execution line, the engine words and the two side cards are in "detail". With a READY plan nothing is hidden. */}
+      <div className={'card' + (d.summary !== 'READY' ? ' ps-idle' : '')} data-testid="plan-state-card" style={{ borderColor: d.summary === 'READY' ? 'var(--good)' : d.summary === 'INVALIDATED' ? 'var(--bad)' : 'var(--warn)' }}>
         <h4 title={PLAN_STATE_TITLE}>SignalMesh plan state <span className="dim" style={{ fontWeight: 400 }}>· not execution readiness</span></h4>
         <div className={`big ${toneOf(d.summary)}`} data-testid="plan-state" title={PLAN_STATE_TITLE}><span className="dim" style={{ fontSize: 11, fontWeight: 400 }}>PLAN </span>{d.summary_label || d.summary}</div>
-        {d.plan_reason && d.summary !== 'READY' && <div style={{ fontSize: 11, marginTop: 2 }} data-testid="plan-state-reason"><b>Why:</b> {d.plan_reason}{d.plan_since ? <span className="dim"> · since {d.plan_since.slice(0, 16).replace('T', ' ')} UTC{d.plan_since_basis ? ` (${d.plan_since_basis})` : ''}</span> : null}{d.next_plan_note ? <div className="dim" style={{ fontSize: 10 }} data-testid="plan-next">Next plan: {d.next_plan_note}</div> : null}</div>}
-        <div className="dim" style={{ fontSize: 10 }} data-testid="plan-state-note">{PLAN_STATE_NOTE}</div>
-        <div style={{ fontSize: 11, margin: '2px 0' }}><ExecutionLine r={health?.execution.readiness} testid="plan-execution-line" /></div>
-        <div className="muted">engine: <b>{d.engine_status}</b>{d.lifecycle ? ` · ${d.lifecycle}` : ''}</div>
-        <div style={{ marginTop: 4 }}>{d.reason || '—'}</div>
-        <div className="dim" style={{ fontSize: 10, marginTop: 4 }} title="price-contract-v1: engine_reference">measured on 15m bar {fmtHM(ref?.bar_open_ts)}–{fmtHM(ref?.bar_close_ts)} UTC · close {px(ref?.price, dec)} · engine {fmtTs(d.provenance.engine_as_of)}</div>
+        {d.plan_reason && d.summary !== 'READY' && <div style={{ fontSize: 11, marginTop: 2 }} data-testid="plan-state-reason"><b>Why:</b> {d.plan_reason}{d.plan_since ? <span className="dim"> · since {d.plan_since.slice(0, 16).replace('T', ' ')} UTC{d.plan_since_basis ? ` (${d.plan_since_basis})` : ''}</span> : null}{d.next_plan_note ? <div className="dim ps-extra" style={{ fontSize: 10 }} data-testid="plan-next">Next plan: {d.next_plan_note}</div> : null}</div>}
+        <div className="dim ps-extra" style={{ fontSize: 10 }} data-testid="plan-state-note">{PLAN_STATE_NOTE}</div>
+        <div className="ps-extra" style={{ fontSize: 11, margin: '2px 0' }}><ExecutionLine r={health?.execution.readiness} testid="plan-execution-line" /></div>
+        <div className="muted ps-extra">engine: <b>{d.engine_status}</b>{d.lifecycle ? ` · ${d.lifecycle}` : ''}</div>
+        <div className="ps-extra" style={{ marginTop: 4 }}>{d.reason || '—'}</div>
+        <div className="dim ps-extra" style={{ fontSize: 10, marginTop: 4 }} title="price-contract-v1: engine_reference">measured on 15m bar {fmtHM(ref?.bar_open_ts)}–{fmtHM(ref?.bar_close_ts)} UTC · close {px(ref?.price, dec)} · engine {fmtTs(d.provenance.engine_as_of)}</div>
       </div>
 
-      <div className="sides" title={d.side_rule}>
+      <div className={'sides' + (d.sides.BUY?.state !== 'READY' && d.sides.SELL?.state !== 'READY' ? ' sides-idle' : '')} data-testid="plan-sides" title={d.side_rule}>
         <SideCard s={d.sides.BUY} d={d} />
         <SideCard s={d.sides.SELL} d={d} />
       </div>
@@ -241,8 +244,9 @@ export default function TradingPanel({ d, err, health, onTicket, onSignal }: { d
           <span className="k">News risk</span><span className={toneOf(d.news_risk)}>{d.news_risk}{ns?.state ? ` · calendar ${ns.state}` : ''}</span>
           {ns?.reason && <><span className="k">Why</span><span className="muted">{ns.reason}</span></>}
           {d.news_events.map((e, i) => <><span className="k" key={'k' + i}>in {e.in_min}m</span><span key={'v' + i} className={toneOf(e.impact)}>{e.title} ({e.impact})</span></>)}
-          {Object.entries(d.macro).map(([k, v]) => <><span className="k" key={'mk' + k}>{k}</span><span key={'mv' + k} className={toneOf(v.trend)}>{v.trend ?? 'UNKNOWN'} · {v.state}</span></>)}
         </div>
+        {/* macro-box-v1: SignalMesh's three-part macro readings; when that read gives NO ANSWER the snapshot's own bias words are shown under it, as before */}
+        <MacroReadings fallback={<div className="kv">{Object.entries(d.macro).map(([k, v]) => <><span className="k" key={'mk' + k}>{k}</span><span key={'mv' + k} className={toneOf(v.trend)}>{v.trend ?? 'UNKNOWN'} · {v.state}</span></>)}</div>} />
       </div>
 
       <div className="card">

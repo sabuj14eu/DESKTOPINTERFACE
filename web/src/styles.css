@@ -413,3 +413,11 @@ button.ev-mark.imp-high, button.ev-mark.imp-medium, button.ev-mark.imp-low, butt
 .dp-short .stc-money, .dp-short .stc-more, .dp-short .stc-more + .plan4, .dp-short .stc + .plan4 { display: none; }
 .dp-short .stc-unproven { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; padding: 2px 8px; margin-top: 4px; }
 .dp-short .plan-expired .stc, .dp-short .plan-expired .plan4 { display: none; }
+/* short + no plan ready: the plan-state card is its state and its Why; the two idle side cards are in "detail" */
+.dp-short .ps-idle .ps-extra, .dp-short .sides-idle { display: none; }
+/* macro-box-v1: one line per symbol, three parts kept apart */
+.macro-readings { font-size: 11px; margin-top: 4px; }
+.macro-readings .mr-row { padding: 2px 0; border-top: 1px solid var(--line); line-height: 1.5; }
+.macro-readings .mr-sym { display: inline-block; min-width: 44px; }
+.macro-readings .mr-k { color: var(--muted, #8392a8); font-size: 10px; text-transform: uppercase; letter-spacing: .03em; }
+.macro-readings .mr-sep { color: var(--line); margin: 0 5px; }

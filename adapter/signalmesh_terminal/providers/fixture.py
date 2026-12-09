@@ -325,6 +325,11 @@ class FixtureProvider:
                 "bid": c, "ask": c + wig * 0.05, "spread": wig * 0.05, "source": "FIXTURE live feed — not a market",
                 "candles": [{"time": t0, "open": o, "high": max(o, c) + wig * 0.2, "low": min(o, c) - wig * 0.2, "close": c, "forming": True}]}
 
+    def macro_readings(self) -> dict:
+        if not (self.root / "macro_readings.json").exists():
+            raise ProviderError("fixture has no /api/v1/macro/readings", state="ERROR", status=404)
+        return self._load("macro_readings")
+
     def market_stress(self, symbols: list[str]) -> dict:
         """stress.json holds the six modules in the platform's own shape; the `assets` list is built here the way
         services/stress_monitor.answer builds it: one entry per asked name, in the asked order, UNKNOWN for a name

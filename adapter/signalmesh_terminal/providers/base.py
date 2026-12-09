@@ -33,6 +33,7 @@ class ReadOnlyProvider(Protocol):
     def ea_performance(self) -> dict: ...
     def sources_senders(self) -> dict: ...   # signal-senders-v1 cards (platform 5.233); ProviderError(status=404) on an older build
     def live_candles(self, symbol: str, tf_minutes: str, n: int, session_cookie: str) -> dict: ...   # the platform's live chart feed (forming bar), display only
+    def macro_readings(self) -> dict: ...   # macro-readings-v1 (platform 5.271): DXY / US10Y / VIX — bias, official daily value, own bars; ProviderError(status=404) on an older build
     def market_stress(self, symbols: list[str]) -> dict: ...   # stress-monitor-v1 (platform 5.268): ONE call for every name; ProviderError(status=404) on an older build
     def accounts(self, path: str) -> list | dict: ...   # per-account broker rows; ProviderError(status=404) when the platform has no such route
     # platform 5.210 — three read routes; each raises ProviderError(status=404) on a platform that has not shipped it
