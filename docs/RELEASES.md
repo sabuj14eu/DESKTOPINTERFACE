@@ -5,6 +5,42 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.32.0 — 2026-12-09
+
+The Stress Monitor box. Shyam's decision of 8 Dec: the platform makes the engine (stress-monitor-v1, platform 5.268,
+`GET /api/v1/market/stress` — on the platform's box since 9 Dec, its note of 11:35 UTC), the terminal draws the small box
+per instrument. Shyam, 9 Dec: "turn it on but not merge because platform maybe give more update".
+
+### Fixed bugs
+- None in this release. (2.31.1 below is carried by the same update.)
+
+### Changes
+- **A small box on the chart, in the line under the toolbar: `STRESS ELEVATED (1 of 3 indicators measured) · as of
+  2026-12-07 (2 d old)`.** Every word, sentence, coverage, date and indicator is SignalMesh's, untouched (`stress.py`
+  stress-box-v1, `StressBox.tsx`); the terminal computes only the age in whole days from the date. The four rules the
+  platform wrote, kept and tested one by one:
+  a. UNKNOWN is not NORMAL — grey, dashed, with the words "not measured"; never blank, never green.
+  b. The coverage is printed with the word — `display` exactly as sent.
+  c. The date is printed. Nothing blinks or sounds: it is daily data, not an intraday alarm.
+  d. No answer is not a word — a failed call, a 404, a name missing from the answer, or a word this terminal does not
+     know reads `STRESS: NO ANSWER`. The last word is not kept once a read has failed; nothing falls back to NORMAL.
+- Hover the box: SignalMesh's sentence, the module, the indicator that decided the word (SILVER reads the METALS word,
+  which gold's volatility alone can decide), every indicator with its value, rank, date and source, the ones not
+  measured and why, and when SignalMesh was read.
+- One request to SignalMesh for all instruments, at most once in 5 minutes, a failed one included; none when no terminal
+  page is open. `/api/terminal/stress`.
+- `SMT_STRESS` (`.env`): ON by default by Shyam's word. `false` = no box and SignalMesh is not asked.
+- **Display only.** Nothing in the terminal reads the word: not the plans, not the journal, not Telegram.
+
+### Outstanding issues
+- **Not seen against the real SignalMesh.** The box is built from the platform's own code (`services/stress_monitor.py`,
+  read on 9 Dec) and a fixture in that shape with invented values. The first words on the box (GOLD, EURUSD, BTC, US100)
+  are owed to the platform after the update, to compare with its page `/stress`.
+- The platform's own note: `as_of` of its volatility readings is one day too old until it ships a fix (the date the
+  daily bar opened). The box prints the date as sent.
+- The box sits in the line under the toolbar, which a narrow or full-screen chart hides. It is not in the Market Watch.
+- The terminal's names are sent as they are (GOLD, US100, BTC …). A name the platform maps to no module reads UNKNOWN.
+
 ## 2.31.1 — 2026-12-09
 
 Two things. Shyam, 8 Dec, with a picture of the chart's banner "NO NEW BAR for 11m — SILVER's newest 1-minute bar closed
@@ -43,8 +79,7 @@ terminal had no number to answer with, and reading its own code for one found tw
   5 minutes, 8 at a time (about 250–280 requests in a burst); the journal recorder reads each watched symbol's 15m bars
   once in 55 s and its 1h and 4h bars once in 290 s; the v18 recorder re-reads its chart bars every 2 minutes. Making the
   5-minute probe rarer would be a changed threshold — it needs Shyam's word and is not done.
-- The Stress Monitor box (platform 5.268, `/api/v1/market/stress`) is NOT built. Shyam's decision of 8 Dec gives the engine
-  to the platform and the box to the terminal; the platform asked that it is not shipped before 5.268 is on its box.
+- The Stress Monitor box followed in the next release, above.
 - Still open from 2.31.0: the memory verdict needs a second reading of the box some hours after the first.
 
 ## 2.31.0 — 2026-12-08

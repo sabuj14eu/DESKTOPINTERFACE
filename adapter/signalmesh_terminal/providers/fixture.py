@@ -325,6 +325,27 @@ class FixtureProvider:
                 "bid": c, "ask": c + wig * 0.05, "spread": wig * 0.05, "source": "FIXTURE live feed — not a market",
                 "candles": [{"time": t0, "open": o, "high": max(o, c) + wig * 0.2, "low": min(o, c) - wig * 0.2, "close": c, "forming": True}]}
 
+    def market_stress(self, symbols: list[str]) -> dict:
+        """stress.json holds the six modules in the platform's own shape; the `assets` list is built here the way
+        services/stress_monitor.answer builds it: one entry per asked name, in the asked order, UNKNOWN for a name
+        with no module. Fixture: not a market."""
+        self.stress_calls = getattr(self, "stress_calls", 0) + 1
+        if not (self.root / "stress.json").exists():
+            raise ProviderError("fixture has no /api/v1/market/stress", state="ERROR", status=404)
+        d = self._load("stress")
+        which = d.pop("_fixture_asset_module", {})
+        by = {m["module"]: m for m in d["modules"]}
+        unknown = d["words"]["UNKNOWN"]
+        d["assets"] = []
+        for raw in symbols:
+            m = by.get(which.get(raw.upper()))
+            d["assets"].append({"asked": raw.upper(), "stored_as": raw.upper(), "module": m["module"] if m else None,
+                                "word": m["word"] if m else "UNKNOWN", "text": m["text"] if m else unknown,
+                                "display": m["display"] if m else "UNKNOWN (no stress module is mapped to this name)",
+                                "coverage": m["coverage"] if m else None, "driver": m["driver"] if m else None, "as_of": m["as_of"] if m else None,
+                                "why": "" if m else "no stress module is mapped to this name — UNKNOWN, never Normal"})
+        return d
+
     def accounts(self, path: str):
         if not (self.root / "accounts.json").exists():
             raise ProviderError(f"fixture has no {path}", state="ERROR", status=404)

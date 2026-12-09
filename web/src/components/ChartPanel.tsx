@@ -19,6 +19,7 @@ import { GAP_ID, GAP_NOTE, GAP_STUDY, GapReport, buildGapShapes, type GapHistory
 import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import { staleSentence } from '../staleness';
+import StressBox from './StressBox';
 import type { Workspace } from '../workspace';
 
 interface Props {
@@ -617,6 +618,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
           {fcActive.map((d) => <span key={d.id} className="dashed" style={{ color: d.color }}>{d.short}</span>)}
           <span className="dim hide-s" style={{ marginLeft: 6 }}>{series ? `${series.count} bars loaded · source ${series.last_bar?.source || 'unstated'}` : ''}</span>
         </span>
+        <StressBox symbol={symbol} />
       </div>}
       <div className="chart-body">
         <div ref={host} />

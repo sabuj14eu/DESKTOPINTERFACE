@@ -61,6 +61,11 @@ class SignalMeshProvider:
     def snapshot(self, symbol: str) -> dict:
         return self._get("/api/v1/market/snapshot", {"symbol": symbol})
 
+    def market_stress(self, symbols: list[str]) -> dict:
+        """The Global Stress Monitor (platform 5.268): one word per market module and, for `symbols`, the word each name reads.
+        ONE request for all names — the platform asked for that, and for at most one request in 5 minutes (routes: the cache)."""
+        return self._get("/api/v1/market/stress", {"symbols": ",".join(symbols)})
+
     def desk(self, symbol: str) -> dict:
         return self._get("/api/v1/market/desk", {"symbol": symbol})
 

@@ -32,6 +32,7 @@ from . import fibplan
 from . import swingsetups
 from . import zigzag
 from . import strategies
+from . import stress as stress_box
 from . import limitplan
 from . import telegram as tg
 from . import gaps as gap_read
@@ -425,6 +426,23 @@ def _smc_bars(sym: str, tf: str) -> tuple[list[dict], str]:
     raw = _cached(f"candles:{sym}:{tf}:500", lambda: p.candles(sym, tf, 500))
     last = (raw.get("candles") or [{}])[-1]
     return smc_study.bars_from(raw), f"SignalMesh closed {tf} bars · per-candle source {last.get('source') or 'unstated'}"
+
+
+@router.get("/stress")
+def stress():
+    """stress-box-v1: SignalMesh's stress word for every instrument on the watch list — ONE upstream call for all of them, at
+    most once in 5 minutes (the platform's own request), a failure included. Off (SMT_STRESS) = nothing asked, nothing drawn."""
+    if not get_settings().stress:
+        return stress_box.off()
+
+    def fn():
+        syms = watch_symbols()[:stress_box.MAX_SYMBOLS]
+        at = _now()
+        try:
+            return stress_box.view(provider().market_stress(syms), syms, at)
+        except ProviderError as exc:
+            return stress_box.no_answer(syms, at, f"SignalMesh gave no stress answer: {exc}")
+    return _cached("stress", fn, ttl=stress_box.ASK_EVERY_S)
 
 
 @router.get("/smc")
