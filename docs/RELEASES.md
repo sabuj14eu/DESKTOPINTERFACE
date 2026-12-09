@@ -5,6 +5,91 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.32.0 — 2026-12-09
+
+The Stress Monitor box. Shyam's decision of 8 Dec: the platform makes the engine (stress-monitor-v1, platform 5.268,
+`GET /api/v1/market/stress` — on the platform's box since 9 Dec, its note of 11:35 UTC), the terminal draws the small box
+per instrument. Shyam, 9 Dec: "turn it on but not merge because platform maybe give more update".
+
+### Fixed bugs
+- None in this release. (2.31.1 below is carried by the same update.)
+
+### Changes
+- **A small box on the chart, in the line under the toolbar: `STRESS ELEVATED (1 of 3 indicators measured) · as of
+  2026-12-07 (2 d old)`.** Every word, sentence, coverage, date and indicator is SignalMesh's, untouched (`stress.py`
+  stress-box-v1, `StressBox.tsx`); the terminal computes only the age in whole days from the date. The four rules the
+  platform wrote, kept and tested one by one:
+  a. UNKNOWN is not NORMAL — grey, dashed, with the words "not measured"; never blank, never green.
+  b. The coverage is printed with the word — `display` exactly as sent.
+  c. The date is printed. Nothing blinks or sounds: it is daily data, not an intraday alarm.
+  d. No answer is not a word — a failed call, a 404, a name missing from the answer, or a word this terminal does not
+     know reads `STRESS: NO ANSWER`. The last word is not kept once a read has failed; nothing falls back to NORMAL.
+- Hover the box: SignalMesh's sentence, the module, the indicator that decided the word (SILVER reads the METALS word,
+  which gold's volatility alone can decide), every indicator with its value, rank, date and source, the ones not
+  measured and why, and when SignalMesh was read.
+- One request to SignalMesh for all instruments, at most once in 5 minutes, a failed one included; none when no terminal
+  page is open. `/api/terminal/stress`.
+- **A named asset lists only its own indicators** (platform 5.270, read on 9 Dec): GOLD and SILVER each read their own
+  word, so SILVER's box does not list gold's volatility. A descriptive reading (the gold / silver ratio) is shown apart
+  as "gives no word"; an AGING reading says so beside its date. An older answer without the key lists still reads.
+- **Market Watch, short view: `SOURCE UNSTATED` beside a symbol is now `SRC ?`** — Shyam, 9 Dec: "keep this word small
+  because make wide market watch". The full words and the reason are the hover text. BRIDGE, FIXTURE and NOT MT5 are as
+  they were; the detail view and the chart still print the full word.
+- `SMT_STRESS` (`.env`): ON by default by Shyam's word. `false` = no box and SignalMesh is not asked.
+- **Display only.** Nothing in the terminal reads the word: not the plans, not the journal, not Telegram.
+
+### Outstanding issues
+- **Not seen against the real SignalMesh.** The box is built from the platform's own code (`services/stress_monitor.py`
+  at 5.270, read on 9 Dec) and a fixture in that shape with invented values. The first words on the box (GOLD, EURUSD, BTC, US100)
+  are owed to the platform after the update, to compare with its page `/stress`.
+- The date on the box is the OLDEST reading behind the word (the platform's rule): oil's can be a week old while the
+  word is still given. The hover text says so.
+- One-minute bars are missing on the platform for 8 Dec 09:53–09:57 UTC (28 series) and 9 Dec 03:25–04:21 UTC until its
+  repair (not before 12 Dec). The terminal draws what is stored: a hole stays a hole, nothing is filled or joined.
+- The box sits in the line under the toolbar, which a narrow or full-screen chart hides. It is not in the Market Watch.
+- The terminal's names are sent as they are (GOLD, US100, BTC …). A name the platform maps to no module reads UNKNOWN.
+
+## 2.31.1 — 2026-12-09
+
+Two things. Shyam, 8 Dec, with a picture of the chart's banner "NO NEW BAR for 11m — SILVER's newest 1-minute bar closed
+21:59 UTC" taken at about 22:10 UTC: "please remove this because market close or weekend". And the platform window, the same
+evening: "since when do you ask candles about 5 a second; how many requests do you hold in flight to us at once" — the
+terminal had no number to answer with, and reading its own code for one found two faults.
+
+### Fixed bugs
+- **The NO NEW BAR banner spoke during an instrument's own nightly break.** SignalMesh's market clock knows the week only
+  (Friday 22:00 to Sunday 22:00 UTC), so silver's shut hour (22:00–23:00 UTC) read "open" and the banner appeared every
+  night. New display rule `usual-break-v1` (`breaks.py`): from the instrument's own stored 15m bars — when this same
+  quarter-hour has no bar on each of the last 3 trading days, it is the instrument's USUAL BREAK and the banner is silent.
+  One day with a bar there = NOT A BREAK. Fewer than 3 readable days = UNKNOWN, and UNKNOWN silences nothing. The pill and
+  the age number beside the chart are unchanged. Known limits, on purpose: a feed that fails at the same quarter-hour three
+  trading days running would look like a break; after a clock change the hour is learned three days late.
+- **A slow SignalMesh was asked MORE often, not less** (`cache.py`, in the code since the first version). An entry's
+  lifetime ran from the moment the read STARTED. An answer that took longer than its own lifetime (1.5 s for the forming
+  bar, 5 s and 10 s for the bars under it, 15 s by default) was stored already expired, so the next caller asked again at
+  once. It now runs from the moment the answer ARRIVED. Replayed in `test_cache.py`.
+- **Several callers of one expired key each asked SignalMesh.** Now one asks and the others take that answer, or that
+  error (`shared` in the cache numbers). No caller waits longer than 30 s for another's read, and a thread never waits for
+  itself (`wait_timeouts` should stay 0).
+- **The login check had the same timing fault** (`auth.py`): a failed check is remembered 5 s, counted from before the
+  check — with SignalMesh slow or down it was never remembered, and every request of the browser checked again.
+
+### Changes
+- **The terminal counts what it asks of SignalMesh** (`providers/meter.py`): requests a second over the last minute and the
+  last five, by route; in flight now and the most there were; answers slower than 5 s; requests with no answer. Read it in
+  `/api/terminal/health` → `adapter.upstream_requests`. It measures; it limits nothing.
+- `/api/terminal/candles` carries `usual_break` (rule, state, the quarter-hour, days read, days without a bar, why).
+
+### Outstanding issues
+- **Whether these faults are what the platform saw on 8 Dec is NOT KNOWN.** They are real and replayed in tests; the box
+  has not been measured. After the update, read `adapter.upstream_requests` twice and send the numbers to the platform.
+- What the code asks in a steady state, read not measured: the instrument list probes every symbol on 7 timeframes every
+  5 minutes, 8 at a time (about 250–280 requests in a burst); the journal recorder reads each watched symbol's 15m bars
+  once in 55 s and its 1h and 4h bars once in 290 s; the v18 recorder re-reads its chart bars every 2 minutes. Making the
+  5-minute probe rarer would be a changed threshold — it needs Shyam's word and is not done.
+- The Stress Monitor box followed in the next release, above.
+- Still open from 2.31.0: the memory verdict needs a second reading of the box some hours after the first.
+
 ## 2.31.0 — 2026-12-08
 
 Asked by Shyam on 8 Dec: "i want more message even 15m Smart Money special gold, silver" · "this Smart money should understand

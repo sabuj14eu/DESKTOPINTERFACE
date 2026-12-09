@@ -63,6 +63,11 @@ table.grid tr.row:hover td { background: rgba(255,255,255,.04); cursor: pointer;
 .chart-foot { padding: 5px 10px; border-top: 1px solid var(--line); background: var(--bg-2); font-size: 11px; display: flex; gap: 14px; flex-wrap: wrap; max-height: 62px; overflow: auto; }
 .chart-sub { display: flex; justify-content: space-between; gap: 10px; padding: 3px 10px; border-bottom: 1px solid var(--line); background: var(--bg-2); font-size: 11px; flex-wrap: wrap; }
 .chart-sub .ohlc b { color: var(--text); }
+/* stress-box-v1: SignalMesh's stress word of the instrument. Still on purpose (no animation): daily data, not an alarm. UNKNOWN and NO ANSWER have looks of their own. */
+.stress-box { display: inline-block; padding: 0 7px; border-radius: 4px; border: 1px solid currentColor; font-size: 10.5px; line-height: 16px; white-space: nowrap; cursor: help; }
+.stress-box.normal { color: #4ade80; background: rgba(34,197,94,.10); } .stress-box.elevated { color: #fbbf24; background: rgba(245,158,11,.12); } .stress-box.critical { color: #fb7185; background: rgba(244,63,94,.14); }
+.stress-box.unknown { color: #94a3b8; background: rgba(131,146,168,.10); border-style: dashed; } .stress-box.noanswer { color: #94a3b8; background: transparent; border-style: dotted; font-weight: 700; }
+.stress-box .stress-date { color: var(--muted, #8392a8); }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; }
 .legend span::before { content: ''; display: inline-block; width: 14px; border-top: 2px solid currentColor; margin-right: 5px; vertical-align: middle; }
 .legend .dashed::before { border-top-style: dashed; } .legend .arrow::before, .legend .dim::before { display: none; }

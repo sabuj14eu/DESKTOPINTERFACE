@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     # timeframes ADDED for named instruments on top of the list above: module:SYMBOL:tf+tf (Shyam, 8 Dec 2026: "more message even 15m
     # Smart Money, special gold, silver"). A part that does not parse adds nothing.
     telegram_journal_symbol_timeframes: str = "smc-ob:GOLD:15m,smc-ob:SILVER:15m"
+    # The Stress Monitor box (stress.py, platform 5.268). ON by Shyam's word of 9 Dec 2026 ("turn it on"). false = no box and SignalMesh is not asked.
+    stress: bool = True
 
     env: str = "development"
     cors_origins: str = ""

@@ -58,6 +58,13 @@ describe('market watch short view', () => {
     expect(screen.queryByTestId('src-OIL')).toBeNull();
   });
 
+  it('a source that is not stated is a SHORT word in the row, with the full words on hover (it made the list wide)', () => {
+    show([{ ...base, symbol: 'US10Y', source_kind: 'unstated', source_warning: 'the platform sent no source for this bar' }]);
+    const tag = screen.getByTestId('src-US10Y');
+    expect(tag.textContent).toBe('SRC ?');
+    expect(tag.getAttribute('title')).toBe('SOURCE UNSTATED — the platform sent no source for this bar');
+  });
+
   it('detail brings every sentence back, and the choice is remembered', () => {
     const first = show([closed]);
     fireEvent.click(screen.getByTestId('watch-density'));

@@ -19,6 +19,7 @@ import { GAP_ID, GAP_NOTE, GAP_STUDY, GapReport, buildGapShapes, type GapHistory
 import { V18Primitive, V18_ID, V18_NAME, V18_NOTE, type V18Data } from '../v18';
 import { fmtAge, fmtHM, fmtTs, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import { staleSentence } from '../staleness';
+import StressBox from './StressBox';
 import type { Workspace } from '../workspace';
 
 interface Props {
@@ -522,7 +523,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const priceNow = priceNowOf(decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null);
   const lb = series?.last_bar;
   // NO NEW BAR, in words on the chart (staleness.ts): two witnesses, this chart's newest bar and the instrument's newest 1-minute bar
-  const stale = staleSentence(symbol, tf, lb, f?.state, decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null);
+  const stale = staleSentence(symbol, tf, lb, f?.state, decision && decision.symbol === symbol ? decision.price?.last_closed_1m : null, series?.symbol === symbol ? series.usual_break : null);
   const dec = series?.decimals ?? decision?.decimals ?? 2;
   const h = hover;
   const span = TF_SEC[tf] ?? 900;
@@ -617,6 +618,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
           {fcActive.map((d) => <span key={d.id} className="dashed" style={{ color: d.color }}>{d.short}</span>)}
           <span className="dim hide-s" style={{ marginLeft: 6 }}>{series ? `${series.count} bars loaded · source ${series.last_bar?.source || 'unstated'}` : ''}</span>
         </span>
+        <StressBox symbol={symbol} />
       </div>}
       <div className="chart-body">
         <div ref={host} />

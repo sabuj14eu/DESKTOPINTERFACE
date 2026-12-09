@@ -63,3 +63,72 @@ def test_stats_separate_held_from_live():
     clk.t += 20
     s = c.stats()
     assert s["entries"] == 2 and s["live"] == 1                                     # "a" is over but no write has swept it yet
+
+
+# ---------------------------------------------------------------- 9 Dec 2026: a SLOW upstream must not be asked more often
+def test_a_slow_answer_is_kept_for_its_whole_lifetime():
+    """The read takes 20 s and the entry is good for 15 s. Timed from the question it was stored already expired and
+    every caller asked again; timed from the answer the next caller within 15 s is served from the store."""
+    clk = Clock(); c = TTLCache(15.0, clock=clk); calls = []
+
+    def slow():
+        calls.append(1); clk.t += 20.0; return len(calls)
+    assert c.get_or_compute("candles:GOLD:15m:300", slow) == 1
+    clk.t += 10.0
+    assert c.get_or_compute("candles:GOLD:15m:300", slow) == 1 and len(calls) == 1      # still the stored answer
+    clk.t += 6.0
+    assert c.get_or_compute("candles:GOLD:15m:300", slow) == 2 and len(calls) == 2      # 16 s after it ARRIVED: asked again
+
+
+def test_callers_that_arrive_together_share_one_read():
+    import threading
+    c = TTLCache(15.0); calls = []; go = threading.Event(); started = threading.Event(); got = []
+
+    def slow():
+        calls.append(1); started.set(); go.wait(5); return "bars"
+    ts = [threading.Thread(target=lambda: got.append(c.get_or_compute("k", slow))) for _ in range(8)]
+    ts[0].start(); assert started.wait(5)
+    for t in ts[1:]: t.start()
+    for _ in range(200):                                 # until the seven others are waiting on the first one's read
+        if c.stats()["in_flight"] == 1 and sum(t.is_alive() for t in ts) == 8: break
+    import time as _t; _t.sleep(0.2)
+    go.set()
+    for t in ts: t.join(5)
+    assert got == ["bars"] * 8 and len(calls) == 1, (got, len(calls))
+    s = c.stats()
+    assert s["misses"] == 1 and s["shared"] == 7 and s["in_flight"] == 0 and s["wait_timeouts"] == 0
+
+
+def test_an_error_is_shared_too_and_is_not_remembered():
+    import threading
+    c = TTLCache(15.0); calls = []; go = threading.Event(); started = threading.Event(); seen = []
+
+    def down():
+        calls.append(1); started.set(); go.wait(5); raise RuntimeError("SignalMesh unreachable")
+
+    def one():
+        try: c.get_or_compute("k", down)
+        except RuntimeError as e: seen.append(str(e))
+    ts = [threading.Thread(target=one) for _ in range(4)]
+    ts[0].start(); assert started.wait(5)
+    for t in ts[1:]: t.start()
+    import time as _t; _t.sleep(0.2)
+    go.set()
+    for t in ts: t.join(5)
+    assert seen == ["SignalMesh unreachable"] * 4 and len(calls) == 1
+    assert c.stats()["entries"] == 0 and c.stats()["in_flight"] == 0          # nothing stored: the next caller asks again
+    assert c.get_or_compute("k", lambda: "back") == "back"
+
+
+def test_no_caller_waits_for_ever_and_a_thread_never_waits_for_itself():
+    import threading
+    c = TTLCache(15.0); c.wait_s = 0.2; go = threading.Event(); started = threading.Event(); got = []
+
+    def stuck():
+        started.set(); go.wait(5); return "late"
+    t = threading.Thread(target=lambda: got.append(c.get_or_compute("k", stuck))); t.start(); assert started.wait(5)
+    assert c.get_or_compute("k", lambda: "mine") == "mine"                    # waited 0.2 s, then read itself
+    assert c.stats()["wait_timeouts"] == 1
+    go.set(); t.join(5); assert got == ["late"]
+    # the same key asked again from inside its own read is computed, not waited for
+    assert c.get_or_compute("outer", lambda: c.get_or_compute("outer", lambda: "inner")) == "inner"

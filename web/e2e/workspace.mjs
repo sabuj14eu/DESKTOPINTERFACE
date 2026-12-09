@@ -31,6 +31,10 @@ console.log('== version identification ==');
 const hb = (await api('/api/terminal/health')).build;
 check('toolbar shows the running version', (await pg.getByTestId('version').innerText()) === `V${hb.version}`, await pg.getByTestId('version').innerText());
 check('toolbar shows the environment', (await pg.getByTestId('environment').innerText()) === hb.environment, hb.environment);
+// stress-box-v1 (9 Dec 2026): SignalMesh's stress word of the instrument on the chart — the word WITH its coverage, the date, no movement
+{ const sb = pg.getByTestId('stress-box'); await sb.waitFor({ timeout: 15000 }); const t = (await sb.innerText()).replace(/\s+/g, ' ');
+  check('the Stress Monitor box prints the word with its coverage and the date', /STRESS (NORMAL|ELEVATED|CRITICAL|UNKNOWN) \(\d+ of \d+ indicators measured\)/.test(t) && /as of \d{4}-\d{2}-\d{2} \(\d+ d old\)/.test(t), t);
+  check('the stress box is still (daily data, not an alarm) and its tooltip says display only', await sb.evaluate((e) => getComputedStyle(e).animationName === 'none' && /not a signal/.test(e.getAttribute('title') || ''))); }
 check('toolbar shows build number and git commit of the server build', (await pg.getByTestId('build-commit').innerText()).includes(hb.commit), await pg.getByTestId('build-commit').innerText());
 check('fixture data is named in the toolbar when it is fixtures', hb.data !== 'TEST FIXTURES' || (await pg.getByTestId('data-kind').innerText()) === 'TEST FIXTURES');
 check('the page in the browser is the same build as the server', !(await pg.getByTestId('version-badge').innerText()).includes('RELOAD'));

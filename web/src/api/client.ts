@@ -50,6 +50,7 @@ export const api = {
   performance: () => call<{ as_of: string; stats: Record<string, unknown>; portfolio: Record<string, unknown>; ea_performance: Record<string, unknown>; evidence_law: string; senders?: import('../components/SenderCards').SenderCards }>('/api/terminal/performance'),
   news: (symbol: string) => call<Record<string, unknown>>(`/api/terminal/news?symbol=${encodeURIComponent(symbol)}`),
   calendar: (symbol: string) => call<import('../events').CalendarData>(`/api/terminal/calendar?symbol=${encodeURIComponent(symbol)}`),
+  stress: () => call<import('./types').StressData>('/api/terminal/stress'),
   gaps: () => call<{ as_of: string; rule: string; kind: string; method: string; rows: GapRow[] }>('/api/terminal/gaps'),
   gapHistory: (symbol: string) => call<import('../gapStudy').GapHistory>(`/api/terminal/gaps/history?symbol=${encodeURIComponent(symbol)}`),
   sources: () => call<Record<string, unknown>>('/api/terminal/sources'),

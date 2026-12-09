@@ -66,6 +66,8 @@ export const fmtHM = (iso: string | null | undefined) => {
 };
 export const sourceTone = (kind: string | undefined) => (kind === 'mt5_reporter' ? 'good' : kind === 'bridge' ? 'warn' : 'bad');
 export const sourceWord = (kind: string | undefined) => (kind === 'mt5_reporter' ? 'MT5 REPORTER' : kind === 'fixture' ? 'FIXTURE' : kind === 'bridge' ? 'BRIDGE' : kind === 'unstated' ? 'SOURCE UNSTATED' : 'NOT MT5');
+/** The same fact in a few letters, for a narrow column (Market Watch short view). The full word stays in the hover text of the cell. */
+export const sourceShort = (kind: string | undefined) => (kind === 'mt5_reporter' ? 'MT5' : kind === 'fixture' ? 'FIXTURE' : kind === 'bridge' ? 'BRIDGE' : kind === 'unstated' ? 'SRC ?' : 'NOT MT5');
 
 // MT5-style timeframe names for the toolbar; the API keeps SignalMesh's own (1m … 1d)
 export const TF_LABEL: Record<string, string> = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '30m': 'M30', '1h': 'H1', '4h': 'H4', '1d': 'D1' };
