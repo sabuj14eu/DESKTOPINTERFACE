@@ -1,0 +1,119 @@
+{
+ "rule": "macro-readings-v1",
+ "as_of": "2026-12-09T15:06:00+00:00",
+ "authority": "display only \u2014 FIXTURE in the shape of platform 5.271's macro_readings(); the values are not a market",
+ "rows": [
+  {
+   "symbol": "DXY",
+   "bias": {
+    "state": "LIVE",
+    "trend": "neutral",
+    "stamp": "2026-12-09T15:00:00+00:00",
+    "age_h": 0.1,
+    "limit_h": 26,
+    "why": "",
+    "clock": "the sender's own as_of, on the market clock"
+   },
+   "official": null,
+   "own_bars": {
+    "tf": "15m",
+    "state": "LIVE",
+    "newest_bar": "2026-12-09T14:45:00+00:00",
+    "age_min": 20,
+    "limit_min": 45,
+    "source": "FIXTURE",
+    "why": ""
+   },
+   "witness": {
+    "word": "AGREE",
+    "why": "the bias stamp is fresh and the platform's own bars are arriving"
+   }
+  },
+  {
+   "symbol": "US10Y",
+   "bias": {
+    "state": "STALE",
+    "trend": null,
+    "stamp": "2026-12-07T22:00:09+00:00",
+    "age_h": 41.1,
+    "limit_h": 26,
+    "why": "the stamp is 41.1 h old on the market clock, past the 26 h limit: the trend is INVALID and not shown",
+    "clock": "the sender's own as_of, on the market clock"
+   },
+   "official": {
+    "series": "DGS10",
+    "name": "10-year Treasury yield, constant maturity, daily (FRED DGS10)",
+    "unit": "percent",
+    "source": "FRED",
+    "state": "MEASURED",
+    "value": 5.01,
+    "as_of": "2026-12-07",
+    "previous": 4.98,
+    "previous_as_of": "2026-12-04",
+    "change": 0.03,
+    "age_days": 2,
+    "limit_days": 7,
+    "freshness": "AGING",
+    "meaning": "an official daily close, published the next business day: not a live quote, and no trend is derived from it",
+    "why": ""
+   },
+   "own_bars": {
+    "tf": "15m",
+    "state": "STALE",
+    "newest_bar": "2026-08-27T20:45:00+00:00",
+    "age_min": 148000,
+    "limit_min": 45,
+    "source": "FIXTURE",
+    "why": "the newest closed bar opened 148000 min ago on the market clock (limit 45)"
+   },
+   "witness": {
+    "word": "NOT_COMPARED",
+    "why": "there is no live bias stamp to test"
+   }
+  },
+  {
+   "symbol": "VIX",
+   "bias": {
+    "state": "NO_ROW",
+    "trend": null,
+    "stamp": null,
+    "age_h": null,
+    "limit_h": 26,
+    "why": "no bias row is stored for VIX",
+    "clock": "the sender's own as_of, on the market clock"
+   },
+   "official": {
+    "series": "VIXCLS",
+    "name": "VIX, daily close (FRED VIXCLS)",
+    "unit": "index points",
+    "source": "FRED",
+    "state": "MEASURED",
+    "value": 23.26,
+    "as_of": "2026-12-07",
+    "previous": 22.9,
+    "previous_as_of": "2026-12-04",
+    "change": 0.36,
+    "age_days": 2,
+    "limit_days": 7,
+    "freshness": "AGING",
+    "meaning": "an official daily close, published the next business day: not a live quote, and no trend is derived from it",
+    "why": ""
+   },
+   "own_bars": {
+    "tf": "15m",
+    "state": "LIVE",
+    "newest_bar": "2026-12-09T14:45:00+00:00",
+    "age_min": 20,
+    "limit_min": 45,
+    "source": "FIXTURE",
+    "why": ""
+   },
+   "witness": {
+    "word": "NOT_COMPARED",
+    "why": "there is no live bias stamp to test"
+   }
+  }
+ ],
+ "bias_live": 1,
+ "bias_of": 3
+}

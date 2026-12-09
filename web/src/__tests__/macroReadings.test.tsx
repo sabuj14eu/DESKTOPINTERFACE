@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MacroReadingsData, MacroRow } from '../api/types';
 import { MACRO_NO_ANSWER, MacroReadingsView } from '../components/MacroReadings';
-import raw from '../../../adapter/tests/fixtures/macro_readings.json';
+import raw from './macroReadingsFixture.json';      // a copy of adapter/tests/fixtures/macro_readings.json: the web image is built without the adapter folder
 
 afterEach(cleanup);
 const data = (rows: MacroRow[] = raw.rows as unknown as MacroRow[], over: Partial<MacroReadingsData> = {}): MacroReadingsData => ({ rule: 'macro-box-v1', state: 'ANSWERED', why: '', asked_at: '2026-12-09T15:06:30+00:00',
