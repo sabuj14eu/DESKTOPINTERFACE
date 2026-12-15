@@ -8,6 +8,18 @@ export const fmtTs = (iso: string | null | undefined) => {
   if (Number.isNaN(d.getTime())) return iso;
   return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 };
+/** How many of something a feed reports, when the feed may send the COUNT (a number) or the rows themselves (a list).
+ *  Anything else is not a count: null, never 0. (The platform's macro scorecard sends `usd_rows` as a number.) */
+export const countOf = (v: unknown): number | null =>
+  (typeof v === 'number' && Number.isFinite(v) ? v : Array.isArray(v) ? v.length : null);
+/** The age of a stated time in plain words ("118 d old"); null when the time is missing, unreadable or in the future. */
+export const oldWord = (iso: string | null | undefined, nowMs: number = Date.now()): string | null => {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t) || t > nowMs) return null;
+  const min = (nowMs - t) / 60000;
+  return min < 90 ? `${Math.round(min)} min old` : min < 48 * 60 ? `${Math.round(min / 60)} h old` : `${Math.round(min / 1440)} d old`;
+};
 export const fmtAge = (min: number | null | undefined) => {
   if (min === null || min === undefined) return '—';
   if (min < 1) return `${Math.round(min * 60)}s`;

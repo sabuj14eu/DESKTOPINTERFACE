@@ -376,6 +376,25 @@ check('it shows the seven steps with the adapter\'s own words, or says why it ca
 check('nothing in the limit checklist can be pressed: no order button, no ticket', (await pg.locator('[data-testid=limit-checklist] button, [data-testid=limit-checklist] input, [data-testid=limit-checklist] a').count()) === 0);
 await shot(pg, '06k-limit-checklist');
 
+console.log('== evidence report (terminal read: twenty questions from what the studies already say, not a signal) ==');
+const erd = await api(`/api/terminal/evidence-report?symbol=${lcs}`);
+await pg.getByRole('tab', { name: /Evidence Report/ }).click(); await pg.getByTestId('evidence-report').waitFor();
+const ert = await pg.getByTestId('evidence-report').innerText();
+check('the evidence report is labelled a terminal read and not a signal', ert.includes('NOT A SIGNAL') && ert.includes('In plain words') && (await pg.getByTestId('evidence-report').getAttribute('data-symbol')) === lcs);
+check('it shows the twenty sections in order, each with at least one row', erd.sections.length === 20 && (await pg.locator('[data-testid^=er-section-]').count()) === 20
+  && (await pg.locator('[data-testid^=er-section-]').evaluateAll((els) => els.every((e, i) => e.getAttribute('data-testid') === `er-section-${i + 1}` && e.querySelectorAll('tbody tr').length > 0))));
+const erRows = erd.sections.reduce((n, s) => n + s.rows.length, 0);
+check('every row of the adapter is on screen with its own state', (await pg.locator('[data-testid=evidence-report] tr[data-state]').count()) === erRows
+  && JSON.stringify(await pg.locator('[data-testid=evidence-report] tr[data-state]').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')))) === JSON.stringify(erd.sections.flatMap((s) => s.rows.map((r) => r.state))), `${erRows} rows`);
+const erRow = (n, label) => erd.sections.find((x) => x.n === n).rows.find((r) => r.label === label);
+check('a third target and a live spread read NO SOURCE, on screen as in the adapter; no score is made', erRow(20, 'TP3').state === 'NO SOURCE' && erRow(14, 'current spread').state === 'NO SOURCE'
+  && (await pg.locator('[data-testid=er-section-20] tr[data-state="NO SOURCE"]').count()) >= 1 && (await pg.locator('[data-testid=er-section-14] tr[data-state="NO SOURCE"]').count()) >= 1
+  && !('score' in erd) && erd.not_included.some((t) => t.startsWith('a score')) && (await pg.getByTestId('er-not-included').innerText()).includes('a score'));
+check('the only thing that can be pressed is "copy": no order button, no ticket, no link', (await pg.locator('[data-testid=evidence-report] button').count()) === 1 && (await pg.locator('[data-testid=evidence-report] input, [data-testid=evidence-report] a').count()) === 0);
+const erText = (await pg.getByTestId('er-text').textContent()).split('\n');
+check('the plain text for pasting is the adapter\'s own (its first line carries the time of the read)', erText[0].startsWith(`EVIDENCE REPORT — ${lcs} — read `) && erText.slice(1).join('\n') === erd.text.split('\n').slice(1).join('\n'), `${erText.length} lines`);
+await shot(pg, '06l-evidence-report');
+
 console.log('== forecasting studies in the indicators menu (terminal studies, display only) ==');
 await pg.evaluate(() => { const w = JSON.parse(localStorage.getItem('smt_workspace_v2') || '{}'); w.full = false; if (w.bottom) w.bottom.open = false; w.indicators = []; localStorage.setItem('smt_workspace_v2', JSON.stringify(w)); });
 await pg.reload({ waitUntil: 'networkidle' }); await ready(pg);

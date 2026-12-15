@@ -78,6 +78,11 @@ await p.click('[data-testid=events-see-all]'); await p.waitForSelector('[data-te
 const tab = await p.$eval('.tabs button.on', (e) => e.textContent);
 const table = await p.innerText('[data-testid=events-table]');
 ok(tab.startsWith('News & Events'), `"See all economic events" opens the News & Events tab (${tab})`);
+// the macro scorecard's USD row count is a NUMBER on the platform; the line printed nothing before "USD rows" (read by the platform window, 10 Dec 2026)
+await p.waitForSelector('[data-testid=scorecard-usd-rows]', { timeout: 15000 }).catch(() => {});
+const usdRows = await p.$eval('[data-testid=scorecard-usd-rows]', (e) => e.textContent).catch(() => null);
+const sentRows = (await (await fetch(`${BASE}/api/terminal/news?symbol=GOLD`)).json()).macro?.usd_rows;
+ok(typeof sentRows === 'number' && usdRows === String(sentRows), `the macro scorecard line prints the platform's own count of USD rows (${usdRows} on screen, ${sentRows} sent)`);
 ok(table.includes('FRESH') && table.includes('FIXTURE') && /time \(utc\)/i.test(table) && /for gold\?/i.test(table), 'the table sits under the calendar\'s freshness line, times in UTC');
 const rows = await p.$$eval('[data-testid=events-table-row]', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' ')));
 const want = api.events.filter((e) => e.minutes_to >= -24 * 60 && e.minutes_to <= 7 * 24 * 60).length;

@@ -73,6 +73,7 @@ export const api = {
   v18Signals: (symbol: string, engine = '', limit = 50) => call<import('../v18').V18Record>(`/api/terminal/v18/signals?symbol=${encodeURIComponent(symbol)}&limit=${limit}${engine ? `&engine=${encodeURIComponent(engine)}` : ''}`),
   journal: () => call<import('../components/JournalTab').JournalView>('/api/terminal/journal?limit=300'),
   system: () => call<Record<string, unknown>>('/api/terminal/system'),
+  evidenceReport: (symbol: string) => call<import('../components/EvidenceReportTab').EvidenceReport>(`/api/terminal/evidence-report?symbol=${encodeURIComponent(symbol)}`),
   limitChecklist: (symbol: string) => call<import('../components/LimitChecklistTab').LimitChecklist>(`/api/terminal/limit-checklist?symbol=${encodeURIComponent(symbol)}`),
   outlook: (symbol: string) => call<import('../outlook').MarketOutlook>(`/api/terminal/outlook?symbol=${encodeURIComponent(symbol)}`),
   callLedger: () => call<import('../outlook').CallLedger>('/api/terminal/call-ledger'),

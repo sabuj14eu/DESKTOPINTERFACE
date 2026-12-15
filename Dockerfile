@@ -29,7 +29,10 @@ COPY --from=meta /build.json /build/build.json
 RUN npm run build
 
 FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# MALLOC_ARENA_MAX (15 Dec 2026): the adapter answers on a pool of threads; glibc gives each thread its own arena and keeps
+# freed pages in it. Read on the box after 147 hours: 962 MiB held, 1167 at the peak, with a flat cache. A TRIAL, not a proven
+# cure: /health's memory block now carries python_blocks, and two readings hours apart say which kind of growth it is.
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
 WORKDIR /srv/terminal
 COPY adapter/requirements.txt ./adapter/requirements.txt
 RUN pip install --no-cache-dir -r adapter/requirements.txt

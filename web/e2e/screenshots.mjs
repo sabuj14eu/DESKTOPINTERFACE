@@ -46,6 +46,8 @@ for (const [n, tab, what] of [['03-account-information', 'Account Information', 
   ['05-trade-history', 'Trade History', 'Trade History (broker trades)'], ['06-open-positions', 'Open Positions', 'Open Positions (broker)'], ['07-pending-orders', 'Pending Orders', 'Pending Orders (broker)']]) {
   await pg.getByRole('tab', { name: new RegExp('^' + tab) }).click(); await pg.waitForTimeout(1500); await shot(pg, n, what);
 }
+await pg.getByRole('tab', { name: /^Evidence Report/ }).click(); await pg.getByTestId('evidence-report').waitFor(); await pg.waitForTimeout(800);
+await shot(pg, '07b-evidence-report', 'Evidence Report (terminal read: twenty questions answered from the existing studies, not a signal)');
 await pg.getByRole('tab', { name: /^Forecast Journal/ }).click(); await pg.getByTestId('journal').waitFor(); await pg.waitForTimeout(1500);
 await shot(pg, '12-forecast-journal', 'Forecast Journal (terminal study: the record, hit rates with sample size)');
 await pg.locator('[data-testid=journal-method] summary').click(); await pg.waitForTimeout(400);
