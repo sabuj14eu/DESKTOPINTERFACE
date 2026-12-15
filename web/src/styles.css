@@ -421,3 +421,7 @@ button.ev-mark.imp-high, button.ev-mark.imp-medium, button.ev-mark.imp-low, butt
 .macro-readings .mr-sym { display: inline-block; min-width: 44px; }
 .macro-readings .mr-k { color: var(--muted, #8392a8); font-size: 10px; text-transform: uppercase; letter-spacing: .03em; }
 .macro-readings .mr-sep { color: var(--line); margin: 0 5px; }
+/* evidence report: one row per fact; the first cell says how sure the row is, never a direction */
+.er-grid td { vertical-align: top; } .er-state { white-space: nowrap; font-size: 10px; font-weight: 700; letter-spacing: .03em; width: 96px; }
+.er-label { white-space: nowrap; width: 150px; } .er-when { width: 190px; font-size: 10.5px; } .er-note { font-size: 10.5px; font-weight: 400; white-space: normal; }
+.er-text { white-space: pre-wrap; font-size: 11px; max-height: 320px; overflow: auto; user-select: all; }

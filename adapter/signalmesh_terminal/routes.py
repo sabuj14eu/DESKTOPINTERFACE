@@ -29,6 +29,7 @@ from . import recorder as rec
 from . import smc as smc_study
 from . import studies as pattern_studies
 from . import chartread
+from . import evidence_report as evidence
 from . import fibplan
 from . import swingsetups
 from . import zigzag
@@ -482,6 +483,29 @@ def smc(symbol: str, tf: str = "15m"):
     return out
 
 
+def _studies_core(sym: str, tf: str) -> tuple[dict, list[dict], dict]:
+    """The studies of one timeframe, each under its own cache key: (the raw candle answer, the closed bars, the studies).
+    Shared by /studies and the evidence report, so a report asks for nothing a chart has not already made. Raises ProviderError."""
+    p = provider()
+    raw = _cached(f"candles:{sym}:{tf}:500", lambda: p.candles(sym, tf, 500))
+    bars = pattern_studies.bars_from(raw)
+    day_start = None
+    if bars and tf != "1d" and "1d" in _stored_tfs(sym):
+        daily = smc_study.bars_from(_cached(f"candles:{sym}:1d:60", lambda: p.candles(sym, "1d", 60), ttl=300))
+        if daily:
+            k = (bars[-1]["t"] - daily[-1]["t"]) // 86400
+            day_start = daily[-1]["t"] + k * 86400 if 1 <= k <= 4 else None
+    last = (raw.get("candles") or [{}])[-1]
+    source = f"SignalMesh closed {tf} bars · per-candle source {last.get('source') or 'unstated'} · volume = MT5 tick volume"
+    key = f"studies:{sym}:{tf}:{bars[-1]['t'] if bars else 0}:{len(bars)}:{day_start}"
+    out = dict(_cached(key, lambda: pattern_studies.analyse(sym, tf, bars, source, day_start), ttl=600))     # changes only when a bar closes
+    # swing-setups-v1: a separate versioned study, added as its own key; pattern-studies-v1 is unchanged
+    out["swing"] = _cached(f"swing:{key}", lambda: swingsetups.analyse(sym, tf, bars), ttl=600)
+    out["zigzag"] = _cached(f"zigzag:{key}", lambda: zigzag.analyse(sym, tf, bars), ttl=600)       # zigzag-v2, its own key
+    out["strategies"] = _cached(f"strategies:{key}", lambda: _strategies(sym, tf, bars), ttl=600)   # the strategies, each its own version
+    return raw, bars, out
+
+
 @router.get("/studies")
 def studies(symbol: str, tf: str = "15m"):
     """PATTERN STUDIES (pattern-studies-v1) — Fibonacci extension, anchored VWAP, Wolfe wave, Elliott
@@ -491,26 +515,10 @@ def studies(symbol: str, tf: str = "15m"):
     sym, tf = symbol.strip().upper(), tf.strip().lower()
     if tf not in pattern_studies.STUDY_TFS:
         raise HTTPException(400, f"tf must be one of {', '.join(pattern_studies.STUDY_TFS)}")
-    p = provider()
     try:
-        raw = _cached(f"candles:{sym}:{tf}:500", lambda: p.candles(sym, tf, 500))
-        bars = pattern_studies.bars_from(raw)
-        day_start = None
-        if bars and tf != "1d" and "1d" in _stored_tfs(sym):
-            daily = smc_study.bars_from(_cached(f"candles:{sym}:1d:60", lambda: p.candles(sym, "1d", 60), ttl=300))
-            if daily:
-                k = (bars[-1]["t"] - daily[-1]["t"]) // 86400
-                day_start = daily[-1]["t"] + k * 86400 if 1 <= k <= 4 else None
+        raw, bars, out = _studies_core(sym, tf)
     except ProviderError as exc:
         raise _err(exc)
-    last = (raw.get("candles") or [{}])[-1]
-    source = f"SignalMesh closed {tf} bars · per-candle source {last.get('source') or 'unstated'} · volume = MT5 tick volume"
-    key = f"studies:{sym}:{tf}:{bars[-1]['t'] if bars else 0}:{len(bars)}:{day_start}"
-    out = dict(_cached(key, lambda: pattern_studies.analyse(sym, tf, bars, source, day_start), ttl=600))     # changes only when a bar closes
-    # swing-setups-v1: a separate versioned study, added as its own key; pattern-studies-v1 is unchanged
-    out["swing"] = _cached(f"swing:{key}", lambda: swingsetups.analyse(sym, tf, bars), ttl=600)
-    out["zigzag"] = _cached(f"zigzag:{key}", lambda: zigzag.analyse(sym, tf, bars), ttl=600)       # zigzag-v2, its own key
-    out["strategies"] = _cached(f"strategies:{key}", lambda: _strategies(sym, tf, bars), ttl=600)   # the strategies, each its own version
     out["decimals"] = decimals_for(sym, bars[-1]["c"] if bars else None)
     j = journal()
     current = {m.name: m.method_version for m in (pattern_studies.WolfeModule, pattern_studies.ElliottModule, swingsetups.SwingSetupModule, zigzag.ZigZagPullbackModule, fibplan.FibPlanModule)}
@@ -588,6 +596,104 @@ def chart_read(symbol: str, tf: str = "15m"):
     fr = raw.get("freshness") or {}
     out["freshness"] = {"state": shown_state(raw), "age_min": fr.get("age_min"), "limit_min": fr.get("limit_min"), "note": str(fr.get("note") or "")}
     return out
+
+
+def _open_plans(st: dict) -> list[dict]:
+    """The plans the existing plan-making studies of one timeframe hold OPEN right now (zigzag-v2, fib-plan-v1, the five
+    strategies), each under its own version. A finished, skipped or already-passed plan is left out; nothing is made here."""
+    rows = []
+
+    def add(x: dict, version) -> None:
+        if not isinstance(x, dict) or x.get("skip") or x.get("passed") or x.get("done") is not False:
+            return
+        entry = x.get("entry") if x.get("entry") is not None else (x.get("made_price") if x.get("entry_mode") == "at_close" else None)
+        zone = x.get("zone_low") is not None and x.get("zone_high") is not None
+        if any(x.get(k) is None for k in ("sl", "tp1", "tp2")) or (entry is None and not zone):
+            return
+        rows.append({"version": str(version or "unnamed study"), "name": str(x.get("name") or ""), "word": str(x.get("word") or x.get("side") or ""),
+                     "entry": entry, "zone_low": x.get("zone_low"), "zone_high": x.get("zone_high"), "sl": x["sl"], "tp1": x["tp1"], "tp2": x["tp2"],
+                     "status": str(x.get("status") or ""), "made_bar": x.get("made_bar")})
+    z, f = st.get("zigzag") or {}, st.get("fib") or {}
+    for x in z.get("plans") or []:
+        add(x, z.get("method_version"))
+    for x in (f.get("plans") or []) if isinstance(f, dict) else []:
+        add(x, f.get("method_version"))
+    for s in (st.get("strategies") or {}).values():
+        for x in (s.get("plans") or []) if isinstance(s, dict) else []:
+            add(x, s.get("method_version"))
+    return rows
+
+
+@router.get("/evidence-report")
+def evidence_report_view(symbol: str):
+    """EVIDENCE REPORT (evidence-report-v1) — the adviser's twenty questions about one instrument, answered from what the
+    terminal's existing studies and SignalMesh already say. An analytical read: not a signal, not recorded, never an engine
+    input, no order. Reading this route writes nothing. A part that cannot be read is a NOT AVAILABLE row, never a guess."""
+    sym = symbol.strip().upper()
+    p = provider()
+    stored = _stored_tfs(sym)
+    first_error: ProviderError | None = None
+    smc_by_tf: dict = {}
+    for t in evidence.STRUCTURE_TFS:
+        if (t == "1w" and "1d" not in stored) or (t != "1w" and t not in stored):
+            smc_by_tf[t] = None
+            continue
+        try:
+            b2, src = _smc_bars(sym, t)
+            smc_by_tf[t] = _cached(f"smc:{sym}:{t}:{b2[-1]['t'] if b2 else 0}:{len(b2)}", lambda b2=b2, src=src, t=t: smc_study.analyse(sym, t, b2, src), ttl=600)
+        except ProviderError as exc:
+            smc_by_tf[t], first_error = None, first_error or exc
+    bars_by_tf: dict = {}
+    raw15 = None
+    for t in ("15m", "1h", "4h"):
+        bars_by_tf[t] = None
+        if t not in stored:
+            continue
+        try:
+            raw = _cached(f"candles:{sym}:{t}:500", lambda t=t: p.candles(sym, t, 500))
+            bars_by_tf[t] = pattern_studies.bars_from(raw)
+            raw15 = raw if t == "15m" else raw15
+        except ProviderError as exc:
+            first_error = first_error or exc
+    if first_error is not None and all(v is None for v in smc_by_tf.values()) and all(v is None for v in bars_by_tf.values()):
+        raise _err(first_error)                       # nothing at all could be read: an error, not a page of NOT AVAILABLE
+    b15 = bars_by_tf.get("15m") or []
+    last15 = ((raw15 or {}).get("candles") or [{}])[-1] if b15 else {}
+    last_bar_15m = {"spread": last15.get("spread"), "t": b15[-1]["t"]} if b15 else None
+    key_levels = None
+    try:
+        daily = smc_study.bars_from(_cached(f"candles:{sym}:1d:60", lambda: p.candles(sym, "1d", 60), ttl=300))
+        hourly = smc_study.bars_from(_cached(f"candles:{sym}:1h:400", lambda: p.candles(sym, "1h", 400), ttl=60))
+        key_levels = smc_study.key_levels(daily, hourly) if daily and hourly else None
+    except ProviderError:
+        pass
+    yields = engine = None
+    try:
+        comps = _cached("macro_engine", lambda: p.macro_engine(), ttl=60).get("components")
+        yields = comps.get("yields") if isinstance(comps, dict) and isinstance(comps.get("yields"), dict) else None
+    except ProviderError:
+        pass
+    try:
+        snap = _snapshot(sym).get("snapshot") or {}
+        # the regime is the plan's own word (snapshot._plan.snap.regime), where the Decision panel reads it
+        plan_snap = (snap.get("_plan") or {}).get("snap") if isinstance(snap.get("_plan"), dict) else None
+        engine = {"bias": (snap.get("market") or {}).get("validated_bias"), "regime": (plan_snap or {}).get("regime")}
+    except ProviderError:
+        pass
+    plans_by_tf: dict = {}
+    for t in evidence.PLAN_TFS:
+        plans_by_tf[t] = None
+        if t not in stored or t not in pattern_studies.STUDY_TFS:
+            continue
+        try:
+            plans_by_tf[t] = _open_plans(_studies_core(sym, t)[2])
+        except ProviderError:
+            pass
+    fr = (raw15 or {}).get("freshness") or {}
+    freshness = {"state": shown_state(raw15), "age_min": fr.get("age_min"), "note": str(fr.get("note") or "")} if raw15 else None
+    dec = decimals_for(sym, b15[-1]["c"] if b15 else None)
+    return evidence.build(sym, dec, _now(), smc_by_tf, key_levels, bars_by_tf, last_bar_15m,
+                          calendar(symbol=sym, hours_back=evidence.NEWS_BACK_H, hours_ahead=evidence.NEWS_AHEAD_H), macro_readings(), yields, engine, plans_by_tf, freshness)
 
 
 @router.get("/limit-checklist")

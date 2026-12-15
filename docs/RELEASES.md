@@ -5,6 +5,36 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.35.0 — 2026-12-15
+
+The adviser's twenty questions for gold and silver, on one tab. Shyam, 15 Dec: "terminal side need to update below
+information chart read box and smc indicator need to more intelligent with this record". Display only; no study and no rule
+is changed, nothing is recorded and nothing is sent.
+
+### Fixed bugs
+- None.
+
+### Changes
+- **A new tab, "Evidence Report"** (`evidence-report-v1`; `evidence_report.py`, `GET /api/terminal/evidence-report?symbol=`).
+  It gathers what Chart Read, Smart Money, the key levels, the calendar, the macro readings and the open study plans
+  already say, in the adviser's twenty sections: structure on W / D / 4h / 1h / 15m, BOS and CHoCH, the swing labels, the
+  day's, week's and Asia's levels, liquidity and sweeps, inducement, order blocks, gaps, premium / discount, RSI and MACD,
+  ATR, the spread of the last closed bar, tick volume, news, the dollar and the real 10-year yield, the regime word,
+  scenarios and the open plans. Every row carries its own state — CONFIRMED, POTENTIAL, MEASURED, AS SENT, HYPOTHETICAL,
+  STALE, UNKNOWN, NOT AVAILABLE or NO SOURCE — its timeframe, its time and where it comes from.
+- **One "copy" button** puts the whole report on the clipboard as plain text, to paste to the adviser.
+- **What it does not hold, said on the tab:** a score (the adviser's weights are, in its own words, not a validated model),
+  a third target (no study makes one) and a live spread (only closed bars carry a spread). Stale bars, a stale dollar
+  reading or a calendar that did not answer read STALE or UNKNOWN — never a direction and never "low risk".
+
+### Outstanding issues
+- The plans in section 20 are the existing studies' own plans, HYPOTHETICAL, performance NOT PROVEN. The report is not a
+  signal and nothing may derive a decision from it.
+- The calendar's "actual" is empty on SignalMesh; a released event reads "actual NOT SENT".
+- Chart Read's own regime line reads the regime word in the wrong place of SignalMesh's answer and always says unknown.
+  Found while building this tab; the Evidence Report reads the right place. Not corrected — needs Shyam's word.
+- Not seen against the real feed yet; built and tested on test data.
+
 ## 2.34.0 — 2026-12-15
 
 Stability. Shyam, 15 Dec: "we do not want more develop now. we want system performance and stability" and "automatic server
