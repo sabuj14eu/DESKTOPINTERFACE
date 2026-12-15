@@ -5,6 +5,50 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.36.0 — 2026-12-15
+
+Why v18 says WAIT, BUY or SELL, in words; the Evidence Report goes with every Ask AI question; two wrong lines corrected.
+Shyam, 15 Dec: "All problem you have permission to fix", "Most importent this all information Ask AI can read", "Add a
+clear explanation of why every signal is WAIT, BUY or SELL". Display only: no rule of v18.12 or v18.13 is changed, nothing
+new is recorded and nothing is sent.
+
+### Fixed bugs
+- **The Evidence Report said "current spread NO SOURCE" without asking the live bridge.** False whenever the bridge sends a
+  bid and an ask. It now reads the bridge's quote: `ask − bid` with both prices, state AS SENT, or NOT AVAILABLE with the
+  bridge's own state. A stale quote is not a current spread. (`evidence-report-v2`.)
+- **Chart Read's engine row always said "regime unknown".** It read a key SignalMesh does not send. It now reads the
+  plan's own word, where the Decision panel reads it; with no word sent it still says unknown.
+
+### Changes
+- **"Why wait, buy or sell"** in the v18 card and on the Evidence Report (`v18-explain-v1`, `v18/explain.py`,
+  `why` on `GET /api/terminal/v18/latest`). For the last closed 15m bar and for each of SMART SCALP buy / sell and
+  PULLBACK buy / sell: FIRED or WAIT, the score part by part against the number needed, and every gate of the alert with
+  its numbers — session, dominance, R:R, grade, zone touched, **not chasing** (how far price is from the recent low or
+  high, in ATR, against the limit), entry trigger, cooldown, whitelist, DXY shock, news. A WAIT names the gates that
+  failed. A value the engine did not hold reads NOT AVAILABLE and is never counted as passed. A test replays bars and
+  holds the explanation equal to the engine's own fires.
+- **Ask AI gets the Evidence Report with every question.** Its priced levels (key levels, nearest order blocks and gaps,
+  equilibrium — at most 40, the chart's own levels first) go as levels, which SignalMesh already hands to the model. Its
+  full text goes too, as `chart.terminal_evidence`; SignalMesh does not pass that to the model yet, and the line under
+  each answer says so in plain words until SignalMesh confirms the text was read.
+- **The nominal 10-year yield on the Evidence Report**: the platform's official daily value with its date and freshness,
+  and its 4-week change — a dated daily number, never called live.
+- **A study of the v18 fires by condition** (`v18-fire-study-v1`, `GET /api/terminal/v18/study`): PULLBACK and SMART SCALP,
+  v18.12 and v18.13, LIVE and BACKFILL apart, cut by side, with or against the trend, higher-timeframe alignment, session,
+  zone, RSI, DXY, grade, score and instrument — with n in every cell, LUCK under 20, CANNOT SEPARATE where a cell is too
+  small, and v18.12 against v18.13 on the identical symbol, timeframe, bar and direction. It names no winner.
+
+### Outstanding issues
+- **The model does not read the report's text yet.** SignalMesh's Ask AI reads only the visible window and the levels of
+  what the Terminal sends. A note for the platform window asks for `chart.terminal_evidence` to be read
+  (`docs/MESSAGE_TO_PLATFORM_2026-12-15.md`).
+- **The 10-year yield inside v18 still reads STALE / N/A.** The US10Y instrument is retired on SignalMesh, so the
+  Terminal's v18 has no yield bars (TradingView's Pine has its own). The Terminal cannot make them. Feeding an official
+  daily series into v18 would be a new engine variant — it needs a source from the platform and Shyam's word.
+- The fire study records no volume condition (the alert does not carry one): it reads NOT RECORDED.
+- Whether the box's live bridge sends a bid and an ask is not witnessed; where it does not, the spread reads NOT AVAILABLE.
+- Not seen against the real feed yet; built and tested on test data.
+
 ## 2.35.0 — 2026-12-15
 
 The adviser's twenty questions for gold and silver, on one tab. Shyam, 15 Dec: "terminal side need to update below

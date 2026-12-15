@@ -1,4 +1,4 @@
-"""EVIDENCE REPORT (evidence-report-v1) — the adviser's twenty questions, answered only from what the terminal already holds.
+"""EVIDENCE REPORT (evidence-report-v2) — the adviser's twenty questions, answered only from what the terminal already holds.
 
 The adviser's own rules are the tests: confirmed is kept apart from possible; a sweep is confirmed only after price took the
 level; no entry is made because price touches an order block; conflicting timeframes are named; a level carries its timeframe
@@ -50,7 +50,7 @@ def test_it_is_a_report_not_a_signal_and_carries_no_score_and_no_third_target():
     assert "score" not in rep and not any("score" in k for s in rep["sections"] for r in s["rows"] for k in r)
     tp3 = [r for r in rows(rep, 20) if r["label"] == "TP3"]
     assert len(tp3) == 1 and tp3[0]["state"] == "NO SOURCE" and tp3[0]["value"] == "NO SOURCE"
-    assert [r for r in rows(rep, 14) if r["label"] == "current spread"][0]["state"] == "NO SOURCE"
+    assert [r for r in rows(rep, 14) if r["label"] == "current spread"][0]["state"] == "NOT AVAILABLE"
 
 
 def test_conflicting_timeframes_are_named_and_unknown_is_not_counted_as_agreeing():
@@ -186,7 +186,14 @@ def test_plans_are_the_studies_own_open_rows_under_their_versions():
 
 def test_the_route_answers_from_the_studies_that_already_exist(client):
     d = client.get("/api/terminal/evidence-report?symbol=gold").json()
-    assert d["symbol"] == "GOLD" and d["method_version"] == "evidence-report-v1" and len(d["sections"]) == 20
+    assert d["symbol"] == "GOLD" and d["method_version"] == "evidence-report-v2" and len(d["sections"]) == 20
+    # the v18 explanation is the v18 card's own, passed on: the same word and the same lines
+    why = client.get("/api/terminal/v18/latest?symbol=GOLD").json()["why"]
+    assert d["v18_why"]["state"] == "OK" and d["v18_why"]["lines"] == why["lines"] and d["v18_why"]["word"] == why["word"]
+    assert all(("   " + ln) in d["text"] for ln in why["lines"])
+    # the test client carries no SignalMesh login, so the live bridge sends no quote: the row says so, it invents nothing
+    sp = [r for r in next(s for s in d["sections"] if s["n"] == 14)["rows"] if r["label"] == "current spread"][0]
+    assert sp["state"] in ("AS SENT", "NOT AVAILABLE") and (sp["state"] == "AS SENT") == ("bid" in sp["value"])
     assert d["freshness"]["state"] and d["text"].startswith("EVIDENCE REPORT — GOLD — read ")
     flat = [r for s in d["sections"] for r in s["rows"]]
     assert all(r["state"] in er.STATES for r in flat)
@@ -216,3 +223,81 @@ def test_reading_the_report_changes_no_study(client):
     after = client.get("/api/terminal/studies?symbol=GOLD&tf=15m").json()
     for k in ("fib", "wolfe", "elliott", "swing", "zigzag", "strategies"):
         assert before[k] == after[k], k
+
+
+def spread_row(**over):
+    return [r for r in rows(report(**over), 14) if r["label"] == "current spread"][0]
+
+
+def test_the_current_spread_is_the_live_bridges_own_quote_or_not_available_never_made_up():
+    """v1 printed NO SOURCE without asking the bridge: false whenever the bridge is live (found 15 Dec 2026)."""
+    live = spread_row(live_quote={"state": "LIVE", "bid": 4245.61, "ask": 4245.73, "spread": 12, "age_s": 1})
+    assert live["state"] == "AS SENT" and live["value"] == "0.12 (bid 4245.61 · ask 4245.73)" and "live bridge" in live["source"]
+    assert "display only" in live["note"] and "1 s old" in live["note"] and "own spread field reads 12" in live["note"]
+    assert not any("live spread" in x for x in report(live_quote={"state": "LIVE", "bid": 1.0, "ask": 1.1})["not_included"])
+    for q in (None, {"state": "FROM_1M", "bridge_state": "DOWN", "bid": None, "ask": None, "error": "live bridge DOWN"},
+              {"state": "LIVE", "bid": None, "ask": 4245.73}, {"state": "STALE", "bid": 4245.61, "ask": 4245.73},      # a stale quote is not a current spread
+              {"state": "LIVE", "bid": 4245.73, "ask": 4245.61}, {"state": "LIVE", "bid": True, "ask": 2}):
+        r = spread_row(live_quote=q)
+        assert r["state"] == "NOT AVAILABLE" and r["value"] == "NOT AVAILABLE", q
+    assert "DOWN" in spread_row(live_quote={"state": "FROM_1M", "bridge_state": "DOWN"})["note"]
+    assert any("live spread" in x for x in report()["not_included"])
+
+
+def test_the_nominal_ten_year_yield_is_the_official_daily_value_dated_and_never_called_live():
+    macro = {"state": "ANSWERED", "rows": [{"symbol": "US10Y", "bias": {"state": "STALE"}, "official": {"state": "MEASURED", "value": 4.31, "unit": "percent", "as_of": "2026-12-14", "freshness": "FRESH"}}]}
+    y = {"contributions": [{"label": "10y yield, 4-week change", "value": -0.3, "as_of": "2026-12-14"}], "missing": []}
+    r = rows(report(macro=macro, yields=y), 17)
+    lvl, chg = (next(x for x in r if x["label"] == k) for k in ("10y yield, level", "10y yield, 4-week change"))
+    assert lvl["value"] == "4.31 percent · FRESH" and lvl["state"] == "AS SENT" and lvl["at"] == "2026-12-14" and "not a live quote" in lvl["note"]
+    assert chg["value"] == "FALLING -0.30 pp" and chg["state"] == "AS SENT"
+    old = {"state": "ANSWERED", "rows": [{"symbol": "US10Y", "official": {"state": "STALE", "value": 4.31, "unit": "percent", "as_of": "2026-11-01", "freshness": "STALE"}}]}
+    assert next(x for x in rows(report(macro=old), 17) if x["label"] == "10y yield, level")["state"] == "STALE"
+    for m in (None, {"state": "NO_ANSWER", "rows": []}, {"state": "ANSWERED", "rows": [{"symbol": "US10Y", "official": None}]}):
+        x = next(x for x in rows(report(macro=m), 17) if x["label"] == "10y yield, level")
+        assert x["state"] == "NOT AVAILABLE" and x["value"] == "NOT AVAILABLE"
+
+
+def test_the_v18_explanation_rides_along_as_words_and_is_never_a_section_or_a_score():
+    why = {"state": "OK", "tf": "15m", "through_bar_utc": "2026-12-15T21:00:00+00:00", "note": "", "lines": ["SMART SCALP BUY: WAIT — missing: score at least 6 (score 3 of 10)"]}
+    rep = report(v18_why=why)
+    assert len(rep["sections"]) == 20 and rep["v18_why"] == why
+    assert "V18 — the Terminal's recalculated Pine, 15m bar 2026-12-15T21:00:00Z" in rep["text"] and "   SMART SCALP BUY: WAIT — missing: score at least 6 (score 3 of 10)" in rep["text"]
+    assert "Not TradingView's alert" in rep["text"]
+    none = report()
+    assert none["v18_why"]["state"] == "NOT_AVAILABLE" and "recalculated Pine, NOT AVAILABLE" in none["text"]
+
+
+def test_the_priced_levels_are_the_rows_own_numbers_by_name_and_never_a_direction_to_trade():
+    """What Ask AI is handed as levels: name (at most 40 characters) + price, taken from the rows — nothing new."""
+    ob = [{"dir": "bull", "low": 96.0, "high": 97.0, "status": "fresh", "strength": "strong", "from": "external BOS", "time": T0, "confirmed_at": T0 + 900, "status_at": None},
+          {"dir": "bull", "low": 90.0, "high": 91.0, "status": "invalidated", "strength": "normal", "from": "external BOS", "time": T0, "confirmed_at": T0, "status_at": T0}]
+    gaps = [{"dir": "bear", "low": 101.0, "high": 102.0, "status": "partial", "filled_pct": 40, "confirmed_at": T0, "status_at": T0 + 900}]
+    sw = [{"scope": "external", "kind": "high", "price": 110.0, "time": T0, "confirmed_at": T0 + 900},
+          {"scope": "external", "kind": "low", "price": 90.0, "time": T0 + 1800, "confirmed_at": T0 + 2700}]
+    kl = [{"kind": "PDH", "level": 105.555, "status": "unswept", "tf": "1d", "confirmed_at": "2026-12-15T00:00:00+00:00", "status_at": None}]
+    rep = report(smc_by_tf={**{tf: None for tf in er.STRUCTURE_TFS}, "15m": smc(order_blocks=ob, fvg=gaps, swings=sw)}, key_levels=kl)
+    lv = {x["name"]: x["price"] for x in rep["levels"]}
+    assert lv["PDH UNSWEPT"] == 105.56 and lv["15m bullish OB low FRESH"] == 96.0 and lv["15m bullish OB high FRESH"] == 97.0
+    assert lv["15m bearish FVG low 40% filled"] == 101.0 and lv["15m equilibrium (range middle)"] == 100.0
+    assert 90.0 not in lv.values() and 91.0 not in lv.values()                      # the invalidated block is not a level
+    assert all(len(x["name"]) <= 32 and set(x) == {"name", "price"} and isinstance(x["price"], float) for x in rep["levels"])
+    assert not any(w in n.upper().split() for n in lv for w in ("BUY", "SELL", "ENTRY", "TARGET"))
+    text_numbers = rep["text"]
+    assert all(f"{p:.2f}" in text_numbers for p in lv.values())                     # every level is a number the report itself prints
+    assert report()["levels"] == []                                                 # nothing readable: no level is made up
+
+
+def test_the_short_text_is_the_same_rows_without_source_and_note():
+    kl = [{"kind": "PDH", "level": 105.5, "status": "unswept", "tf": "1d", "confirmed_at": "2026-12-15T00:00:00+00:00", "status_at": None}]
+    why = {"state": "OK", "tf": "15m", "through_bar_utc": "2026-12-15T21:00:00+00:00", "note": "", "lines": ["PULLBACK SELL: WAIT — missing: level armed"]}
+    rep = report(key_levels=kl, v18_why=why)
+    full, short = rep["text"].split("\n"), rep["text_short"].split("\n")
+    assert len(full) == len(short) and len(rep["text_short"]) < len(rep["text"])
+    assert rep["text_short"] == er.as_text(rep, notes=False)
+    row = next(x for x in short if "PDH" in x)
+    assert row.startswith("   [CONFIRMED] PDH: 105.50 · UNSWEPT") and "smc-v1" not in row and "not traded through" not in row
+    assert "smc-v1 key levels" in next(x for x in full if "PDH" in x)
+    assert "   PULLBACK SELL: WAIT — missing: level armed" in short and short[-1] == full[-1]
+    # every row keeps its state word: the short text cannot turn NOT AVAILABLE into silence
+    assert sum(x.startswith("   [") for x in short) == sum(len(s["rows"]) for s in rep["sections"])

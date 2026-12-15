@@ -307,14 +307,16 @@ class Drawing:
 
 # ================================================================= the engine
 def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = None, ticker: str | None = None,
-        mintick: float = 0.01, fixes=None, loaded_at: int | None = None, diag: dict | None = None) -> dict:
+        mintick: float = 0.01, fixes=None, loaded_at: int | None = None, diag: dict | None = None, explain: bool = False) -> dict:
     """bars: the chart's CLOSED bars [{t (open, epoch s), o, h, l, c, v}], ascending, contiguous.
     ctx: other CLOSED series, same shape: h1, h4, d (this symbol), dxy_d, dxy_1m, yld_d, oil_h1.
     fixes: the named corrections to apply (FIXES). None / empty = the Pine v18.12 exactly.
     loaded_at: MEASUREMENT ONLY — emulate TradingView's `timenow` on HISTORICAL bars: every bar closed at or before
       this epoch second reads timenow = loaded_at (the moment the chart loaded), as the Pine does on history. None
       (always, on the box) = timenow is each bar's own close, the moment its live alert fires.
-    diag: MEASUREMENT ONLY — a dict that receives per-run counters (never part of the result)."""
+    diag: MEASUREMENT ONLY — a dict that receives per-run counters (never part of the result).
+    explain: WORDS ONLY — True adds the key "explain" (v18-explain-v1): why the last bar is WAIT or a fire, from the values this
+      run already holds. Off by default, so the result without it is the same bytes as before; no fire depends on it."""
     cfg = {**DEFAULTS, **(cfg or {})}
     fx = fixset(fixes)
     fxTrap, fxTick, fxSq, fxAge, fxWl, fxPb = (f in fx for f in FIXES)
@@ -1465,6 +1467,12 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
             S.update(scoreBuy=scoreBuy, scoreSell=scoreSell, bGrade=bGrade, sGrade=sGrade, ss=ss)
 
     panels = _panels(cfg, S, st, market) if n else {}
+    # WHY (v18-explain-v1), only when asked for: words over the values this run already holds for its last bar.
+    # Read-only: nothing above is changed by it and no fire depends on it (see explain.py).
+    why = None
+    if explain and n:
+        from . import explain as _explain_mod
+        why = _explain_mod.build(cfg, S, st, T[-1])
     labels = list(draw.objs["label"].values())
     if diag is not None:
         diag.update(dg)
@@ -1472,7 +1480,7 @@ def run(symbol: str, tf: str, bars: list[dict], ctx: dict, cfg: dict | None = No
         **({"population": population(fx), "fixes": sorted(fx), "base_engine": ENGINE_VERSION, "logic_ver": pineVer} if fx else {}),
         "engine": engine_name(fx), "pine_ver": PINE_VER, "symbol": symbol, "ticker": ticker, "tf": tf, "market": market,
         "symbol_allowed": allowed, "bars": n, "through_bar": T[-1] if n else None,
-        "fires": fires, "panels": panels,
+        "fires": fires, "panels": panels, **({"explain": why} if explain else {}),
         "drawing": {"labels": labels, "lines": list(draw.objs["line"].values()), "boxes": list(draw.objs["box"].values()),
                     "plots": {"ema20": [{"t": T[i], "v": v, "color": cl} for i, (v, cl) in enumerate(plots["ema20"]) if not na(v)],
                               "ema50": [{"t": T[i], "v": v, "color": cl} for i, (v, cl) in enumerate(plots["ema50"]) if not na(v)],

@@ -46,6 +46,42 @@ describe('Ask AI', () => {
     expect(screen.getByTestId('ai-panel').textContent).toContain('never trades');
   });
 
+  it('sends the Evidence Report with the question: its levels after the chart\'s own, its short text, and says what the model did NOT read', async () => {
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [] }, '/ai/ask.json': turn(plan()) });
+    const ev = { method_version: 'evidence-report-v2', as_of: '2026-12-15T21:00:00+00:00', text: 'LONG', text_short: 'EVIDENCE REPORT — GOLD\n1. Market structure',
+      levels: [{ name: 'PDH UNSWEPT', price: 2010.5 }, { name: '1h bearish OB low FRESH', price: 2020 }, { name: 'bad', price: NaN }] };
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} evidence={async () => ev} />);
+    fireEvent.change(await screen.findByTestId('ai-question'), { target: { value: 'what is the structure?' } });
+    fireEvent.click(screen.getByTestId('ai-send'));
+    const note = await screen.findByTestId('ai-evidence');
+    const sent = JSON.parse(String(calls.find((c) => c.url === '/ai/ask.json')!.init?.body));
+    expect(sent.chart.levels).toEqual([{ name: 'entry: entry', price: 2001.5 }, { name: 'report: PDH UNSWEPT', price: 2010.5 }, { name: 'report: 1h bearish OB low FRESH', price: 2020 }]);
+    expect(sent.chart.terminal_evidence).toEqual({ method_version: 'evidence-report-v2', as_of: '2026-12-15T21:00:00+00:00', text: 'EVIDENCE REPORT — GOLD\n1. Market structure' });
+    // SignalMesh did not say it passed the text on: the panel says the text was NOT read — never "the AI read the report"
+    expect(note.getAttribute('data-read')).toBe('false');
+    expect(note.textContent).toContain('2 of its levels went to the model');
+    expect(note.textContent).toContain('the text was NOT read');
+  });
+
+  it('says the model read the report only when SignalMesh says so on the turn, and says NOT SENT when the report could not be read', async () => {
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [] }, '/ai/ask.json': { ...turn(plan()), terminal_evidence: { read: true, chars: 41 } } });
+    const { unmount } = render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} evidence={async () => ({ method_version: 'evidence-report-v2', as_of: 'x', text: 't' })} />);
+    fireEvent.change(await screen.findByTestId('ai-question'), { target: { value: 'q' } });
+    fireEvent.click(screen.getByTestId('ai-send'));
+    const read = await screen.findByTestId('ai-evidence');
+    expect(read.getAttribute('data-read')).toBe('true');
+    expect(read.textContent).toContain('read by the model (41 characters)');
+    unmount(); calls.length = 0;
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [] }, '/ai/ask.json': turn(plan()) });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} evidence={async () => { throw new Error('502'); }} />);
+    fireEvent.change(await screen.findByTestId('ai-question'), { target: { value: 'q' } });
+    fireEvent.click(screen.getByTestId('ai-send'));
+    expect((await screen.findByTestId('ai-evidence')).textContent).toContain('NOT SENT');
+    const sent = JSON.parse(String(calls.find((c) => c.url === '/ai/ask.json')!.init?.body));
+    expect(sent.chart.terminal_evidence).toBeUndefined();
+    expect(sent.chart.levels).toEqual([{ name: 'entry: entry', price: 2001.5 }]);
+  });
+
   it('sends the chart as numbers and shows the answer with its label and the plan card', async () => {
     serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [] }, '/ai/ask.json': turn(plan()) });
     render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);

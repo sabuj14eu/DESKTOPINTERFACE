@@ -116,7 +116,8 @@ export default function App() {
   const panelEl = <TradingPanel d={decision.data} err={errOf(decision.error)} health={health.data} onTicket={() => setTicket(true)} onSignal={setSignalId} />;
   // ASK AI: the chart as it stands (loaded range + the levels drawn) goes with each question — never a picture
   const dec = decision.data && decision.data.symbol === sym ? decision.data : null;
-  const aiEl = <AIPanel symbol={sym} tf={tf} decimals={dec?.decimals ?? candles.data?.decimals ?? 2} chart={() => chartState(candles.data && candles.data.symbol === sym ? candles.data : null, dec?.levels)} />;
+  const aiEl = <AIPanel symbol={sym} tf={tf} decimals={dec?.decimals ?? candles.data?.decimals ?? 2} chart={() => chartState(candles.data && candles.data.symbol === sym ? candles.data : null, dec?.levels)}
+    evidence={() => api.evidenceReport(sym).then((d) => (d.symbol === sym ? d : null), () => null)} />;
   const rightEl = (
     <>
       <div className="right-switch" role="tablist">

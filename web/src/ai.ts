@@ -23,11 +23,16 @@ export interface AITurn {
   id: number; created_at: string | null; thread_id: string; provider: string; model: string; symbol: string; tf: string; question: string;
   answer: string; status: 'OK' | 'ERROR' | 'LIMIT' | 'DISABLED'; error: string; label: string; data_as_of: string | null;
   plan_allowed: boolean | null; plan_refused_because: string[]; plan: AIPlan | null;
+  /** set by a SignalMesh build that passed the Terminal's Evidence Report to the model; absent = it did not */
+  terminal_evidence?: { read?: boolean; chars?: number } | null;
 }
 export interface AICell { cell: string; n: number; wins: number; losses: number; win_rate: number; avg_r: number; word: string }
 export interface AIModelCard { model: string; plans: number; refused_stale: number; invalid: number; waiting: number; open: number; no_fill: number; expired: number; data_hole: number; cells: AICell[] }
 export interface AIScorecard { rule: string; label: string; how_scored: string; law: string; models: AIModelCard[]; recent: AIPlan[] }
-export interface ChartState { visible_from: string; visible_to: string; levels: { name: string; price: number }[] }
+/** terminal_evidence (15 Dec 2026): the Evidence Report as text, sent with the question. SignalMesh passes it to the model only from the
+ *  platform build that reads it; that build says so on the turn (`terminal_evidence.read`). Until then only the LEVELS reach the model. */
+export interface TerminalEvidence { method_version: string; as_of: string; text: string }
+export interface ChartState { visible_from: string; visible_to: string; levels: { name: string; price: number }[]; terminal_evidence?: TerminalEvidence }
 
 export class AIError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -70,6 +75,18 @@ export function chartState(candles: { candles?: { time: number }[] } | null | un
   const iso = (t?: number) => (t ? new Date(t * 1000).toISOString() : '');
   return { visible_from: iso(c[0]?.time), visible_to: iso(c[c.length - 1]?.time),
     levels: (levels ?? []).filter((l) => Number.isFinite(l.value)).slice(0, 40).map((l) => ({ name: `${l.kind}: ${l.label}`.slice(0, 40), price: l.value })) };
+}
+
+/** What of the Evidence Report goes with a question. SignalMesh takes at most 40 levels: the chart's own come first, the report's fill the rest.
+ *  SignalMesh tells the model these are the levels on the Terminal's screen; a level of the report is named "report: …" so it is not taken for a line drawn on the chart. */
+export const MAX_AI_LEVELS = 40, MAX_AI_EVIDENCE_CHARS = 12000;
+export interface EvidenceForAI { method_version: string; as_of: string; text_short?: string; text: string; levels?: { name: string; price: number }[] }
+export function withEvidence(chart: ChartState, ev: EvidenceForAI | null | undefined): { chart: ChartState; levelsAdded: number; chars: number } {
+  if (!ev) return { chart, levelsAdded: 0, chars: 0 };
+  const room = Math.max(0, MAX_AI_LEVELS - chart.levels.length);
+  const extra = (ev.levels ?? []).filter((l) => Number.isFinite(l.price)).slice(0, room).map((l) => ({ name: `report: ${l.name}`.slice(0, 40), price: l.price }));
+  const text = (ev.text_short || ev.text || '').slice(0, MAX_AI_EVIDENCE_CHARS);
+  return { chart: { ...chart, levels: [...chart.levels, ...extra], terminal_evidence: { method_version: ev.method_version, as_of: ev.as_of, text } }, levelsAdded: extra.length, chars: text.length };
 }
 
 export const newThread = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
