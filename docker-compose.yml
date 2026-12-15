@@ -16,6 +16,13 @@ services:
     # the process reached 3.0 and 4.5 GiB. Normal use measured on the box is well under 1 GiB; at 2 GiB the container is
     # stopped and started again by Docker (restart: unless-stopped) instead of starving SignalMesh beside it.
     mem_limit: 2g
+    # A ceiling for this container's own log (15 Dec 2026). Docker's default keeps every line for ever; read on the box that
+    # day: log driver json-file with no limit. Three files of 20 MB are kept, the oldest is dropped by Docker itself.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     env_file: .env
     environment:
       SMT_WEB_DIST: /srv/terminal/web/dist

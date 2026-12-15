@@ -8,6 +8,7 @@ Two POSTs exist and neither reaches a broker:
 from __future__ import annotations
 
 import logging
+import sys
 import time
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -131,14 +132,19 @@ def _cached(key: str, fn, ttl=None):
 
 def _memory() -> dict:
     """What this process holds in memory, read from the kernel (Linux). A number to watch over hours beside the
-    cache's `entries`: flat entries and flat memory is healthy; rising memory with flat entries is another store."""
+    cache's `entries`: flat entries and flat memory is healthy; rising memory with flat entries is another store.
+    `python_blocks` is Python's own count of the memory blocks it has in use right now (sys.getallocatedblocks): when it
+    rises with the memory, objects are being kept; when it stays flat while the memory rises, the memory is freed space the
+    allocator has not handed back. It is a count, not a size, and it is read beside the memory — nothing is concluded here."""
+    blocks = sys.getallocatedblocks()
     try:
         with open("/proc/self/status") as f:
             kb = {k: int(v.split()[0]) for k, v in (ln.split(":", 1) for ln in f) if k in ("VmRSS", "VmHWM")}
-        return {"state": "OK", "rss_mib": round(kb["VmRSS"] / 1024, 1), "peak_rss_mib": round(kb["VmHWM"] / 1024, 1),
-                "source": "/proc/self/status (VmRSS, VmHWM) of the adapter process"}
+        return {"state": "OK", "rss_mib": round(kb["VmRSS"] / 1024, 1), "peak_rss_mib": round(kb["VmHWM"] / 1024, 1), "python_blocks": blocks,
+                "source": "/proc/self/status (VmRSS, VmHWM) of the adapter process; python_blocks = sys.getallocatedblocks()"}
     except Exception as exc:                                 # not Linux, or the file is not readable: say so, never a number
-        return {"state": "NOT AVAILABLE", "rss_mib": None, "peak_rss_mib": None, "source": f"/proc/self/status could not be read ({type(exc).__name__})"}
+        return {"state": "NOT AVAILABLE", "rss_mib": None, "peak_rss_mib": None, "python_blocks": blocks,
+                "source": f"/proc/self/status could not be read ({type(exc).__name__})"}
 
 
 def _signals_raw():

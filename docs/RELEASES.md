@@ -5,6 +5,35 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.34.0 — 2026-12-15
+
+Stability. Shyam, 15 Dec: "we do not want more develop now. we want system performance and stability" and "automatic server
+clean old data so can system run along". Nothing new is drawn; no study and no rule is changed.
+
+### Fixed bugs
+- **The "Macro scorecard" line on News & Events printed no number before "USD rows".** SignalMesh sends `usd_rows` as the
+  count itself; the line read it as a list of rows. Found by the platform window reading the code (10 Dec); old, on the
+  feed since 14 Oct. The line now prints the count SignalMesh sent, and `NOT STATED` when it sends none — never 0.
+
+### Changes
+- **The container's log has a ceiling** (`docker-compose.yml`): three files of 20 MB, the oldest dropped by Docker.
+  Before, every line was kept for ever.
+- **Old picture sets are removed by themselves** (`scripts/screenshots.sh`): the newest 10 sets stay
+  (`SCREENSHOT_SETS_KEEP`). The step still reports the browser script's own result.
+- **Memory, a trial and a second number.** After six days without a restart the process held far more memory than at its
+  start while its cache stayed flat. Two things, neither a proven cure: the image sets `MALLOC_ARENA_MAX=2` (the adapter
+  answers on a pool of threads, and the allocator keeps freed pages per thread), and `/health`'s memory block carries
+  `python_blocks` — Python's own count of blocks in use. Rising blocks with rising memory = objects are kept; flat blocks
+  with rising memory = freed space not handed back. Two readings hours apart decide; the 2 GiB ceiling stays.
+- **A journal order or position row says how old its time is** ("· 118 d old" beside "Placed (UTC)"). A row that still
+  reads "pending" months after it was placed is SignalMesh's journal word, not the broker's; the age is printed, no
+  threshold is applied and nothing is hidden.
+
+### Outstanding issues
+- The memory verdict is open until two readings on the box, hours apart, with this release.
+- Docker's own build cache and unused images on the box are shared with SignalMesh's stack and are not touched here.
+- The forecast journal and the v18 fire record grow and are never cleaned: they are the evidence. They are small.
+
 ## 2.33.0 — 2026-12-10
 
 Three asks of 9 Dec. Shyam, with the stress line of his chart: "menu bar for next update". Shyam, pasting the plan-state

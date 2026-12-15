@@ -2,7 +2,7 @@ import SenderCardsView from './SenderCards';
 import { useState } from 'react';
 import { api } from '../api/client';
 import type { AccountDetail, AccountView, Accounts, BrokerRow, SignalRef, TradeRow, TradeSender } from '../api/types';
-import { fmtAge, fmtTs, money, orNA, px, sourceTone, sourceWord, toneOf, usePoll } from '../util';
+import { countOf, fmtAge, fmtTs, money, oldWord, orNA, px, sourceTone, sourceWord, toneOf, usePoll } from '../util';
 import { EnvBadge, NOT_SENT, heartbeatAt, heartbeatBasis, heartbeatWord, snapshotAt, typeLabel } from './AccountSelector';
 import JournalTab from './JournalTab';
 import { type Kind, NO_BROKER, brokerReported, brokerSet, brokerWord, journalSet, journalShort, journalWord } from '../positions';
@@ -136,7 +136,7 @@ function RowsTable({ kind, rows, testid, source, empty, loading }: { kind: Kind;
         <tr key={String(r.ticket ?? i)}><td className="mono">{r.ticket ?? '—'}</td><td><b>{r.symbol}</b></td><td className={toneOf(r.direction)}><b>{r.direction ?? '—'}</b></td>{kind === 'order' && <td>{r.order_type ?? '—'}</td>}
           <td className="mono">{r.lots ?? '—'}</td><td className="mono">{r.entry ?? '—'}</td><td className="mono">{r.sl ?? '—'}</td><td className="mono">{r.tp ?? '—'}</td>
           {kind === 'position' && <td className={`mono ${r.profit == null ? 'dim' : r.profit >= 0 ? 'good' : 'bad'}`}>{r.profit ?? '—'}</td>}
-          <td className="dim">{fmtTs(r.time)}</td><td className="mono">{r.signal_id ?? <span className="dim" title="the row names no signal">none stated</span>}</td><td><Sender s={r.sender} /></td></tr>))}
+          <td className="dim">{fmtTs(r.time)}{oldWord(r.time) ? <span data-testid="row-age"> · {oldWord(r.time)}</span> : null}</td><td className="mono">{r.signal_id ?? <span className="dim" title="the row names no signal">none stated</span>}</td><td><Sender s={r.sender} /></td></tr>))}
         {!loading && !rows.length && <tr><td colSpan={12} className="dim">{empty}</td></tr>}
         {loading && <tr><td colSpan={12} className="dim">loading…</td></tr>}
       </tbody>
@@ -309,7 +309,7 @@ function NewsBoard({ symbol, pollMs }: { symbol: string; pollMs: number }) {
   const st = data.state as { calendar?: Record<string, unknown>; rows?: Array<Record<string, unknown>>; error?: string };
   const ev = (data.events_next_12h as Array<{ title: string; impact: string; in_min: number }>) ?? [];
   const facts = data.facts as { feed?: { state?: string; note?: string }; facts?: Array<Record<string, unknown>>; covered?: boolean; error?: string };
-  const macro = data.macro as { calendar?: Record<string, unknown>; usd_rows?: Array<Record<string, unknown>>; coverage?: unknown; error?: string };
+  const macro = data.macro as { calendar?: Record<string, unknown>; usd_rows?: unknown; coverage?: unknown; error?: string };
   const cal = st?.calendar ?? {};
   return (
     <div style={{ padding: '4px 10px' }}>
@@ -321,7 +321,7 @@ function NewsBoard({ symbol, pollMs }: { symbol: string; pollMs: number }) {
         })}</tbody></table>
       <div className="note" style={{ padding: '6px 0 2px' }}><b>Events next 12h for {symbol}:</b> {ev.length ? ev.map((e, i) => <span key={i} className={toneOf(e.impact)} style={{ marginRight: 10 }}>{e.title} · {e.impact} · in {e.in_min}m</span>) : <span className="dim">none mapped</span>}</div>
       <div className="note" style={{ padding: '2px 0' }}><b>Geopolitical facts feed:</b> {facts?.error ? <span className="bad">{facts.error}</span> : <>{facts?.feed?.state ?? 'UNKNOWN'} · {facts?.feed?.note ?? ''} · {(facts?.facts ?? []).length} fact(s){facts?.covered === false ? ' · NOT COVERED for this asset' : ''}</>}</div>
-      <div className="note" style={{ padding: '2px 0' }}><b>Macro scorecard:</b> {macro?.error ? <span className="bad">{macro.error}</span> : <>{(macro?.usd_rows ?? []).length} USD rows{(() => { const c = macro?.coverage as { indicators?: number; released_pct?: number; missed?: number; note?: string } | undefined; return c ? ` · ${c.indicators ?? '—'} indicators · released ${c.released_pct ?? '—'}% · missed ${c.missed ?? '—'}` : ''; })()}</>}</div>
+      <div className="note" style={{ padding: '2px 0' }}><b>Macro scorecard:</b> {macro?.error ? <span className="bad">{macro.error}</span> : <><span data-testid="scorecard-usd-rows">{countOf(macro?.usd_rows) ?? 'NOT STATED'}</span> USD rows{(() => { const c = macro?.coverage as { indicators?: number; released_pct?: number; missed?: number; note?: string } | undefined; return c ? ` · ${c.indicators ?? '—'} indicators · released ${c.released_pct ?? '—'}% · missed ${c.missed ?? '—'}` : ''; })()}</>}</div>
     </div>
   );
 }
