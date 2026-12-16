@@ -5,6 +5,25 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.36.1 — 2026-12-16
+
+One correction, found on the first read of 2.36.0 against the real feed.
+
+### Fixed bugs
+- **The Evidence Report's text for Ask AI was longer than SignalMesh keeps.** On the real feed it was about 12,800 characters
+  for gold and 13,200 for silver against a limit of 12,000, so its last lines (the open plans of section 20) were cut —
+  with a line in the text saying so, but cut. The short text is now written to fit: short times (month-day
+  hour:minute, UTC), rows of one label on one line with each value's own time, and the NOT AVAILABLE rows of a section
+  on one line that names each. No row is left out and no number is changed; on test data it is about 17 % shorter. The
+  cut by whole lines stays as the last resort. The full text for the adviser (the copy button) is unchanged.
+
+### Changes
+- None.
+
+### Outstanding issues
+- How long the short text is on the real feed after this correction is not witnessed (expected about 10,600 to 11,000).
+- A real model reading the report is still not witnessed: no model key is stored on the box.
+
 ## 2.36.0 — 2026-12-15
 
 Why v18 says WAIT, BUY or SELL, in words; the Evidence Report goes with every Ask AI question; two wrong lines corrected.
