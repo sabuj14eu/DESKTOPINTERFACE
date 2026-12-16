@@ -72,3 +72,22 @@ def test_accounts_route_carries_both_times_and_the_rule(client):
         assert {"last_heartbeat", "snapshot_at", "snapshot_basis", "snapshot_note", "connection_basis"} <= set(a)
     one = client.get(f"/api/terminal/account?id={d['accounts'][1]['id']}").json()["account"]      # the row with no snapshot field
     assert one["snapshot_basis"] == "SAME_HEARTBEAT" and one["snapshot_at"] == one["last_heartbeat"]
+
+
+def test_the_status_word_of_a_row_is_never_read_as_a_heartbeat():
+    """SignalMesh's `status` is active | inactive | error: whether the owner keeps the account in use (platform note,
+    16 Dec 2026). It is not a heartbeat. Only the row's own heartbeat field says ONLINE or OFFLINE."""
+    from signalmesh_terminal import accounts as acc
+    base = {"login": "52000001", "broker": "X", "server": "X-Demo", "mode": "demo"}
+    for st in ("active", "inactive", "error"):
+        v, _ = acc.from_row({**base, "status": st}, "/api/v1/accounts")
+        assert v.connection == "UNKNOWN" and "does not say" in v.connection_basis, st      # no heartbeat field: not guessed from status
+    on, _ = acc.from_row({**base, "status": "inactive", "online": True}, "/api/v1/accounts")
+    off, _ = acc.from_row({**base, "status": "active", "online": False}, "/api/v1/accounts")
+    assert on.connection == "ONLINE" and off.connection == "OFFLINE"                       # the heartbeat field decides, whatever status says
+    assert any("INACTIVE: taken out of use by its owner" in n for n in on.notes) and not any("INACTIVE" in n for n in off.notes)
+    err, _ = acc.from_row({**base, "status": "error", "online": False}, "/api/v1/accounts")
+    assert err.connection == "OFFLINE" and any("ERROR" in n for n in err.notes)
+    # a heartbeat word in `status` (another shape of row) is still read as one
+    assert acc.from_row({**base, "status": "connected"}, "/api/v1/accounts")[0].connection == "ONLINE"
+    assert acc.from_row({**base, "status": "offline"}, "/api/v1/accounts")[0].connection == "OFFLINE"

@@ -195,8 +195,12 @@ def from_row(row: dict, route: str, index: int = 0) -> tuple[AccountView, str]:
     if env != "UNKNOWN":
         src["environment"] = f"{route} · {mode_k}"
     online_v, online_k = _pick(row, "online")
-    if not online_k and isinstance(row.get("status"), str):
-        online_v, online_k = row["status"].strip().lower() in ("online", "connected", "live"), "status"
+    status_word = row["status"].strip().lower() if isinstance(row.get("status"), str) else ""
+    # A row's `status` is read as a heartbeat ONLY when it is a heartbeat word. SignalMesh's own `status` is
+    # active | inactive | error (platform note, 16 Dec 2026): that is whether the owner keeps the account in use, a
+    # different fact — it is never turned into ONLINE or OFFLINE. Without a heartbeat field the connection is UNKNOWN.
+    if not online_k and status_word in ("online", "connected", "live", "offline", "disconnected"):
+        online_v, online_k = status_word in ("online", "connected", "live"), "status"
     connection = "UNKNOWN" if not online_k else ("ONLINE" if bool(online_v) else "OFFLINE")
     if online_k:
         src["connection"] = f"{route} · {online_k}"
@@ -210,6 +214,10 @@ def from_row(row: dict, route: str, index: int = 0) -> tuple[AccountView, str]:
         combined=False, accounts_in_total=1, source=f"SignalMesh {route} (MT5 reporter heartbeat, per account)",
         field_sources=src, notes=[])
     view.connection_basis = ONLINE_BASIS if online_k else "SignalMesh's row does not say whether the reporter is inside its heartbeat window"
+    if status_word == "inactive":
+        view.notes.append("SignalMesh marks this account INACTIVE: taken out of use by its owner. That is a different fact from OFFLINE (no reporter heartbeat).")
+    elif status_word == "error":
+        view.notes.append("SignalMesh marks this account's row ERROR (its own status word; the heartbeat is shown separately).")
     snap_v, snap_k = _pick(row, "snapshot")
     if snap_k:
         view.snapshot_at, view.snapshot_basis = str(snap_v), "FIELD"
