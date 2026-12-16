@@ -7,7 +7,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chartState } from '../ai';
+import { chartState, fitEvidenceText, MAX_AI_EVIDENCE_CHARS } from '../ai';
 import AIPanel from '../components/AIPanel';
 
 const KEY = 'sk-test-SECRET-abcdef123456';
@@ -57,10 +57,10 @@ describe('Ask AI', () => {
     const sent = JSON.parse(String(calls.find((c) => c.url === '/ai/ask.json')!.init?.body));
     expect(sent.chart.levels).toEqual([{ name: 'entry: entry', price: 2001.5 }, { name: 'report: PDH UNSWEPT', price: 2010.5 }, { name: 'report: 1h bearish OB low FRESH', price: 2020 }]);
     expect(sent.chart.terminal_evidence).toEqual({ method_version: 'evidence-report-v2', as_of: '2026-12-15T21:00:00+00:00', text: 'EVIDENCE REPORT — GOLD\n1. Market structure' });
-    // SignalMesh did not say it passed the text on: the panel says the text was NOT read — never "the AI read the report"
+    // SignalMesh said nothing about the report (an older build): the panel counts the text as NOT read — never "the AI read the report"
     expect(note.getAttribute('data-read')).toBe('false');
-    expect(note.textContent).toContain('2 of its levels went to the model');
-    expect(note.textContent).toContain('the text was NOT read');
+    expect(note.textContent).toContain('2 of its levels went with the question');
+    expect(note.textContent).toContain('count the text as NOT read');
   });
 
   it('says the model read the report only when SignalMesh says so on the turn, and says NOT SENT when the report could not be read', async () => {
@@ -80,6 +80,41 @@ describe('Ask AI', () => {
     const sent = JSON.parse(String(calls.find((c) => c.url === '/ai/ask.json')!.init?.body));
     expect(sent.chart.terminal_evidence).toBeUndefined();
     expect(sent.chart.levels).toEqual([{ name: 'entry: entry', price: 2001.5 }]);
+  });
+
+  it('a report too long for SignalMesh is cut by whole lines, keeps its closing block, and says in the text that it was cut', () => {
+    const rows = Array.from({ length: 400 }, (_, i) => `   [CONFIRMED] row ${i}: ${'x'.repeat(40)}`);
+    const full = ['EVIDENCE REPORT — GOLD', ...rows, '', 'V18 — the Terminal\'s recalculated Pine, 15m bar', '   SMART SCALP SELL: WAIT — missing: grade', '', 'Not in this report: a score.'].join('\n');
+    const { text, cut } = fitEvidenceText(full);
+    expect(full.length).toBeGreaterThan(MAX_AI_EVIDENCE_CHARS); expect(text.length).toBeLessThanOrEqual(MAX_AI_EVIDENCE_CHARS);
+    expect(cut).toBeGreaterThan(0);
+    expect(text).toContain(`[CUT TO FIT: the last ${cut} line(s)`);
+    expect(text.endsWith('Not in this report: a score.')).toBe(true); expect(text).toContain('SMART SCALP SELL: WAIT — missing: grade');
+    expect(text.split('\n').filter((l) => l.startsWith('   [CONFIRMED] row')).length).toBe(400 - cut);      // whole lines, none half
+    expect(fitEvidenceText('short')).toEqual({ text: 'short', cut: 0 });
+  });
+
+  it('prints SignalMesh\'s own word on the report: NOT read with its reason, and a stale report as stale', async () => {
+    const ev = { method_version: 'evidence-report-v2', as_of: 'x', text: 't' };
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [] },
+      '/ai/ask.json': { ...turn(plan()), status: 'DISABLED', error: 'this model is switched off or has no key', terminal_evidence: { read: false, chars: 0, sent_chars: 172, state: 'LIVE', why: 'no model answered this call' } } });
+    const a = render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} evidence={async () => ev} />);
+    fireEvent.change(await screen.findByTestId('ai-question'), { target: { value: 'q' } });
+    fireEvent.click(screen.getByTestId('ai-send'));
+    const no = await screen.findByTestId('ai-evidence');
+    expect(no.getAttribute('data-read')).toBe('false');
+    expect(no.textContent).toContain('NOT read by the model — no model answered this call');
+    expect(no.textContent).not.toContain('read by the model (');
+    a.unmount(); calls.length = 0;
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [] },
+      '/ai/ask.json': { ...turn(plan()), terminal_evidence: { read: true, chars: 12000, sent_chars: 15000, truncated: true, state: 'STALE', age_min: 40, why: 'the report is older than 15 min' } } });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} evidence={async () => ev} />);
+    fireEvent.change(await screen.findByTestId('ai-question'), { target: { value: 'q' } });
+    fireEvent.click(screen.getByTestId('ai-send'));
+    const st = await screen.findByTestId('ai-evidence');
+    expect(st.getAttribute('data-read')).toBe('true'); expect(st.getAttribute('data-state')).toBe('STALE');
+    expect(st.textContent).toContain('read by the model (12000 characters, cut from 15000)');
+    expect(st.textContent).toContain('given to the model as STALE (40 min old)');
   });
 
   it('sends the chart as numbers and shows the answer with its label and the plan card', async () => {

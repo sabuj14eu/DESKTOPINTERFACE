@@ -28,25 +28,35 @@ new is recorded and nothing is sent.
   failed. A value the engine did not hold reads NOT AVAILABLE and is never counted as passed. A test replays bars and
   holds the explanation equal to the engine's own fires.
 - **Ask AI gets the Evidence Report with every question.** Its priced levels (key levels, nearest order blocks and gaps,
-  equilibrium — at most 40, the chart's own levels first) go as levels, which SignalMesh already hands to the model. Its
-  full text goes too, as `chart.terminal_evidence`; SignalMesh does not pass that to the model yet, and the line under
-  each answer says so in plain words until SignalMesh confirms the text was read.
+  equilibrium — at most 40, the chart's own levels first, each named "report: …") go as levels. Its text goes as
+  `chart.terminal_evidence`, which SignalMesh reads from platform 5.282. The line under each answer prints SignalMesh's
+  own word: "read by the model" only when it says so, "NOT read" with its reason when it says so, and the report's age
+  (LIVE / STALE) as the platform judged it. A text too long for SignalMesh is cut by whole lines, keeps its closing
+  block, and says in the text itself that it was cut.
 - **The nominal 10-year yield on the Evidence Report**: the platform's official daily value with its date and freshness,
-  and its 4-week change — a dated daily number, never called live.
+  its 4-week change, and **its direction by the rule v18 uses for its yield term** (`yield-trend-v1`: newest value against
+  EMA 10 against EMA 20) worked on the official daily history (platform 5.282, `GET /api/v1/macro/yield-history`).
+  Published values only — a weekend or a holiday is not filled in; under 40 values it reads NOT AVAILABLE; a stale series
+  has no direction. One request at most every six hours, and only when a report is read. **v18 does not read it.**
+- **Macro readings, platform 5.281:** under US10Y a small line "note price UST10Y" with its bars state and the platform's
+  reason — the 10-year NOTE's price, which moves opposite to the yield: no arrow, no trend, never shown as the yield.
+  US10Y's own bars now read NONE with the platform's reason on the line.
+- **A note price can never be read as the yield:** if the v18 yield name is ever pointed at UST10Y the loader refuses it
+  and the yield term reads N/A.
 - **A study of the v18 fires by condition** (`v18-fire-study-v1`, `GET /api/terminal/v18/study`): PULLBACK and SMART SCALP,
   v18.12 and v18.13, LIVE and BACKFILL apart, cut by side, with or against the trend, higher-timeframe alignment, session,
   zone, RSI, DXY, grade, score and instrument — with n in every cell, LUCK under 20, CANNOT SEPARATE where a cell is too
   small, and v18.12 against v18.13 on the identical symbol, timeframe, bar and direction. It names no winner.
 
 ### Outstanding issues
-- **The model does not read the report's text yet.** SignalMesh's Ask AI reads only the visible window and the levels of
-  what the Terminal sends. A note for the platform window asks for `chart.terminal_evidence` to be read
-  (`docs/MESSAGE_TO_PLATFORM_2026-12-15.md`).
-- **The 10-year yield inside v18 still reads STALE / N/A.** The US10Y instrument is retired on SignalMesh, so the
-  Terminal's v18 has no yield bars (TradingView's Pine has its own). The Terminal cannot make them. Feeding an official
-  daily series into v18 would be a new engine variant — it needs a source from the platform and Shyam's word.
+- **A real model reading the report is not witnessed.** The platform witnessed its reader on the box, but no enabled model
+  with a stored key existed there (15 Dec 23:56 UTC), so every answer so far says "NOT read".
+- **The 10-year yield inside v18 still reads N/A.** The US10Y instrument is retired on SignalMesh, so the Terminal's v18
+  has no yield bars (TradingView's Pine has its own). The official daily history now exists and its direction is on the
+  Evidence Report, but v18 does not read it: an official value is a day behind and is not TradingView's series, so feeding
+  it into the engine is a NEW engine variant recorded beside the old ones — it needs Shyam's word.
+- The age of the live bid / ask is not known: the bridge sends no tick time. The report says so.
 - The fire study records no volume condition (the alert does not carry one): it reads NOT RECORDED.
-- Whether the box's live bridge sends a bid and an ask is not witnessed; where it does not, the spread reads NOT AVAILABLE.
 - Not seen against the real feed yet; built and tested on test data.
 
 ## 2.35.0 — 2026-12-15

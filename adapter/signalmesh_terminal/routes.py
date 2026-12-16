@@ -37,6 +37,7 @@ from . import strategies
 from . import stress as stress_box
 from . import limitplan
 from . import macro_readings as macro_box
+from . import yield_trend
 from . import telegram as tg
 from . import gaps as gap_read
 from . import outlook as ov
@@ -628,6 +629,18 @@ def _open_plans(st: dict) -> list[dict]:
     return rows
 
 
+def _yield_trend() -> dict:
+    """yield-trend-v1 over the official daily yield history (platform 5.282). Asked only when a report is read: an answer is
+    kept six hours (the series gains one value a business day), a failed read thirty minutes — it is kept too, so a platform
+    that does not serve the route is not asked again with every report."""
+    def fn():
+        try:
+            return yield_trend.build(provider().macro_yield_history(yield_trend.SYMBOL, yield_trend.DAYS))
+        except ProviderError as exc:
+            return yield_trend.build(None, "SignalMesh did not serve the official yield history" + (" (an older platform build)" if exc.status == 404 else f" ({exc.state})"))
+    return cache().get_or_compute("yield_trend:US10Y", fn, ttl_for=lambda v: yield_trend.ASK_EVERY_S if v.get("state") in ("MEASURED", "STALE") else yield_trend.RETRY_S)
+
+
 @router.get("/evidence-report")
 def evidence_report_view(request: Request, symbol: str):
     """EVIDENCE REPORT (evidence-report-v2) — the adviser's twenty questions about one instrument, answered from what the
@@ -700,13 +713,14 @@ def evidence_report_view(request: Request, symbol: str):
             live_quote = live(request, sym, "15m")
         except HTTPException:
             live_quote = None
+    ytrend = _yield_trend()
     why = _v18_why(sym)
     fr = (raw15 or {}).get("freshness") or {}
     freshness = {"state": shown_state(raw15), "age_min": fr.get("age_min"), "note": str(fr.get("note") or "")} if raw15 else None
     dec = decimals_for(sym, b15[-1]["c"] if b15 else None)
     return evidence.build(sym, dec, _now(), smc_by_tf, key_levels, bars_by_tf, last_bar_15m,
                           calendar(symbol=sym, hours_back=evidence.NEWS_BACK_H, hours_ahead=evidence.NEWS_AHEAD_H), macro_readings(), yields, engine, plans_by_tf, freshness,
-                          live_quote=live_quote, v18_why={k: why.get(k) for k in ("state", "tf", "engine", "through_bar_utc", "chart_bars", "note", "word", "lines", "method_version")})
+                          live_quote=live_quote, yield_trend=ytrend, v18_why={k: why.get(k) for k in ("state", "tf", "engine", "through_bar_utc", "chart_bars", "note", "word", "lines", "method_version")})
 
 
 @router.get("/limit-checklist")

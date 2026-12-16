@@ -97,7 +97,7 @@ def _nearest(rows: list[dict], last: float, above: bool, level=lambda r: r["leve
 def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | None], key_levels: list[dict] | None,
           bars_by_tf: dict[str, list[dict] | None], last_bar_15m: dict | None, calendar: dict | None, macro: dict | None,
           yields: dict | None, engine: dict | None, plans_by_tf: dict[str, list[dict] | None], freshness: dict | None = None,
-          live_quote: dict | None = None, v18_why: dict | None = None) -> dict:
+          live_quote: dict | None = None, v18_why: dict | None = None, yield_trend: dict | None = None) -> dict:
     """The report. Every argument is something a route of the terminal already serves; None means it could not be read."""
     P = lambda v: f"{float(v):.{decimals}f}"                                   # noqa: E731
     sections = []
@@ -353,7 +353,8 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
         own = lq.get("spread")
         rows.append(_row("current spread", f"{P(ask - bid)} (bid {P(bid)} · ask {P(ask)})", "AS SENT", "SignalMesh live bridge (the bot box's quote)", None, None,
                          "ask minus bid of the live quote, a price difference — display only, never a decision input"
-                         + (f"; quote {lq['age_s']} s old" if num(lq.get("age_s")) else "")
+                         + "; the bridge sends no tick time, so the AGE of this bid / ask is NOT KNOWN"
+                         + (f" (SignalMesh's own age field reads {lq['age_s']:g} s — not a tick time)" if num(lq.get("age_s")) else "")
                          + (f"; the bridge's own spread field reads {own:g}" if num(own) else "")))
     else:
         why = (f"the live bridge is {lq.get('bridge_state') or lq.get('state')}" + (f" ({lq['error']})" if lq.get("error") else "")) if lq else "the live bridge was not read"
@@ -430,6 +431,16 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
     else:
         rows.append(_row("10y yield, 4-week change", "NOT AVAILABLE", "NOT AVAILABLE", "SignalMesh macro engine", None, None,
                          str((nom or {}).get("note") or "the macro engine's answer carries no 10-year change")))
+    # the DIRECTION of the nominal yield by v18's own rule, on the official daily values (yield-trend-v1). STALE has no direction.
+    yt = yield_trend or {}
+    if yt.get("state") == "MEASURED" and yt.get("word"):
+        rows.append(_row("10y yield, direction (v18's rule)", f"{yt['word']} · {yt['value']:.2f} · EMA10 {yt['ema10']:.2f} · EMA20 {yt['ema20']:.2f}", "MEASURED",
+                         "SignalMesh official daily yield history · " + str(yt.get("method_version")), "1d", yt.get("as_of"), str(yt.get("note") or "")))
+    elif yt.get("state") == "STALE":
+        rows.append(_row("10y yield, direction (v18's rule)", "STALE — no direction", "STALE", "SignalMesh official daily yield history", "1d", yt.get("as_of"), str(yt.get("note") or "")))
+    else:
+        rows.append(_row("10y yield, direction (v18's rule)", "NOT AVAILABLE", "NOT AVAILABLE", "SignalMesh official daily yield history", None, None,
+                         str(yt.get("note") or "the official yield history was not read")))
     chg, lvl = found.get("10y REAL yield, 4-week change"), found.get("10y REAL yield, level vs 1y")
     if chg and isinstance(chg.get("value"), (int, float)):
         v = chg["value"]

@@ -233,7 +233,7 @@ def test_the_current_spread_is_the_live_bridges_own_quote_or_not_available_never
     """v1 printed NO SOURCE without asking the bridge: false whenever the bridge is live (found 15 Dec 2026)."""
     live = spread_row(live_quote={"state": "LIVE", "bid": 4245.61, "ask": 4245.73, "spread": 12, "age_s": 1})
     assert live["state"] == "AS SENT" and live["value"] == "0.12 (bid 4245.61 · ask 4245.73)" and "live bridge" in live["source"]
-    assert "display only" in live["note"] and "1 s old" in live["note"] and "own spread field reads 12" in live["note"]
+    assert "display only" in live["note"] and "own spread field reads 12" in live["note"]
     assert not any("live spread" in x for x in report(live_quote={"state": "LIVE", "bid": 1.0, "ask": 1.1})["not_included"])
     for q in (None, {"state": "FROM_1M", "bridge_state": "DOWN", "bid": None, "ask": None, "error": "live bridge DOWN"},
               {"state": "LIVE", "bid": None, "ask": 4245.73}, {"state": "STALE", "bid": 4245.61, "ask": 4245.73},      # a stale quote is not a current spread
@@ -301,3 +301,89 @@ def test_the_short_text_is_the_same_rows_without_source_and_note():
     assert "   PULLBACK SELL: WAIT — missing: level armed" in short and short[-1] == full[-1]
     # every row keeps its state word: the short text cannot turn NOT AVAILABLE into silence
     assert sum(x.startswith("   [") for x in short) == sum(len(s["rows"]) for s in rep["sections"])
+
+
+# ------------------------------------------------------------------ yield-trend-v1 (16 Dec 2026, platform 5.282)
+def yrows(vals, start="2026-09-01"):
+    import datetime
+    d0 = datetime.date.fromisoformat(start)
+    return [{"date": (d0 + datetime.timedelta(days=i)).isoformat(), "value": v, "unit": "percent"} for i, v in enumerate(vals)]
+
+
+def test_the_yield_direction_is_v18s_own_three_words_on_published_values_only():
+    from signalmesh_terminal import yield_trend as yt
+    from signalmesh_terminal.v18 import ta
+    up = yt.build({"symbol": "US10Y", "state": "MEASURED", "rows": yrows([4.0 + 0.01 * i for i in range(50)])})
+    assert up["state"] == "MEASURED" and up["word"] == "RISING" and up["n"] == 50 and up["as_of"] == "2026-10-20"
+    vals = [4.0 + 0.01 * i for i in range(50)]
+    assert up["ema10"] == ta.ema(vals, 10)[-1] and up["ema20"] == ta.ema(vals, 20)[-1] and up["value"] == vals[-1]      # the engine's own EMA
+    assert yt.build({"state": "MEASURED", "rows": yrows([5.0 - 0.01 * i for i in range(50)])})["word"] == "FALLING"
+    assert yt.build({"state": "MEASURED", "rows": yrows([4.5] * 50)})["word"] == "NEUTRAL"
+    assert "does NOT read this" in up["note"] and "none is filled in" in up["note"]
+    # a hole stays a hole: 50 published values with a missing day give the same answer as the same 50 values on any dates
+    holed = yrows(vals)
+    for r in holed[30:]:
+        r["date"] = "2026-11-" + r["date"][-2:]
+    assert yt.build({"state": "MEASURED", "rows": holed})["ema20"] == up["ema20"]
+
+
+def test_the_yield_direction_refuses_rather_than_guesses():
+    from signalmesh_terminal import yield_trend as yt
+    few = yt.build({"state": "MEASURED", "rows": yrows([4.0] * 39)})
+    assert few["state"] == "NOT AVAILABLE" and few["word"] is None and "39" in few["note"]
+    for bad in (None, {}, {"rows": "x"}, {"state": "NO_DATA", "rows": []}, {"symbol": "UST10Y", "state": "MEASURED", "rows": yrows([107.0] * 50)},
+                {"state": "MEASURED", "rows": yrows([4.0] * 50) + [{"date": "2026-09-01", "value": 4.1}]}):
+        r = yt.build(bad)
+        assert r["state"] == "NOT AVAILABLE" and r["word"] is None, bad
+    junk = yt.build({"state": "MEASURED", "rows": yrows([4.0 + 0.01 * i for i in range(45)]) + [{"date": "2026-12-01", "value": None}, {"value": 4.4}, "x", {"date": "2026-12-02", "value": True}]})
+    assert junk["state"] == "MEASURED" and junk["n"] == 45 and "4 row(s)" in junk["note"]
+    stale = yt.build({"state": "STALE", "rows": yrows([4.0 + 0.01 * i for i in range(50)])})
+    assert stale["state"] == "STALE"
+    assert yt.build(None, "SignalMesh did not serve it")["note"] == "SignalMesh did not serve it"
+
+
+def test_the_report_prints_the_yield_direction_and_a_stale_one_has_no_direction():
+    from signalmesh_terminal import yield_trend as yt
+    ok = yt.build({"state": "MEASURED", "rows": yrows([5.0 - 0.01 * i for i in range(50)])})
+    r = next(x for x in rows(report(yield_trend=ok), 17) if x["label"] == "10y yield, direction (v18's rule)")
+    assert r["state"] == "MEASURED" and r["value"].startswith("FALLING · 4.51 · EMA10 ") and r["at"] == "2026-10-20" and "v18 itself does NOT read this" in r["note"]
+    st = next(x for x in rows(report(yield_trend=yt.build({"state": "STALE", "rows": yrows([5.0 - 0.01 * i for i in range(50)])})), 17) if x["label"].startswith("10y yield, direction"))
+    assert st["state"] == "STALE" and st["value"] == "STALE — no direction" and "FALLING" not in st["value"]
+    na = next(x for x in rows(report(), 17) if x["label"].startswith("10y yield, direction"))
+    assert na["state"] == "NOT AVAILABLE" and na["value"] == "NOT AVAILABLE"
+
+
+def test_the_yield_history_is_asked_once_and_a_failed_read_is_kept_too(client, monkeypatch):
+    from signalmesh_terminal import routes
+    from signalmesh_terminal.providers.base import ProviderError
+    calls = []
+    real = routes.provider().macro_yield_history
+
+    def counted(symbol, days):
+        calls.append((symbol, days))
+        return real(symbol, days)
+    routes.cache().clear()
+    monkeypatch.setattr(routes.provider(), "macro_yield_history", counted)
+    a = client.get("/api/terminal/evidence-report?symbol=GOLD").json()
+    b = client.get("/api/terminal/evidence-report?symbol=SILVER").json()
+    assert calls == [("US10Y", 90)]                                    # two reports, two symbols: ONE request to SignalMesh
+    for d in (a, b):
+        r = next(x for x in next(s for s in d["sections"] if s["n"] == 17)["rows"] if x["label"].startswith("10y yield, direction"))
+        assert r["state"] == "MEASURED" and r["value"].split(" · ")[0] in ("RISING", "FALLING", "NEUTRAL")
+
+    def gone(symbol, days):
+        calls.append("failed")
+        raise ProviderError("404", state="ERROR", status=404)
+    routes.cache().clear()
+    monkeypatch.setattr(routes.provider(), "macro_yield_history", gone)
+    for _ in range(3):
+        d = client.get("/api/terminal/evidence-report?symbol=GOLD").json()
+    r = next(x for x in next(s for s in d["sections"] if s["n"] == 17)["rows"] if x["label"].startswith("10y yield, direction"))
+    assert r["state"] == "NOT AVAILABLE" and "older platform build" in r["note"] and calls.count("failed") == 1
+    routes.cache().clear()
+
+
+def test_the_current_spreads_age_is_not_known_because_the_bridge_sends_no_tick_time():
+    live = spread_row(live_quote={"state": "LIVE", "bid": 4245.61, "ask": 4245.73, "spread": 12, "age_s": 1})
+    assert "AGE of this bid / ask is NOT KNOWN" in live["note"] and "not a tick time" in live["note"] and "s old" not in live["note"]
+    assert "NOT KNOWN" in spread_row(live_quote={"state": "LIVE", "bid": 1.0, "ask": 1.1})["note"]

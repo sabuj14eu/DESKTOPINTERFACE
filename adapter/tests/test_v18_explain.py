@@ -82,3 +82,23 @@ def test_a_value_the_snapshot_does_not_hold_is_not_available_never_a_pass():
     assert x["word"] == "WAIT"
     assert [g["name"] for g in x["gates"] if g["ok"] is None]                     # unknown stays unknown
     assert not [g for g in x["gates"] if g["ok"] is True and g["name"] not in ("alerts switched on",)]
+
+
+def test_a_note_price_is_never_read_as_the_yield():
+    """Platform 5.282: UST10Y is the 10-year NOTE's PRICE. It moves opposite to the yield. If the yield name is ever
+    pointed at it, the loader refuses: no request is made for it and the yield term reads N/A."""
+    from datetime import datetime, timezone
+    from signalmesh_terminal.v18 import service
+    asked = []
+
+    def get(sym, tf, n):
+        asked.append(sym)
+        step = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1m": 60}[tf]
+        t0 = 1797300000 - 50 * step
+        return {"freshness": {"state": "LIVE"}, "candles": [{"ts": datetime.fromtimestamp(t0 + i * step, timezone.utc).isoformat(), "open": 107.0, "high": 107.5, "low": 106.5, "close": 107.2,
+                                                             "tick_volume": 10, "source": "test"} for i in range(50)]}
+    _, ctx, cov = service.load(get, "GOLD", "15m", {"dxy": "DXY", "yield": "UST10Y", "oil": "OIL"}, now=1797300000 + 86400 * 2)
+    assert "UST10Y" not in asked and ctx["yld_d"] == [] and cov["yld_d"]["state"].startswith("REFUSED — a note price is not a yield")
+    asked.clear()
+    _, ctx, cov = service.load(get, "GOLD", "15m", {"dxy": "DXY", "yield": "US10Y", "oil": "OIL"}, now=1797300000 + 86400 * 2)
+    assert "US10Y" in asked and cov["yld_d"]["state"] == "OK" and len(ctx["yld_d"]) > 0          # the yield's own name is read as before

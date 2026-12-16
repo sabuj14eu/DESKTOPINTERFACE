@@ -101,6 +101,11 @@ class SignalMeshProvider:
         """What stands behind the macro symbols (macro-readings-v1, platform 5.271; a 404 = an older build). Display only."""
         return self._get("/api/v1/macro/readings")
 
+    def macro_yield_history(self, symbol: str, days: int) -> dict:
+        """The official DAILY yield series as the platform stores it (platform 5.282; a 404 = an older build). One row per
+        published day, oldest first; weekends and holidays have no row. Display only."""
+        return self._get("/api/v1/macro/yield-history", {"symbol": symbol, "days": days})
+
     def macro_engine(self) -> dict:
         return self._get("/api/v1/macro/engine")
 

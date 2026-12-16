@@ -62,6 +62,9 @@ def closed(bars: list[dict], tf: str, now: float) -> list[dict]:
     return [b for b in bars if b["t"] + step <= now]
 
 
+NOT_A_YIELD = ("UST10Y",)     # platform 5.281/5.282: UST10Y is a price series; it is never folded into US10Y
+
+
 def load(get, symbol: str, tf: str, names: dict, n: int = 1000, now: float | None = None) -> tuple[list[dict], dict, dict]:
     """get(symbol, tf, n) -> SignalMesh candle payload. Returns chart bars, ctx, coverage."""
     now = time.time() if now is None else now
@@ -70,6 +73,11 @@ def load(get, symbol: str, tf: str, names: dict, n: int = 1000, now: float | Non
     ctx, cov = {}, {}
     for role, (who, stf, sn) in SERIES.items():
         sym = symbol if who == "self" else names[who]
+        if who == "yield" and sym.upper() in NOT_A_YIELD:             # the 10-year NOTE's PRICE moves opposite to the yield: never read as one
+            cov[role] = {"symbol": sym, "tf": stf, "bars": 0, "pine": PINE_SOURCE[role], "first": None, "last": None, "source": None,
+                         "state": "REFUSED — a note price is not a yield (reads N/A)", "error": ""}
+            ctx[role] = []
+            continue
         word = ""
         try:
             payload = get(sym, stf, sn)

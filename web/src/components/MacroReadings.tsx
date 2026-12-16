@@ -8,10 +8,13 @@
 //   4. The bias state is printed as it is: STALE stays STALE with no trend, NO_ROW reads "NO ROW", NEVER_POSTED "NEVER POSTED".
 //      A missing bias is never shown as neutral and never left out.
 //   5. witness DISAGREE: printed beside the trend in the warning colour — do not lean on that trend.
+//   6. (platform 5.281, 16 Dec 2026) US10Y may carry `note_price`: the 10-year NOTE's PRICE (UST10Y). It moves OPPOSITE to the yield.
+//      Its own small line under US10Y with the words "note price" — never as the yield, no arrow, no trend. Printed as it comes.
+//      own bars NONE prints its why on the line (the platform's own reason), not only in the hover text.
 // DISPLAY ONLY. A failed read says NO ANSWER; the last rows are not kept on screen.
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { api } from '../api/client';
-import type { MacroBias, MacroOfficial, MacroOwnBars, MacroReadingsData, MacroRow } from '../api/types';
+import type { MacroBias, MacroNotePrice, MacroOfficial, MacroOwnBars, MacroReadingsData, MacroRow } from '../api/types';
 import { fmtAge, toneOf, usePoll } from '../util';
 
 export const MACRO_POLL_MS = 120000;
@@ -50,8 +53,22 @@ function Bars({ x }: { x: MacroOwnBars }) {
       <span className="mr-k">own {x.tf} bars</span> <b className={x.state === 'LIVE' ? '' : 'warn'}>{word(x.state)}</b>
       {x.state === 'LIVE' && x.age_min != null ? <span className="dim"> {fmtAge(x.age_min)}</span> : null}
       {x.state === 'STALE' && x.newest_bar ? <span className="dim"> · last bar {x.newest_bar.slice(0, 10)}</span> : null}
+      {x.state === 'NONE' && x.why ? <span className="dim" data-testid="macro-bars-why"> · {x.why}</span> : null}
     </span>
   );
+}
+
+/** The 10-year NOTE's PRICE, as SignalMesh sends it. A price, not a yield: no arrow, no trend colour, no number made here. */
+function NotePrice({ sym, n }: { sym: string; n: MacroNotePrice }) {
+  const b = n.bars;
+  return (
+    <div className="mr-row mr-sub dim" data-testid={`macro-${sym}-note-price`} data-state={b?.state ?? ''} title={n.meaning}>
+      <span className="mr-k">note price</span> <b>{n.symbol}</b> — a price, it moves opposite to the yield; never read as the yield
+      {b ? <> · {b.tf} bars <b className={b.state === 'LIVE' ? '' : 'warn'}>{word(b.state)}</b>
+        {b.state === 'LIVE' && b.age_min != null ? <> {fmtAge(b.age_min)}</> : null}
+        {b.state === 'STALE' && b.newest_bar ? <> · last bar {b.newest_bar.slice(0, 10)}</> : null}
+        {b.state !== 'LIVE' && b.why ? <> · {b.why}</> : null}</> : <> · bars NOT STATED</>}
+    </div>);
 }
 
 export function MacroReadingsView({ data, error, fallback }: { data: MacroReadingsData | null; error: string; fallback?: ReactNode }) {
@@ -62,11 +79,14 @@ export function MacroReadingsView({ data, error, fallback }: { data: MacroReadin
   return (
     <div className="macro-readings" data-testid="macro-readings" data-state="ANSWERED" title={data.authority}>
       {data.rows.map((r) => (
-        <div className="mr-row" key={r.symbol} data-testid={`macro-${r.symbol}`}>
-          <b className="mr-sym">{r.symbol}</b>
-          <Bias b={r.bias} w={r.witness} /><span className="mr-sep">│</span><Official o={r.official} /><span className="mr-sep">│</span><Bars x={r.own_bars} />
-          {r.witness.word !== 'DISAGREE' ? <span className="dim mr-wit" title={r.witness.why}> · {word(r.witness.word)}</span> : null}
-        </div>
+        <Fragment key={r.symbol}>
+          <div className="mr-row" data-testid={`macro-${r.symbol}`}>
+            <b className="mr-sym">{r.symbol}</b>
+            <Bias b={r.bias} w={r.witness} /><span className="mr-sep">│</span><Official o={r.official} /><span className="mr-sep">│</span><Bars x={r.own_bars} />
+            {r.witness.word !== 'DISAGREE' ? <span className="dim mr-wit" title={r.witness.why}> · {word(r.witness.word)}</span> : null}
+          </div>
+          {r.note_price && typeof r.note_price === 'object' ? <NotePrice sym={r.symbol} n={r.note_price} /> : null}
+        </Fragment>
       ))}
       {data.why ? <div className="warn" style={{ fontSize: 10 }}>{data.why}</div> : null}
       <div className="dim" style={{ fontSize: 10 }}>three separate things per symbol: the bot&apos;s bias · an official daily close (dated, not live) · SignalMesh&apos;s own bars — display only</div>

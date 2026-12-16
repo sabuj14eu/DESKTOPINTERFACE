@@ -24,13 +24,17 @@ export interface AITurn {
   answer: string; status: 'OK' | 'ERROR' | 'LIMIT' | 'DISABLED'; error: string; label: string; data_as_of: string | null;
   plan_allowed: boolean | null; plan_refused_because: string[]; plan: AIPlan | null;
   /** set by a SignalMesh build that passed the Terminal's Evidence Report to the model; absent = it did not */
-  terminal_evidence?: { read?: boolean; chars?: number } | null;
+  /** SignalMesh's own word on the Evidence Report it was sent with this question (platform 5.282). No key = an older platform build. */
+  terminal_evidence?: AIEvidenceAnswer | null;
 }
 export interface AICell { cell: string; n: number; wins: number; losses: number; win_rate: number; avg_r: number; word: string }
 export interface AIModelCard { model: string; plans: number; refused_stale: number; invalid: number; waiting: number; open: number; no_fill: number; expired: number; data_hole: number; cells: AICell[] }
 export interface AIScorecard { rule: string; label: string; how_scored: string; law: string; models: AIModelCard[]; recent: AIPlan[] }
-/** terminal_evidence (15 Dec 2026): the Evidence Report as text, sent with the question. SignalMesh passes it to the model only from the
- *  platform build that reads it; that build says so on the turn (`terminal_evidence.read`). Until then only the LEVELS reach the model. */
+/** terminal_evidence (15 Dec 2026): the Evidence Report as text, sent with the question. SignalMesh (platform 5.282) hands it to the model as the
+ *  Terminal's display read and says on the turn whether a model read it (`terminal_evidence.read`). An older build sends no such key. */
+/** read is true ONLY when a model answered the call that held the report. state is the report's age as the platform judged it:
+ *  LIVE (15 min or less), STALE (older) or UNKNOWN (no usable time) — a STALE or UNKNOWN report is still given to the model, labelled so. */
+export interface AIEvidenceAnswer { read?: boolean; chars?: number; sent_chars?: number; truncated?: boolean; method_version?: string; as_of?: string; age_min?: number | null; state?: 'LIVE' | 'STALE' | 'UNKNOWN' | string; why?: string }
 export interface TerminalEvidence { method_version: string; as_of: string; text: string }
 export interface ChartState { visible_from: string; visible_to: string; levels: { name: string; price: number }[]; terminal_evidence?: TerminalEvidence }
 
@@ -81,12 +85,26 @@ export function chartState(candles: { candles?: { time: number }[] } | null | un
  *  SignalMesh tells the model these are the levels on the Terminal's screen; a level of the report is named "report: …" so it is not taken for a line drawn on the chart. */
 export const MAX_AI_LEVELS = 40, MAX_AI_EVIDENCE_CHARS = 12000;
 export interface EvidenceForAI { method_version: string; as_of: string; text_short?: string; text: string; levels?: { name: string; price: number }[] }
-export function withEvidence(chart: ChartState, ev: EvidenceForAI | null | undefined): { chart: ChartState; levelsAdded: number; chars: number } {
-  if (!ev) return { chart, levelsAdded: 0, chars: 0 };
+/** Fit the report's text into what SignalMesh takes. Whole lines only, taken from the END of the twenty sections; the closing
+ *  block (v18's why-lines and "Not in this report") is kept, and a line in the text itself says that it was cut — the model is told. */
+export function fitEvidenceText(full: string, max = MAX_AI_EVIDENCE_CHARS): { text: string; cut: number } {
+  if (full.length <= max) return { text: full, cut: 0 };
+  const lines = full.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('V18 — '));
+  const head = at >= 0 ? lines.slice(0, at) : lines, tail = at >= 0 ? lines.slice(at) : [];
+  const note = (n: number) => `[CUT TO FIT: the last ${n} line(s) of the sections above were left out here; the full report is on the Terminal's Evidence Report tab]`;
+  let cut = 0;
+  const join = () => [...head, ...(cut ? [note(cut), ''] : []), ...tail].join('\n');
+  while (head.length > 1 && join().length > max) { if ((head.pop() ?? '').trim()) cut += 1; }      // a blank line is not a line of the report
+  const text = join();
+  return text.length <= max ? { text, cut } : { text: text.slice(0, max), cut: cut + 1 };
+}
+export function withEvidence(chart: ChartState, ev: EvidenceForAI | null | undefined): { chart: ChartState; levelsAdded: number; chars: number; cut: number } {
+  if (!ev) return { chart, levelsAdded: 0, chars: 0, cut: 0 };
   const room = Math.max(0, MAX_AI_LEVELS - chart.levels.length);
   const extra = (ev.levels ?? []).filter((l) => Number.isFinite(l.price)).slice(0, room).map((l) => ({ name: `report: ${l.name}`.slice(0, 40), price: l.price }));
-  const text = (ev.text_short || ev.text || '').slice(0, MAX_AI_EVIDENCE_CHARS);
-  return { chart: { ...chart, levels: [...chart.levels, ...extra], terminal_evidence: { method_version: ev.method_version, as_of: ev.as_of, text } }, levelsAdded: extra.length, chars: text.length };
+  const { text, cut } = fitEvidenceText(ev.text_short || ev.text || '');
+  return { chart: { ...chart, levels: [...chart.levels, ...extra], terminal_evidence: { method_version: ev.method_version, as_of: ev.as_of, text } }, levelsAdded: extra.length, chars: text.length, cut };
 }
 
 export const newThread = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;

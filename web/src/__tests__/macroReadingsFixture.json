@@ -1,7 +1,7 @@
 {
  "rule": "macro-readings-v1",
  "as_of": "2026-12-09T15:06:00+00:00",
- "authority": "display only \u2014 FIXTURE in the shape of platform 5.271's macro_readings(); the values are not a market",
+ "authority": "display only — FIXTURE in the shape of platform 5.271's macro_readings(); the values are not a market",
  "rows": [
   {
    "symbol": "DXY",
@@ -59,16 +59,29 @@
    },
    "own_bars": {
     "tf": "15m",
-    "state": "STALE",
-    "newest_bar": "2026-08-27T20:45:00+00:00",
-    "age_min": 148000,
+    "state": "NONE",
+    "newest_bar": null,
+    "age_min": null,
     "limit_min": 45,
-    "source": "FIXTURE",
-    "why": "the newest closed bar opened 148000 min ago on the market clock (limit 45)"
+    "source": null,
+    "why": "FIXTURE — no yield bars are stored under this name; the note's price is a separate series"
    },
    "witness": {
     "word": "NOT_COMPARED",
     "why": "there is no live bias stamp to test"
+   },
+   "note_price": {
+    "symbol": "UST10Y",
+    "meaning": "FIXTURE — the 10-year NOTE's PRICE; it moves opposite to the yield and is never the yield",
+    "bars": {
+     "tf": "15m",
+     "state": "NONE",
+     "newest_bar": null,
+     "age_min": null,
+     "limit_min": 45,
+     "source": null,
+     "why": "FIXTURE — no bar of the note price has been pushed yet"
+    }
    }
   },
   {

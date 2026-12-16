@@ -1,0 +1,572 @@
+{
+ "rule": "FIXTURE yield-history",
+ "symbol": "US10Y",
+ "series": "DGS10",
+ "state": "MEASURED",
+ "newest": {
+  "date": "2026-12-14",
+  "value": 4.39,
+  "age_days": 1,
+  "freshness": "FRESH"
+ },
+ "no_observation_weekdays": [
+  "2026-10-12",
+  "2026-11-11",
+  "2026-11-26"
+ ],
+ "not_published_yet": [],
+ "refused_not_a_yield": [
+  "UST10Y"
+ ],
+ "rows": [
+  {
+   "date": "2026-09-16",
+   "value": 4.6,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-17",
+   "value": 4.61,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-18",
+   "value": 4.61,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-21",
+   "value": 4.61,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-22",
+   "value": 4.61,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-23",
+   "value": 4.61,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-24",
+   "value": 4.6,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-25",
+   "value": 4.59,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-28",
+   "value": 4.58,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-29",
+   "value": 4.57,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-09-30",
+   "value": 4.55,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-01",
+   "value": 4.54,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-02",
+   "value": 4.53,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-05",
+   "value": 4.52,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-06",
+   "value": 4.51,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-07",
+   "value": 4.51,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-08",
+   "value": 4.51,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-09",
+   "value": 4.51,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-13",
+   "value": 4.52,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-14",
+   "value": 4.53,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-15",
+   "value": 4.53,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-16",
+   "value": 4.54,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-19",
+   "value": 4.54,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-20",
+   "value": 4.54,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-21",
+   "value": 4.53,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-22",
+   "value": 4.53,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-23",
+   "value": 4.52,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-26",
+   "value": 4.5,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-27",
+   "value": 4.49,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-28",
+   "value": 4.48,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-29",
+   "value": 4.46,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-10-30",
+   "value": 4.45,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-02",
+   "value": 4.44,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-03",
+   "value": 4.44,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-04",
+   "value": 4.44,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-05",
+   "value": 4.44,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-06",
+   "value": 4.44,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-09",
+   "value": 4.45,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-10",
+   "value": 4.45,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-12",
+   "value": 4.46,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-13",
+   "value": 4.46,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-16",
+   "value": 4.46,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-17",
+   "value": 4.46,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-18",
+   "value": 4.46,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-19",
+   "value": 4.45,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-20",
+   "value": 4.44,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-23",
+   "value": 4.43,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-24",
+   "value": 4.41,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-25",
+   "value": 4.4,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-27",
+   "value": 4.39,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-11-30",
+   "value": 4.38,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-01",
+   "value": 4.37,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-02",
+   "value": 4.36,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-03",
+   "value": 4.36,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-04",
+   "value": 4.36,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-07",
+   "value": 4.37,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-08",
+   "value": 4.37,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-09",
+   "value": 4.38,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-10",
+   "value": 4.38,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-11",
+   "value": 4.39,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  },
+  {
+   "date": "2026-12-14",
+   "value": 4.39,
+   "unit": "percent",
+   "source": "FIXTURE \u2014 made-up values, not a market",
+   "first_seen_at": "2026-12-15T23:00:00+00:00",
+   "last_seen_at": "2026-12-15T23:00:00+00:00",
+   "revised": false
+  }
+ ]
+}

@@ -330,6 +330,11 @@ class FixtureProvider:
             raise ProviderError("fixture has no /api/v1/macro/readings", state="ERROR", status=404)
         return self._load("macro_readings")
 
+    def macro_yield_history(self, symbol: str, days: int) -> dict:
+        if symbol != "US10Y" or not (self.root / "macro_yield_history.json").exists():
+            raise ProviderError("fixture has no /api/v1/macro/yield-history for " + symbol, state="ERROR", status=404 if symbol == "US10Y" else 400)
+        return self._load("macro_yield_history")
+
     def market_stress(self, symbols: list[str]) -> dict:
         """stress.json holds the six modules in the platform's own shape; the `assets` list is built here the way
         services/stress_monitor.answer builds it: one entry per asked name, in the asked order, UNKNOWN for a name

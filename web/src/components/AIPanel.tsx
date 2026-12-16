@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ai, AIError, newThread, QUICK, withEvidence } from '../ai';
+import { ai, AIError, newThread, QUICK, withEvidence, type AIEvidenceAnswer } from '../ai';
 import type { AIModel, AIModels, AIPlan, AIScorecard, AITurn, ChartState, EvidenceForAI } from '../ai';
 import { fmtTs, px } from '../util';
 import SimpleTradeCard, { UNPROVEN, plainStatus, sideOf } from './SimpleTradeCard';
@@ -15,7 +15,7 @@ const msg = (e: unknown) => (e instanceof AIError || e instanceof Error ? e.mess
 
 /** evidence: the Terminal's Evidence Report for the instrument on screen, read when a question is sent (null = it could not be read) */
 interface Props { symbol: string; tf: string; decimals: number; chart: () => ChartState; evidence?: () => Promise<EvidenceForAI | null> }
-type Sent = { levels: number; chars: number } | 'NOT_READ';
+type Sent = { levels: number; chars: number; cut: number } | 'NOT_READ';
 
 export default function AIPanel({ symbol, tf, decimals, chart, evidence }: Props) {
   const [view, setView] = useState<View>('chat');
@@ -65,7 +65,7 @@ function Chat({ models, all, symbol, tf, decimals, chart, evidence, onModels }: 
       const ev = evidence ? await evidence().catch(() => null) : null;
       const w = withEvidence(chart(), ev);
       const t = await ai.ask({ model_id: modelId, question, symbol, tf, thread_id: thread, chart: w.chart });
-      if (evidence) setSent((s) => ({ ...s, [t.id]: ev ? { levels: w.levelsAdded, chars: w.chars } : 'NOT_READ' }));
+      if (evidence) setSent((s) => ({ ...s, [t.id]: ev ? { levels: w.levelsAdded, chars: w.chars, cut: w.cut } : 'NOT_READ' }));
       setTurns((x) => [...x, t]); setQ('');
     } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
@@ -96,6 +96,26 @@ function Chat({ models, all, symbol, tf, decimals, chart, evidence, onModels }: 
   );
 }
 
+/** What became of the Evidence Report that went with a question. Every word about the model is SignalMesh's own answer on the turn:
+ *  "read by the model" only when it says read; NOT read with its reason when it says so; and when it says nothing at all
+ *  (an older platform build) the text counts as NOT read. Never "the AI read the report" on the Terminal's own word. */
+function EvidenceLine({ e, sent }: { e?: AIEvidenceAnswer | null; sent?: Sent }) {
+  if (!e && !sent) return null;
+  const levels = sent && sent !== 'NOT_READ' ? <> {sent.levels} of its levels went with the question.{sent.cut ? <span className="warn"> The text was cut to fit: {sent.cut} line(s) left out, and the text says so.</span> : null}</> : null;
+  return (
+    <div className="dim" style={{ fontSize: 10.5 }} data-testid="ai-evidence" data-read={String(!!e?.read)} data-state={e?.state ?? ''}>
+      {e?.read
+        ? <>Evidence Report: read by the model{e.chars ? ` (${e.chars} characters${e.truncated ? `, cut from ${e.sent_chars ?? 'a longer text'}` : ''})` : ''}
+            {e.state === 'LIVE' ? <> · {e.age_min != null ? `${e.age_min} min old` : 'fresh'}</>
+              : e.state ? <span className="warn"> · given to the model as {e.state}{e.age_min != null ? ` (${e.age_min} min old)` : ''}{e.why ? ` — ${e.why}` : ''}</span> : null}.{levels}</>
+        : e
+          ? <>Evidence Report: <span className="warn">NOT read by the model</span> — {e.why || 'SignalMesh gave no reason'}.{levels}</>
+          : sent === 'NOT_READ'
+            ? <span className="warn">Evidence Report: NOT SENT — it could not be read for this question.</span>
+            : <>Evidence Report:{levels} Its text was sent too, but SignalMesh did not say whether a model read it (an older platform build) — <span className="warn">count the text as NOT read</span>.</>}
+    </div>);
+}
+
 function Turn({ t, decimals, sent }: { t: AITurn; decimals: number; sent?: Sent }) {
   return (
     <div className="ai-turn" data-testid="ai-turn">
@@ -104,16 +124,9 @@ function Turn({ t, decimals, sent }: { t: AITurn; decimals: number; sent?: Sent 
         ? <div className="ai-a"><div className="ai-meta"><span className="tag">{t.label}</span> {t.model} · data as of {fmtTs(t.data_as_of)}
             {t.plan_allowed === false && <span className="warn"> · no plan possible: {t.plan_refused_because.join('; ')}</span>}</div>
             <div className="ai-text">{t.answer}</div>
-            {(t.terminal_evidence?.read || sent) && (
-              <div className="dim" style={{ fontSize: 10.5 }} data-testid="ai-evidence" data-read={String(!!t.terminal_evidence?.read)}>
-                {t.terminal_evidence?.read
-                  ? <>Evidence Report: read by the model{t.terminal_evidence.chars ? ` (${t.terminal_evidence.chars} characters)` : ''}.</>
-                  : sent === 'NOT_READ'
-                    ? <span className="warn">Evidence Report: NOT SENT — it could not be read for this question.</span>
-                    : sent && <>Evidence Report: {sent.levels} of its levels went to the model with the question. Its full text was sent too, but SignalMesh does not pass the text to the model yet — <span className="warn">the text was NOT read</span> (needs a platform update).</>}
-              </div>)}
+            <EvidenceLine e={t.terminal_evidence} sent={sent} />
             {t.plan && <PlanCard p={t.plan} decimals={decimals} />}</div>
-        : <div className="note bad">{t.status}: {t.error}</div>}
+        : <><div className="note bad">{t.status}: {t.error}</div><EvidenceLine e={t.terminal_evidence} sent={sent} /></>}
     </div>
   );
 }
