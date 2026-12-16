@@ -23,7 +23,8 @@ import study_series as ss
 from test_studies import gapped, walk
 
 WEB_FIXTURE = Path(__file__).resolve().parents[2] / "web" / "src" / "__tests__" / "fixtures" / "study_payloads.json"
-STRATEGY_OF = {"st-s-trend": "trend-pullback", "st-s-asia": "asia-sweep", "st-s-break": "break-retest", "st-s-range": "range-revert", "st-s-smc": "smc-ob"}
+STRATEGY_OF = {"st-s-trend": "trend-pullback", "st-s-asia": "asia-sweep", "st-s-break": "break-retest", "st-s-range": "range-revert", "st-s-smc": "smc-ob",
+               "st-s-index": "us-index-open"}
 ALL_STUDIES = ["st-fib", "st-avwap", "st-wolfe", "st-elliott", "st-vp", "st-swing", "st-zigzag", *STRATEGY_OF]
 
 # THE KEYS THE CHART READS, per object, exactly as buildPatternShapes spells them (web/src/patterns.ts).

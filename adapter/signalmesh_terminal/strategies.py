@@ -1,4 +1,5 @@
-"""FIVE STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1, and smc-ob-v1 (Smart Money, added 2026-12-07).
+"""SIX STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1, smc-ob-v1 (Smart Money, added 2026-12-07)
+and us-index-open-v1 (US100 / US30 / US500 only, added 2026-12-16).
 
 Shyam pasted four rule sets on 2026-11-28 ("some one tell this 4 system better so would make name and try to make this")
 and approved building them. They are written here from his text; where the terminal could not follow the text exactly,
@@ -20,6 +21,7 @@ LEVELS did; the text's order management needs a new score version (score-v2-part
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from . import zigzag as zz
 from .journal import TF_SECONDS, ForecastRefused, score, validate
@@ -362,6 +364,131 @@ def smc_order_block(b: list[dict], step: int, ctx: dict) -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ 6. us-index-open-v1 (asked by Shyam, 16 Dec 2026)
+# "Separate best indicator only USA100, 30 and 500 similar smc but special for this and send sms in telegram" — and, with a
+# pasted idea list: 1h trend by structure, a breakout that CLOSES outside, a retest, two of three indices, 1R at least.
+# ONE rule set, written down before any result was seen. Nothing here was tuned on data; whether it is worth anything is
+# what the journal will say (Evidence Law). The Smart Money studies are not touched and are not read here.
+NY = ZoneInfo("America/New_York")
+IDX_SYMBOLS = ("US100", "US30", "US500")
+IDX_RANGE_S = 1800          # the opening range: 09:30-10:00 New York (two closed 15m bars)
+IDX_CALL_S = 9000           # a call is made on a bar that closes by 12:30 New York
+IDX_SESSION_S = 23400       # the plan expires at the cash close, 16:00 New York
+IDX_BREAK_ATR = 0.1         # the breakout bar closes at least this many ATR(14) outside the range
+IDX_BODY = 0.5              # … with a body of at least half its own high-low
+IDX_RETEST_ATR = 0.25       # the retest bar comes back to within this many ATR of the broken edge
+IDX_CHASE_ATR = 1.0         # … and does not close further than this from it (no chasing)
+IDX_SL_ATR = 0.1            # stop = the far side of the range, this many ATR beyond
+IDX_H1_BARS = 120           # the 1h trend is read from exactly these many closed 1h bars (window-independent)
+IDX_H1_PIVOT = 3
+IDX_H1_MEAN = 50
+IDX_TP2_R = (1.5, 2.0, 3.0)  # TP2 = the previous day's high / low when it lies 1.5R-3R away, else 2R
+
+
+def _ny_open(day) -> int:
+    return int(datetime(day.year, day.month, day.day, 9, 30, tzinfo=NY).timestamp())
+
+
+def _idx_trend(h: list[dict]) -> str | None:
+    """UP = the last two confirmed 1h swing highs AND lows both rise and the last close is above the mean of the last 50 closes;
+    DOWN = the mirror; anything else (structure and mean disagree, or too few swings) is None — no call."""
+    pv = pivots(h, IDX_H1_PIVOT)
+    hi, lo = [p["price"] for p in pv if p["kind"] == "H"], [p["price"] for p in pv if p["kind"] == "L"]
+    if len(hi) < 2 or len(lo) < 2:
+        return None
+    mean, c = sum(k["c"] for k in h[-IDX_H1_MEAN:]) / IDX_H1_MEAN, h[-1]["c"]
+    if hi[-1] > hi[-2] and lo[-1] > lo[-2] and c > mean:
+        return "UP"
+    if hi[-1] < hi[-2] and lo[-1] < lo[-2] and c < mean:
+        return "DOWN"
+    return None
+
+
+def _idx_peer(pb: list[dict], t0: int, t: int, s: int) -> str:
+    """Another index at the SAME bar: AGREE (closed beyond its own opening range on the same side), AGAINST (beyond the other
+    side), INSIDE, or UNKNOWN when its opening range or that bar is not stored — UNKNOWN is never agreement."""
+    by = {k["t"]: k for k in pb}
+    if t0 not in by or t0 + 900 not in by or t not in by:
+        return "UNKNOWN"
+    hi, lo, c = max(by[t0]["h"], by[t0 + 900]["h"]), min(by[t0]["l"], by[t0 + 900]["l"]), by[t]["c"]
+    return "AGREE" if (c > hi if s > 0 else c < lo) else "AGAINST" if (c < lo if s > 0 else c > hi) else "INSIDE"
+
+
+def us_index_open(b: list[dict], step: int, ctx: dict) -> list[dict]:
+    h1, daily, peers = ctx.get("1h") or [], ctx.get("1d") or [], ctx.get("peers") or {}
+    if step != 900 or len(b) < MIN_BARS or len(peers) < 2:
+        return []
+    a = atr(b)
+    at = {k["t"]: i for i, k in enumerate(b)}
+    out = []
+    for day in sorted({datetime.fromtimestamp(k["t"], NY).date() for k in b}):
+        t0 = _ny_open(day)
+        i0 = at.get(t0)
+        if day.weekday() > 4 or i0 is None or at.get(t0 + 900) != i0 + 1:
+            continue                                        # the two opening bars are not both stored: nothing is guessed
+        hi, lo = max(b[i0]["h"], b[i0 + 1]["h"]), min(b[i0]["l"], b[i0 + 1]["l"])
+        h = _closed_before(h1, t0 + IDX_RANGE_S, 3600)[-IDX_H1_BARS:]
+        d = _closed_before(daily, t0, 86400)
+        if len(h) < IDX_H1_BARS or not d or hi <= lo:
+            continue
+        trend, pdh, pdl = _idx_trend(h), d[-1]["h"], d[-1]["l"]
+        first = brk = None                                  # the side of the first close outside the range · the breakout bar
+        s = 0
+        for i in range(i0 + 2, len(b)):
+            k = b[i]
+            if k["t"] != b[i - 1]["t"] + 900 or k["t"] + 900 > t0 + IDX_RANGE_S + IDX_CALL_S or not a[i]:
+                break                                       # a missing bar, or past 12:30 New York
+            side = 1 if k["c"] > hi else -1 if k["c"] < lo else 0
+            if brk is None:
+                if side == 0:
+                    continue
+                if first is None:
+                    first = side
+                if side != first:
+                    break                                   # closed outside both sides: no direction today
+                edge = hi if side > 0 else lo
+                body = abs(k["c"] - k["o"]) / (k["h"] - k["l"]) if k["h"] > k["l"] else 0.0
+                if (k["c"] - edge) * side >= IDX_BREAK_ATR * a[i] and body >= IDX_BODY and (k["c"] - k["o"]) * side > 0:
+                    if trend != ("UP" if side > 0 else "DOWN"):
+                        break                               # against (or without) the 1h trend
+                    brk, s = i, side
+                    brk_detail = {"breakout_bar": k["t"], "break_atr": round((k["c"] - edge) * side / a[i], 3), "break_body": round(body, 3)}
+                continue
+            edge, far = (hi, lo) if s > 0 else (lo, hi)
+            if side != s:
+                break                                       # closed back inside (or through) the range: the breakout failed
+            came_back = ((k["l"] if s > 0 else k["h"]) - edge) * s <= IDX_RETEST_ATR * a[i]
+            if not came_back or (k["c"] - k["o"]) * s <= 0 or (k["c"] - edge) * s > IDX_CHASE_ATR * a[i]:
+                continue
+            seen = {p: _idx_peer(pb, t0, k["t"], s) for p, pb in peers.items()}
+            if "AGAINST" in seen.values():
+                break                                       # another index broke the other way: no call on this one
+            if "UNKNOWN" in seen.values():
+                continue                                    # that index's bar is not stored (yet): unknown is not agreement
+            agree = 1 + sum(1 for v in seen.values() if v == "AGREE")
+            if agree < 2:
+                continue
+            c = k["c"]
+            sl = far - s * IDX_SL_ATR * a[i]
+            risk = (c - sl) * s
+            pd_level = pdh if s > 0 else pdl
+            ahead = (pd_level - c) * s
+            if 0 < ahead < risk:
+                continue                                    # yesterday's high / low lies before 1R: not enough room
+            tp1 = c + s * risk
+            tp2 = pd_level if IDX_TP2_R[0] * risk <= ahead <= IDX_TP2_R[2] * risk else c + s * IDX_TP2_R[1] * risk
+            word = "BUY" if s > 0 else "SELL"
+            x = _plan("LONG" if s > 0 else "SHORT", f"US INDEX OPEN {word} — closed {'above' if s > 0 else 'below'} the 09:30-10:00 New York range, retest held, {agree} of 3 indices agree",
+                      k, c, c, sl, tp1, tp2, max(4, int((t0 + IDX_SESSION_S - (k["t"] + 900)) // 900)),
+                      {"range_high": hi, "range_low": lo, **brk_detail, "retest_bars_after_break": i - brk, "agree": agree, "peers": seen, "trend_1h": trend,
+                       "prev_day_high": pdh, "prev_day_low": pdl, "risk": risk, "range_atr": round((hi - lo) / a[i], 3), "tp2_is": "previous day" if tp2 == pd_level else "2R"},
+                      True, mode="at_close")
+            if _ok(x):
+                out.append(x)
+            break                                           # at most one call per index per day
+    return out
+
+
 # ------------------------------------------------------------------ registry, chart payload, journal modules
 STUDIES = {
     "trend-pullback": {"version": "trend-pullback-v1", "fn": trend_pullback, "tfs": ("1h", "4h"), "ctx": ("1d",), "title": "Trend pullback 61.8%",
@@ -389,6 +516,22 @@ STUDIES = {
                        f"no plan when TP1 is under {SMC_MIN_RR1:g}R from the middle of the zone; horizon {SMC_HORIZON} bars; read from the {SMC_LOOK} bars before the break only",
                "deviations": "the terminal's own rule, not a published one and not the v18 indicator's BOS; FVG, liquidity and inducement are drawn by the Smart Money studies but are NOT conditions here; "
                              "the block is not required to be untouched between its candle and the break; score-v1 keeps the zone open for the whole horizon"},
+    # Asked by Shyam, 16 Dec 2026: a separate study for the three US indices only, with a Telegram message. Not Smart Money and not a part of it.
+    "us-index-open": {"version": "us-index-open-v1", "fn": us_index_open, "tfs": ("15m",), "ctx": ("1h", "1d"), "title": "US index open (range break, retest)",
+                      "symbols": IDX_SYMBOLS, "peers": "15m",
+                      "rule": "US100, US30 and US500 only, closed 15m bars. Opening range = 09:30-10:00 New York (US summer / winter time followed). 1h trend, read at 10:00 from "
+                              f"{IDX_H1_BARS} closed 1h bars: the last two swing highs AND lows both rise and the close is above the mean of {IDX_H1_MEAN} closes (BUY side; mirror for SELL) — "
+                              f"otherwise no call. Breakout = a bar CLOSES outside the range by {IDX_BREAK_ATR:g} ATR(14) with a body of {IDX_BODY:.0%} of the bar, on the side of the "
+                              f"first close outside. Retest = a later bar comes back to within {IDX_RETEST_ATR:g} ATR of the broken edge, closes beyond it in the breakout's direction and "
+                              f"not more than {IDX_CHASE_ATR:g} ATR away; a close back inside the range ends the day. At that bar at least one other index has closed beyond ITS OWN range "
+                              "on the same side and none on the other side. Entry at that close; SL = the far side of the range "
+                              f"-/+ {IDX_SL_ATR:g} ATR; TP1 = 1R; TP2 = the previous day's high / low when it lies {IDX_TP2_R[0]:g}R-{IDX_TP2_R[2]:g}R away, else {IDX_TP2_R[1]:g}R; no call when that "
+                              "level lies before 1R. Made by 12:30 New York, expires at 16:00 New York, at most one call per index per day",
+                      "deviations": "the terminal's own rule set from Shyam's request and a pasted idea list, fixed before any result was seen and NOT PROVEN; the mean of 50 closes stands for "
+                                    "the list's EMA50 (a simple mean does not depend on where the loaded bars start); NEWS IS NOT A CONDITION (the stored bars carry no calendar history, so a "
+                                    "news rule could not be tested on them) — the Telegram message names the day's high-impact US events instead; there is NO score out of 100 (this system's "
+                                    "hand-weighted scores have measured anti-predictive) — the parts are recorded with each call so the journal can show which matter; the three indices move "
+                                    "together, so their agreement is NOT independent evidence and three calls are one risk, not three; position size is not the terminal's to set"},
 }
 for _sid, _s in STUDIES.items():
     _s["module"] = _sid
@@ -419,6 +562,8 @@ def _forecast(x: dict) -> dict:
 def _why_none(sid: str, b: list[dict], step: int) -> str:
     """NONE says why when the reason is the series, not the market: a rule that cannot fire on these bars at all must not
     read like 'nothing happened'. The rules themselves are untouched — this only words what they already do."""
+    if sid == "us-index-open":
+        return "no call in the loaded bars: the rule needs a closing breakout of the 09:30-10:00 New York range with the 1h trend, a held retest and a second index agreeing — most days have none"
     if sid == "asia-sweep" and step > 3600:
         return "no setup: this study reads the Asian session and the London sweep from bars of one hour or shorter — it cannot fire on this timeframe"
     if sid == "range-revert" and not any(b[i]["t"] - b[i - 1]["t"] >= 86400 for i in range(1, len(b))):
@@ -432,8 +577,15 @@ def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int 
     step = TF_SEC.get(tf, 900)
     base = {"id": sid, "title": s["title"], "method_version": s["version"], "module": s["module"], "rule": s["rule"], "deviations": s["deviations"],
             "indicators": INDICATOR_NOTE, "recorded_on": list(s["tfs"]), "recorded_here": tf in s["tfs"], "level_label": LEVEL_LABEL}
+    only = s.get("symbols")
+    if only and str(symbol).upper() not in only:
+        return {**base, "recorded_here": False, "state": "NOT_AVAILABLE", "note": f"this study is for {', '.join(only)} only", "plans": []}
+    if only and tf not in s["tfs"]:
+        return {**base, "state": "NOT_AVAILABLE", "note": f"this study reads {', '.join(s['tfs'])} bars only", "plans": []}
     if len(b) < MIN_BARS:
         return {**base, "state": "NOT_AVAILABLE", "note": f"{len(b)} closed {tf} bars; at least {MIN_BARS} needed", "plans": []}
+    if s.get("peers") and len([p for p in (ctx.get("peers") or {}).values() if p]) < len(only) - 1:
+        return {**base, "state": "NOT_AVAILABLE", "note": f"needs the stored {s['peers']} bars of the other indices ({', '.join(x for x in only if x != str(symbol).upper())})", "plans": []}
     missing = [c for c in s["ctx"] if not ctx.get(c)]
     if missing:
         return {**base, "state": "NOT_AVAILABLE", "note": f"needs the stored {', '.join(missing)} bars of {symbol}", "plans": []}
@@ -458,9 +610,20 @@ class StrategyModule:
 
     def forecasts(self, symbol: str, timeframe: str, bars: list[dict], get=None) -> list[dict]:
         s = STUDIES[self.sid]
-        if len(bars) < MIN_BARS:
+        only = s.get("symbols")
+        if len(bars) < MIN_BARS or (only and str(symbol).upper() not in only):
             return []
         ctx = {}
+        if s.get("peers"):
+            ctx["peers"] = {}
+            for p in only:
+                if p != str(symbol).upper():
+                    try:
+                        ctx["peers"][p] = get(p, s["peers"]) if get else []
+                    except Exception:  # noqa: BLE001 — another index is not stored: no call, never a guess
+                        ctx["peers"][p] = []
+                    if not ctx["peers"][p]:
+                        return []
         for c in s["ctx"]:
             try:
                 ctx[c] = get(symbol, c) if get else []

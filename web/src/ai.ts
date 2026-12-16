@@ -56,9 +56,22 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
       : 'not logged in to SignalMesh — log in and reopen the Terminal');
   }
   const body = await r.json();
-  if (!r.ok) throw new AIError(r.status, typeof body?.detail === 'string' ? body.detail : `SignalMesh answered ${r.status}`);
+  if (!r.ok) throw new AIError(r.status, refusal(body?.detail, r.status));
   return body as T;
 }
+
+/** SignalMesh's own reason for a refusal. A field check comes as a list of { loc, msg }: say which field and what, never only a number. */
+export function refusal(detail: unknown, status: number): string {
+  if (typeof detail === 'string' && detail) return detail;
+  if (Array.isArray(detail) && detail.length) {
+    const said = detail.map((d) => { const loc = Array.isArray(d?.loc) ? d.loc.filter((x: unknown) => x !== 'body').join('.') : ''; return typeof d?.msg === 'string' ? (loc ? `${loc}: ${d.msg}` : d.msg) : ''; }).filter(Boolean);
+    if (said.length) return `SignalMesh refused it (${status}) — ${said.slice(0, 3).join(' · ')}`;
+  }
+  return `SignalMesh answered ${status}`;
+}
+
+/** A provider key is short. More than this in the key box is very likely not one key (a page, or the key pasted several times). */
+export const KEY_LONG = 300;
 
 const post = <T>(path: string, body: unknown = {}) => call<T>(path, { method: 'POST', body: JSON.stringify(body) });
 

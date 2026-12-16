@@ -5,6 +5,62 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.37.0 — 2026-12-16
+
+A separate study for the three US indices, with its own Telegram message. Shyam, 16 Dec: "can you make seperate best
+indicator only USA100, 30 and 500 similer smc but special for this and send sms in telegram", then "Yes" to the first
+sketch with a pasted idea list ("only idea sir … you can make better combination") and "SMC keep separately".
+
+### Changes
+- **Strategy 6 — US index open (`us-index-open-v1`), for US100, US30 and US500 only, on closed 15m bars.** The Smart Money
+  studies are not touched and not read by it. One rule set, written down before any result was seen:
+  - the opening range is 09:30-10:00 New York (US summer and winter time followed);
+  - the 1h trend is read at 10:00: the last two swing highs AND lows both rise and the close is above the mean of 50
+    closes (mirror for SELL); structure and mean disagreeing means no call;
+  - a breakout is a 15m bar that CLOSES outside the range (0.1 ATR beyond it, body at least half of the bar), on the side
+    of the first close outside; a wick is not a breakout;
+  - a later bar must come back to the broken edge (within 0.25 ATR), close beyond it in the breakout's direction and not
+    more than 1 ATR away; a close back inside the range ends the day;
+  - at that bar at least one other index has closed beyond ITS OWN range on the same side and none on the other side; an
+    index whose bar is not stored is UNKNOWN, and unknown is not agreement;
+  - entry at that close; SL beyond the far side of the range; TP1 = 1R (never less); TP2 = the previous day's high / low
+    when it lies 1.5R-3R away, else 2R; no call when that level lies before 1R;
+  - made by 12:30 New York, expires at 16:00 New York, at most one call per index per day.
+  It is in the chart's study menu ("S6 US index"), recorded in the Forecast Journal like every other study, and DISPLAY
+  ONLY: no order, an input to nothing.
+- **Telegram:** each LIVE call sends one message (`SMT_TELEGRAM_INDEX_OPEN`, default on — its own switch, so a module list
+  written in `.env` need not change). Besides the usual lines it names the New York range it broke with how many of the
+  three indices agree, and the day's high-impact US events from SignalMesh's calendar.
+- **What was NOT taken from the idea list, and why:**
+  - *news as a condition* — the stored bars carry no calendar history, so a news rule could not be tested on them and the
+    history would not be the same rule as the live one. The message names the events instead; a calendar that is not
+    fresh reads NOT AVAILABLE, never "no news";
+  - *a quality score out of 100* — this system's hand-weighted scores have measured anti-predictive. Every part is a
+    condition, and the parts (2 or 3 agreeing, body, distance, range size, bars to the retest) are recorded with each call
+    so the journal can show later which of them matter;
+  - *0.5 % risk* — position size is not the terminal's to set. What it says: the three indices move together, so their
+    agreement is not independent evidence and three calls are one risk, not three.
+- **No new request to SignalMesh for the study:** it reads the 15m, 1h and daily series the recorder loads anyway. The
+  news line reads the calendar answer the News table already reads, once per message (at most three a day).
+
+### Fixed bugs
+- **Ask AI, "Add a model": a refusal from SignalMesh was printed as a bare number** ("SignalMesh answered 422"). It now
+  prints SignalMesh's own reason and the field it is about. While the answer is awaited the button says so instead of
+  only turning grey, and when the key box holds far more characters than a provider key has (over 300), a line says how
+  many and to paste the key one time. The warning never shows the key and does not block the button.
+
+### Outstanding issues
+- **us-index-open-v1 is NOT PROVEN.** Nothing was tuned on data and there is no result yet. At most one call per index
+  per day means the Evidence Law's 20 finished calls take weeks and the ~100 to judge take months. "More powerful than
+  Smart Money" is a question only the journal can answer; "no robust edge" is a possible answer.
+- The recorder holds 500 bars of 15m (about five trading days), so the history it can backfill is a handful of calls.
+- A call needs the other two indices' bar of the same quarter-hour; when one arrives more than a bar late the call is
+  recorded as BACKFILL and no message is sent (a stale signal is not sent late).
+- Not witnessed on the real feed: the first recorded call and the first delivered message.
+- "Add a model" could not be made to refuse a click here (desktop and phone, a normal and a 7,000-character key): the
+  cause of the click that did nothing on Shyam's screen is not known. The two candidates the form now speaks about are
+  a wait for SignalMesh's answer and a key box holding much more than one key.
+
 ## 2.36.1 — 2026-12-16
 
 One correction, found on the first read of 2.36.0 against the real feed.
