@@ -32,6 +32,13 @@ if grep -rnE "\.(post|put|patch|delete)\(" adapter/signalmesh_terminal/providers
   echo "FAIL: write verb found"; exit 1; fi
 echo "   ok"
 
+echo "▶ dry run of the box's acceptance (scripts/dryrun.sh): the checks that otherwise run only on the box"
+# 16 Dec 2026: a new recorded module was missing from a list that only the box's acceptance reads; this run existed and was
+# not part of the check, so the box found it. It is part of the check now.
+DR=$(PYTHON=$PY scripts/dryrun.sh 2>&1) || { echo "$DR" | tail -20; echo "FAIL: the dry run did not finish"; exit 1; }
+if echo "$DR" | grep -qE "^[0-9]+ checks, 0 FAIL"; then echo "   $(echo "$DR" | grep -E "^[0-9]+ checks, ")"
+else echo "$DR" | grep -E "FAIL|checks, " | head -20; echo "FAIL: the dry run of the box's acceptance"; exit 1; fi
+
 if [[ "${1:-}" == "--parity" ]]; then
   echo "▶ Phase 3 parity: terminal vs engine, field by field"
   $PY scripts/verify_parity.py ${SYMBOLS:-}

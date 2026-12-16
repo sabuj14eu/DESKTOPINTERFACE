@@ -26,6 +26,8 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-s-smc', name: 'Strategy 5 — Smart Money order block (BOS pullback)', short: 'S5 Smart Money', color: '#c084fc', what: 'a bar closes beyond a swing WITH the structure (a BOS; a CHoCH makes no plan): LIMIT at the order block, SL 0.5 ATR beyond it, TP1 the broken level, TP2 127.2% of the leg; the terminal\'s own rule, NOT PROVEN; recorded (smc-ob-v1, 15m / 1h), Telegram on 1h only' },
   { id: 'st-s-index', name: 'Strategy 6 — US index open (US100 / US30 / US500 only)', short: 'S6 US index', color: '#f43f5e', what: 'the 09:30-10:00 New York range: a 15m bar CLOSES outside it with the 1h trend, a later bar retests the edge and holds, and a second index agrees: entry at that close, SL beyond the far side of the range, TP1 1R, TP2 the previous day or 2R; at most one call per index per day; the terminal\'s own rule, NOT PROVEN; recorded (us-index-open-v1, 15m), Telegram on each live call' },
 ];
+/** Strategy 6 has its own heading in the indicator menu (16 Dec 2026: it sat at the end of a list longer than the window and was not found). */
+export const US_INDEX_ID: PatternId = 'st-s-index';
 export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert', 'st-s-smc': 'smc-ob', 'st-s-index': 'us-index-open' };
 // PLAN LINES — the line's COLOUR says the LEVEL and is the same in every study (Shyam, 2026-12-01: "the same colour
 // combination"): entry white, stop loss red, take profit green. WHICH STUDY drew the line is said by the small tag its label
@@ -91,7 +93,9 @@ export interface ZigZagData { state: string; note: string; method_version: strin
 export interface StratPlan { side: 'LONG' | 'SHORT'; word: string; name: string; made_bar: number; made_price: number; entry_mode: string; zone_low: number; zone_high: number;
   sl: number; tp1: number; tp2: number; horizon_bars: number; recordable: boolean; status: string; done: boolean; expires_time: number }
 export interface StratData { id: string; title: string; method_version: string; module: string; rule: string; deviations: string; indicators: string; recorded_here: boolean; recorded_on: string[];
-  state: string; note: string; plans: StratPlan[] }
+  state: string; note: string; plans: StratPlan[];
+  /** only a study that explains itself (us-index-open): one sentence per session — what happened, or what was missing */
+  days?: { day: string; result: string }[] }
 export interface PatternData {
   symbol: string; tf: string; state: string; note: string; kind: string; method_version: string; methodology: Record<string, string>; level_label: string; recorded: Record<string, boolean>; recorded_note: string; journal?: { module: string; method_version?: string; timeframe: string; origin: string; recorded: number; open: number; finished: number; tp1: number; tp2: number; tp1_rate_pct: number | null; tp2_rate_pct: number | null; r_avg: number | null; r_n: number; sample: string }[]; journal_timeframes?: string[]; freshness?: { state: string; age_min: number | null; limit_min: number | null; note: string; newest_bar: string };
   source: string; bars_used: number; calculated_at: string; through_close_utc: string | null; atr: number | null; last_close?: number; decimals: number;

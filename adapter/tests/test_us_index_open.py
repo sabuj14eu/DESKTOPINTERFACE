@@ -157,8 +157,40 @@ def test_the_journal_module_records_it_for_the_three_indices_only():
     assert st.analyse("us-index-open", "US100", "1h", b, ctx)["state"] == "NOT_AVAILABLE"
     assert st.analyse("us-index-open", "US100", "15m", b, {**ctx, "peers": {}})["state"] == "NOT_AVAILABLE"
     quiet = st.analyse("us-index-open", "US100", "15m", run([INSIDE] * 4)[1], ctx)
-    assert quiet["state"] == "NONE" and "most days have none" in quiet["note"]
+    assert quiet["state"] == "NONE" and quiet["note"].startswith("no call in the loaded bars — ")
+    assert quiet["note"].endswith("12-09: so far: no 15m bar closed outside the 09:30-10:00 range")      # the loaded bars end before 12:30 New York
+    assert quiet["days"][-1] == {"day": "2026-12-09", "result": "so far: no 15m bar closed outside the 09:30-10:00 range"}
+    assert shown["days"][-1]["result"] == "CALL BUY at 16:00 UTC, 3 of 3 indices agree" and "days" not in st.analyse("smc-ob", "US100", "15m", b, ctx)
     assert "smc" not in st.STUDIES["us-index-open"]["rule"].lower()    # it is not a Smart Money study and reads none
+
+
+def said(after=None, **kw):
+    """What the study says about the test day, and that asking for the words changes no call."""
+    out, b, t0, ctx = run(after, **kw)
+    why: dict = {}
+    assert st.us_index_open(b, 900, ctx, why) == out
+    return why["2026-12-09"]
+
+
+def test_it_says_for_each_session_what_happened_and_what_was_missing():
+    quiet = [INSIDE, INSIDE, INSIDE, INSIDE]
+    p = lambda after, k: day15(after=after, k=k)[0]                                      # noqa: E731
+    assert said() == "CALL BUY at 16:00 UTC, 3 of 3 indices agree"
+    assert said(up=False) == "broke up at 15:30 UTC, but the 1h trend was DOWN"
+    assert said([INSIDE, (107.9, 109.5, 103.8, 108)]).startswith("so far: closed above the range at 15:30 UTC, but no bar closed out strongly")
+    assert said([INSIDE, BREAK, (108, 108.5, 104, 104.5), RETEST]) == "broke up at 15:30 UTC, then closed back inside the range at 15:45 UTC: the breakout failed"
+    assert said([INSIDE, BREAK, HOLD, (108.5, 110, 108, 109.5)]) == "so far: broke up at 15:30 UTC with the 1h trend; no bar came back to the range edge and held"
+    assert said([(103, 103.5, 97, 97.5), BREAK]) == "broke down at 15:15 UTC, but the 1h trend was UP"
+    assert said([(99, 103.5, 97, 97.9), BREAK]) == "closed outside BOTH sides of the range: no direction"       # a weak close below, then a close above
+    assert said(peers={"US30": p(quiet, 10), "US500": p(quiet, 2)}) == "so far: broke up and the retest held at 16:00 UTC, but no other index had closed beyond its own range (US30 INSIDE, US500 INSIDE)"
+    assert "unknown is not agreement" in said(peers={"US30": p(None, 10), "US500": p(None, 2)[:-1]})
+    assert said(high=110.0) == "so far: broke up and the retest held at 16:00 UTC with 3 of 3 agreeing, but yesterday's high lay before 1R: not enough room"
+    late = quiet + [INSIDE] * 12                                                          # past 12:30 New York with nothing outside the range
+    assert said(late) == "no 15m bar closed outside the 09:30-10:00 range by 12:30 New York"
+    out, b, t0, ctx = run()
+    gone = [k for k in b if k["t"] != t0 + 900]                                            # the 09:45 bar is not stored
+    why: dict = {}
+    assert st.us_index_open(gone, 900, ctx, why) == [] and "not both stored" in why["2026-12-09"]
 
 
 class S:
@@ -199,3 +231,16 @@ def test_the_news_line_is_the_calendars_high_impact_usd_events_of_the_new_york_d
     assert routes.us_news_today(now).startswith("US news today: NOT AVAILABLE (calendar STALE)")
     monkeypatch.setattr(routes, "_calendar_raw", lambda back, ahead: {"ok": False})
     assert "NOT AVAILABLE" in routes.us_news_today(now)
+
+
+def test_every_check_that_lists_the_recorded_studies_by_name_knows_every_one_of_them():
+    """2.37.0 added a recorded study and the box's own acceptance (scripts/verify_parity.py, which no test here runs) still held
+    the old list: one FAIL on the box, found only after the update. Each such list must name every strategy module the recorder runs."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    names = {m.name for m in st.modules()}
+    assert "us-index-open" in names and len(names) == len(st.STUDIES)
+    lists = [ln for f in ("scripts/verify_parity.py", "web/e2e/workspace.mjs") for ln in (root / f).read_text().splitlines() if "zigzag-pullback" in ln and "v1813-smart-scalp" in ln and "smc-ob" in ln]
+    assert len(lists) == 4
+    for ln in lists:
+        assert not [n for n in sorted(names) if n not in ln], ln[:90]
