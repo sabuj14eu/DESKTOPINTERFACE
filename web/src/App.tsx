@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, getToken, setToken } from './api/client';
-import { chartState } from './ai';
+import { chartState, type AIPlan } from './ai';
 import AIPanel from './components/AIPanel';
+import { priceNowOf } from './components/SimpleTradeCard';
 import ChartPanel from './components/ChartPanel';
 import MarketWatch from './components/MarketWatch';
 import SignalDetail from './components/SignalDetail';
@@ -48,6 +49,8 @@ export default function App() {
   const coverage = usePoll(() => api.coverage(sym), pollMs * 8, [sym, authTick]);
   const signals = usePoll(() => api.signals('all'), pollMs * 2, [authTick]);
   const [ticket, setTicket] = useState(false);
+  // an AI plan the user chose to see as lines on the chart (Ask AI → "Draw on chart"). Lines only: nothing reads it, nothing is placed.
+  const [aiDraw, setAiDraw] = useState<AIPlan | null>(null);
   // the right panel: the decision panel, or ASK AI — remembered per browser
   const [right, setRight] = useState<'decision' | 'ai'>(() => { try { return localStorage.getItem('smt_right') === 'ai' ? 'ai' : 'decision'; } catch { return 'decision'; } });
   useEffect(() => { try { localStorage.setItem('smt_right', right); } catch { /* ignore */ } }, [right]);
@@ -110,14 +113,15 @@ export default function App() {
   const watchEl = <MarketWatch rows={watch.data?.rows ?? []} gaps={gaps.data?.rows ?? null} gapsError={errOf(gaps.error)} instruments={instruments.data?.instruments ?? []} selected={sym} onSelect={pick} error={errOf(watch.error) || (watch.data && (watch.data as { feed?: string }).feed && (watch.data as { feed?: string }).feed !== 'OK' ? `${(watch.data as { feed?: string }).feed} — ${(watch.data as { feed_note?: string }).feed_note ?? ''}` : '')} rule={(watch.data?.instrument_rule ? watch.data.instrument_rule + ' ' : '') + (watch.data?.price_rule ?? '')} />;
   const chartEl = (
     <ChartPanel series={candles.data} seriesErr={errOf(candles.error)} decision={decision.data} signals={signals.data?.rows ?? []} symbol={sym} tf={tf} coverage={coverage.data} live={live.data && live.data.symbol === sym && live.data.tf === tf ? live.data : null}
-      opts={ws.chart} onOpts={setChart} bars={ws.bars} onBars={(n) => patch({ bars: n })} indicators={ws.indicators} onIndicators={(ids) => patch({ indicators: ids })} smc={ws.smc} onSmc={(n) => patch({ smc: n })} fc={ws.fc} onFc={(n) => patch({ fc: n })} onSymbol={pick}
+      opts={ws.chart} aiPlan={aiDraw && aiDraw.symbol === sym ? aiDraw : null} onOpts={setChart} bars={ws.bars} onBars={(n) => patch({ bars: n })} indicators={ws.indicators} onIndicators={(ids) => patch({ indicators: ids })} smc={ws.smc} onSmc={(n) => patch({ smc: n })} fc={ws.fc} onFc={(n) => patch({ fc: n })} onSymbol={pick}
       full={full} onFull={() => patch({ full: !ws.full })} onSignal={setSignalId} compact={mobile}
       onEvents={() => { patch({ full: false, tab: 'News & Events', bottom: { ...ws.bottom, open: true, h: Math.max(ws.bottom.h, 320) } }); if (mobile) setMview('trade'); }} />);
   const panelEl = <TradingPanel d={decision.data} err={errOf(decision.error)} health={health.data} onTicket={() => setTicket(true)} onSignal={setSignalId} />;
   // ASK AI: the chart as it stands (loaded range + the levels drawn) goes with each question — never a picture
   const dec = decision.data && decision.data.symbol === sym ? decision.data : null;
   const aiEl = <AIPanel symbol={sym} tf={tf} decimals={dec?.decimals ?? candles.data?.decimals ?? 2} chart={() => chartState(candles.data && candles.data.symbol === sym ? candles.data : null, dec?.levels)}
-    evidence={() => api.evidenceReport(sym).then((d) => (d.symbol === sym ? d : null), () => null)} />;
+    evidence={() => api.evidenceReport(sym).then((d) => (d.symbol === sym ? d : null), () => null)}
+    now={priceNowOf(dec?.price?.last_closed_1m)} drawnId={aiDraw?.id ?? null} onDraw={setAiDraw} />;
   const rightEl = (
     <>
       <div className="right-switch" role="tablist">

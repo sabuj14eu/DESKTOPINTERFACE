@@ -26,6 +26,8 @@ interface Props {
   opts: Workspace['chart']; onOpts: (p: Partial<Workspace['chart']>) => void; bars: number; onBars: (n: number) => void;
   indicators: string[]; onIndicators: (ids: string[]) => void; smc: SmcSettings; onSmc: (s: SmcSettings) => void; fc: FcSettings; onFc: (s: FcSettings) => void; onSymbol?: (s: string) => void; full: boolean; onFull: () => void; onSignal: (id: string) => void; compact?: boolean;
   onEvents?: () => void;   // "See all economic events": open the News & Events tab
+  /** an AI plan of THIS symbol the user asked to see as lines (Ask AI → Draw on chart). Display only. */
+  aiPlan?: { id: number; side: string; entry: number | null; sl: number | null; tp1: number | null; tp2: number | null } | null;
 }
 
 const COLORS = { entry: '#38bdf8', sl: '#f43f5e', tp: '#a78bfa', stale: '#64748b', ladder: '#2b3a55', up: '#26a69a', down: '#ef5350' };
@@ -38,7 +40,7 @@ const utc = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace
 export const BAR_PX = 12;
 type Hover = { time: number; open: number; high: number; low: number; close: number; volume: number } | null;
 
-export default function ChartPanel({ series, seriesErr, decision, signals, symbol, tf, coverage, live, opts, onOpts, bars, onBars, indicators, onIndicators, smc, onSmc, fc, onFc, onSymbol, full, onFull, onSignal, compact, onEvents }: Props) {
+export default function ChartPanel({ series, seriesErr, decision, signals, symbol, tf, coverage, live, opts, onOpts, bars, onBars, indicators, onIndicators, smc, onSmc, fc, onFc, onSymbol, full, onFull, onSignal, compact, onEvents, aiPlan }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const evCal = useCalendar(symbol, opts.events);   // economic events (display only): SignalMesh's calendar, not read while the switch is off
   const chart = useRef<IChartApi | null>(null);
@@ -46,6 +48,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const volume = useRef<ISeriesApi<'Histogram'> | null>(null);
   const studies = useRef<Map<string, ISeriesApi<'Line'>>>(new Map());
   const lines = useRef<IPriceLine[]>([]);
+  const aiLines = useRef<{ line: IPriceLine; title: string }[]>([]);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const markerIds = useRef<Map<number, string[]>>(new Map());
   const onSignalRef = useRef(onSignal); onSignalRef.current = onSignal;
@@ -124,6 +127,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     c.priceScale('vol').applyOptions({ scaleMargins: { top: 0.86, bottom: 0 } });
     chart.current = c; candles.current = cs; volume.current = vs;
     (window as unknown as { __smtChart?: unknown }).__smtChart = {
+      aiLines: () => aiLines.current.map((x) => x.title),
       range: () => c.timeScale().getVisibleLogicalRange(), bars: () => dataRef.current?.count ?? 0, symbol: () => dataRef.current?.symbol,
       autoScale: () => c.priceScale('right').options().autoScale,
       manualScale: () => c.priceScale('right').applyOptions({ autoScale: false }),      // what a user's axis drag does
@@ -451,6 +455,23 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       s.setData(ok ? def.compute(series!.candles).map((p) => ({ time: p.time as UTCTimestamp, value: p.value })) : []);
     }
   }, [indicators, series, symbol, tf]);
+
+  // the AI plan the user asked to see: thin dotted lines named "AI …", apart from SignalMesh's own solid Entry / SL / TP. Display only.
+  const aiDec = decision && decision.symbol === symbol ? decision.decimals : series?.decimals ?? 2;      // a number, so the lines are not redrawn at every poll
+  useEffect(() => {
+    const cs = candles.current;
+    if (!cs) return;
+    aiLines.current.forEach((x) => cs.removePriceLine(x.line));
+    aiLines.current = [];
+    if (!aiPlan) return;
+    const d = aiDec;
+    const rows: [string, number | null, string][] = [[`AI ${aiPlan.side} entry`, aiPlan.entry, '#e2e8f0'], ['AI stop', aiPlan.sl, '#fb7185'], ['AI TP1', aiPlan.tp1, '#86efac'], ['AI TP2', aiPlan.tp2, '#86efac']];
+    for (const [name, price, color] of rows) {
+      if (price == null || !Number.isFinite(price)) continue;
+      const title = `${name} ${px(price, d)} · not validated`;
+      aiLines.current.push({ title, line: cs.createPriceLine({ price, color, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title }) });
+    }
+  }, [aiPlan, aiDec]);
 
   // levels + markers
   useEffect(() => {

@@ -342,6 +342,7 @@ table.grid td.ov-wrap, .ov-wrap { white-space: normal; max-width: 420px; }
 .ai .tag, .ai-plan .tag { font-size: 10px; letter-spacing: .04em; border: 1px solid var(--line-2); border-radius: 2px; padding: 0 4px; color: var(--warn); }
 .ai-plan { margin-top: 6px; padding: 6px; border: 1px solid var(--accent); border-radius: 3px; display: flex; flex-direction: column; gap: 2px; }
 .ai-plan.refused { border-color: var(--warn); }
+.ai-math { margin-top: 4px; padding: 4px 6px; border-left: 2px solid var(--line-2); font-size: 11px; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
 .ai-quick { display: flex; flex-wrap: wrap; gap: 4px; }
 .ai-quick button { font-size: 11px; white-space: normal; text-align: left; }
 .ai-input { display: flex; gap: 6px; align-items: stretch; }

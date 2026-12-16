@@ -44,6 +44,8 @@ DETAIL_TFS = ("4h", "1h", "15m")
 VOL_N = 20
 STATES = ("CONFIRMED", "POTENTIAL", "MEASURED", "AS SENT", "HYPOTHETICAL", "STALE", "UNKNOWN", "NOT AVAILABLE", "NO SOURCE")
 PLAN_TFS = ("15m", "1h")
+ZONES_VERSION = "terminal-zones-v1"
+MAX_ZONES = 60            # numbers for a reader that checks by arithmetic (SignalMesh's plan math): the standing zones nearest the last close
 MAX_PER_TF = 2            # how many levels of one kind are listed per timeframe: the nearest ones; the full lists stay in the studies
 NEWS_BACK_H, NEWS_AHEAD_H = 24, 72
 NEWS_CURRENCIES = ("USD", "JPY")
@@ -511,6 +513,47 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
            # WHY the Terminal's recalculated v18 says WAIT, BUY or SELL on its last closed 15m bar (v18-explain-v1), passed on
            "levels": levels,
            "v18_why": v18_why or {"state": "NOT_AVAILABLE", "tf": "15m", "note": "the v18 explanation was not read"}}
+    # ---- the same zones and structure AS NUMBERS (terminal-zones-v1): so that a reader can check a stop or a target against
+    # them by arithmetic instead of trusting a sentence. Top is always the higher price. Nothing here is new: every number is one
+    # the smc-v1 study already holds. Unlike sections 9 and 10 (the two nearest per side), ALL standing zones are listed, because a
+    # stop can sit inside a zone that is not the nearest one. A timeframe that could not be read is in `not_read`, never empty by silence.
+    zones, zstruct, not_read = [], [], []
+    for tf in STRUCTURE_TFS:
+        s = smc_by_tf.get(tf)
+        if _missing(tf, s):
+            zstruct.append({"tf": tf, "state": "NOT AVAILABLE", "external": None, "internal": None, "last_change": None})
+            continue
+        ext, internal = (s.get("trend") or {}).get("external"), (s.get("trend") or {}).get("internal")
+        ev = max(_ext(s.get("structure") or []), key=lambda e: e["confirmed_at"], default=None)
+        zstruct.append({"tf": tf, "state": "CONFIRMED" if ext is not None else "UNKNOWN", "external": _word(ext).lower() if ext is not None else None,
+                        "internal": _word(internal).lower() if internal is not None else None,
+                        "last_change": {"type": ev["type"], "dir": "up" if ev["dir"] == "bull" else "down", "level": round(float(ev["level"]), decimals),
+                                        "at": _iso(ev["confirmed_at"])} if ev else None})
+    for tf in DETAIL_TFS:
+        s = smc_by_tf.get(tf)
+        if _missing(tf, s):
+            not_read.append(tf)
+            continue
+        last = s["last_close"]
+        for kind, key, gone in (("OB", "order_blocks", "invalidated"), ("FVG", "fvg", "mitigated")):
+            for x in s.get(key) or []:
+                if x["status"] == gone:
+                    continue
+                lo, hi = sorted((float(x["low"]), float(x["high"])))
+                z = {"kind": kind, "tf": tf, "dir": "bullish" if x["dir"] == "bull" else "bearish", "top": round(hi, decimals), "bottom": round(lo, decimals),
+                     "status": x["status"], "created_at": _iso(x.get("confirmed_at")), "bar_at": _iso(x.get("time")),
+                     "last_close": round(float(last), decimals), "_d": 0.0 if lo <= last <= hi else min(abs(last - lo), abs(last - hi))}
+                if kind == "FVG":
+                    z["filled_pct"] = x.get("filled_pct")
+                zones.append(z)
+    left_out = max(0, len(zones) - MAX_ZONES)
+    zones = sorted(zones, key=lambda z: z["_d"])[:MAX_ZONES]
+    for z in zones:
+        del z["_d"]
+    out["numbers"] = {"version": ZONES_VERSION, "as_of": now_iso, "symbol": symbol, "decimals": decimals,
+                      "rule": "top is the higher price of a zone and bottom the lower; an order block is listed until it is invalidated, a gap until it is fully mitigated; "
+                              "created_at is the close of the bar that confirmed it; a timeframe in not_read could not be read and is not empty",
+                      "structure": zstruct, "zones": zones, "zones_left_out": left_out, "not_read": not_read}
     out["text"] = as_text(out)
     out["text_short"] = as_text(out, notes=False)        # the same rows without source and note: what goes with an Ask AI question
     return out

@@ -7,7 +7,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chartState, fitEvidenceText, MAX_AI_EVIDENCE_CHARS, refusal } from '../ai';
+import { chartState, fitEvidenceText, MAX_AI_EVIDENCE_CHARS, refusal, withEvidence } from '../ai';
 import AIPanel from '../components/AIPanel';
 
 const KEY = 'sk-test-SECRET-abcdef123456';
@@ -192,5 +192,141 @@ describe('Ask AI', () => {
     serve({});
     render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);
     expect((await screen.findByTestId('ai-error')).textContent).toMatch(/log in/);
+  });
+  // ---- platform 5.285 / 5.286 (16 Dec 2026)
+  const math = (over: Record<string, unknown> = {}) => ({ rule: 'ai-plan-math-v1', source: 'computed by the platform from the plan\'s own levels and its stored CLOSED candles; no model wrote these numbers',
+    levels_in_order: true, risk: 10, reward_tp1: 10, rr_tp1: 1, reward_tp2: null, rr_tp2: null, targets_in_order: null, first_target: 'on the way down from the entry, price meets tp1 (1990) first',
+    at_birth: { last_close: 1996, atr: 4, last_closed_bar: '2026-12-16T22:00:00+00:00', entry_dist: 4, entry_dist_atr: 1, risk_atr: 2.5, entry_side: 'above the last close' },
+    status: 'WAITING — entry not touched yet; after 48 closed bars (12 h) it is NO_FILL', entry_touched: 'NO — not in the 3 closed 15m bar(s) since the plan', plan_age_min: 47.5,
+    now: { bars_closed_since_plan: 3, live_quote: 'UNKNOWN — the platform holds closed candles only; a quote on the screen is the Terminal\'s, with its own time', last_closed_bar: '2026-12-16T22:45:00+00:00',
+      last_close: 1997.5, entry_dist: 2.5, entry_dist_atr: 0.63, atr_used: 'the ATR stored at birth', entry_side: 'above the last close' },
+    reassess: '3 bar(s) have closed since this plan was written. Its reasons were true for the data of its own time; ask again before acting on it.', ...over });
+  const NOW = { price: 1997.25, known: true, basis: 'last closed 1-minute bar, 22:58 UTC' };
+
+  it('shows SignalMesh\'s arithmetic beside the plan, the Terminal\'s own price with its time, and SignalMesh\'s own word on where the plan stands', async () => {
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [{ ...turn(plan({ math: math() })), prompt_version: 'chartchat-v2+te1' }] } });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} now={NOW} />);
+    const m = await screen.findByTestId('ai-math');
+    for (const part of ['no model wrote these numbers', 'risk 10.00', 'TP1 reward 10.00 = 1.00 R', '1.00 ATR', 'risk = 2.50 ATR', 'WAITING — entry not touched yet', 'NO — not in the 3 closed 15m bar(s)', '47.5 min old',
+      'close 1997.50', '0.63 ATR', 'the ATR stored at birth', '3 bar(s) closed since the plan', 'UNKNOWN — the platform holds closed candles only', 'ask again before acting on it', 'Where they differ, these are the arithmetic'])
+      expect(m.textContent, part).toContain(part);
+    expect(m.textContent).not.toContain('TP2');                                   // no second target was sent: none is invented
+    expect(screen.getByTestId('ai-prompt').textContent).toContain('chartchat-v2+te1');
+    const card = screen.getByTestId('ai-plan').textContent ?? '';
+    expect(card).toContain('Price now: 1,997.25 (last closed 1-minute bar, 22:58 UTC)');
+    expect(card).toContain("SignalMesh's record says: WAITING — entry not touched yet");
+    expect(card).toContain('Do nothing');                                         // still no instruction to trade an unvalidated plan
+  });
+
+  it('a field SignalMesh could not compute is said with its reason, an unreadable plan is said, and a plan of another instrument gets no borrowed price', async () => {
+    const m1 = math({ at_birth: { last_close: null, atr: null, why: 'the last close / ATR stored with the question is missing: distances in ATR are UNKNOWN' }, now: { why: 'no closed 15m bar is stored for this symbol: the distance now is UNKNOWN', bars_closed_since_plan: null }, reassess: undefined });
+    const bad = { rule: 'ai-plan-math-v1', source: 's', levels_in_order: false, why: 'side, entry, stop and target 1 are not a readable plan: nothing is computed on them' };
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [turn(plan({ math: m1, symbol: 'SILVER' })), { ...turn(plan({ id: 4, math: bad })), id: 2 }] } });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} now={NOW} onDraw={() => {}} />);
+    const blocks = await screen.findAllByTestId('ai-math');
+    expect(blocks[0].textContent).toContain('distances in ATR are UNKNOWN');
+    expect(blocks[0].textContent).toContain('the distance now is UNKNOWN');
+    expect(blocks[1].textContent).toContain('The levels are not a readable plan');
+    expect(blocks[1].textContent).not.toContain('risk ');
+    const cards = screen.getAllByTestId('ai-plan');
+    expect(cards[0].textContent).toContain('Price now: not known (this plan is for SILVER; the chart shows GOLD)');
+    expect(cards[0].querySelector('[data-testid=ai-draw]')).toBeNull();           // a plan of another instrument cannot be drawn on this chart
+    expect(cards[1].querySelector('[data-testid=ai-draw]')).not.toBeNull();
+  });
+
+  it('an older SignalMesh build (no math, no prompt version) shows the card as before and no empty math block', async () => {
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [turn(plan())] } });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);
+    const card = await screen.findByTestId('ai-plan');
+    expect(screen.queryByTestId('ai-math')).toBeNull(); expect(screen.queryByTestId('ai-prompt')).toBeNull(); expect(screen.queryByTestId('ai-answer-cut')).toBeNull();
+    expect(card.textContent).toContain('This card cannot say whether the idea has started');
+  });
+
+  it('says NOT COMPLETE when SignalMesh says the answer limit cut the answer', async () => {
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [{ ...turn(null), answer_cut: 'the answer was cut by the answer limit (8000 tokens); it is not complete' }] } });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);
+    const w = await screen.findByTestId('ai-answer-cut');
+    expect(w.textContent).toContain('NOT COMPLETE'); expect(w.textContent).toContain('8000 tokens');
+  });
+
+  it('"Draw on chart" hands the plan to the chart and "Remove from chart" takes it away — a switch for lines, nothing else', async () => {
+    serve({ '/ai/models.json': models([model]), '/ai/history.json': { turns: [turn(plan())] } });
+    const drawn: unknown[] = [];
+    const view = render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} drawnId={null} onDraw={(p) => drawn.push(p)} />);
+    const b = await screen.findByTestId('ai-draw');
+    expect(b.textContent).toBe('Draw on chart');
+    fireEvent.click(b);
+    expect((drawn[0] as { id: number; entry: number }).id).toBe(3);
+    view.rerender(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} drawnId={3} onDraw={(p) => drawn.push(p)} />);
+    expect(screen.getByTestId('ai-draw').textContent).toBe('Remove from chart');
+    fireEvent.click(screen.getByTestId('ai-draw'));
+    expect(drawn[1]).toBeNull();
+    expect(calls.every((c) => !c.init || c.init.method !== 'POST')).toBe(true);    // drawing sends nothing anywhere
+  });
+
+  it('sends the report\'s zones and structure as numbers under chart.terminal_zones, exactly as the adapter built them, and nothing when there are none', () => {
+    const numbers = { version: 'terminal-zones-v1', as_of: '2026-12-16T22:00:00+00:00', symbol: 'GOLD', decimals: 2, rule: 'top is the higher price', zones_left_out: 0, not_read: ['4h'],
+      structure: [{ tf: '1h', state: 'CONFIRMED', external: 'bearish', internal: 'bearish', last_change: { type: 'BOS', dir: 'down', level: 2001, at: '2026-12-16T15:00:00+00:00' } }],
+      zones: [{ kind: 'OB', tf: '1h', dir: 'bearish', top: 2010, bottom: 2005, status: 'fresh', created_at: '2026-12-16T14:00:00+00:00', bar_at: '2026-12-16T13:00:00+00:00', last_close: 1996 }] };
+    const ev = { method_version: 'evidence-report-v2', as_of: '2026-12-16T22:00:00+00:00', text: 'T', numbers };
+    expect(withEvidence(chart(), ev).chart.terminal_zones).toEqual(numbers);
+    expect('terminal_zones' in withEvidence(chart(), { ...ev, numbers: undefined }).chart).toBe(false);
+    expect('terminal_zones' in withEvidence(chart(), { ...ev, numbers: { ...numbers, zones: 'x' as unknown as unknown[] } }).chart).toBe(false);
+  });
+
+  const cell = (over: Record<string, unknown> = {}) => ({ plans: 3, waiting: 1, not_scored: 0, resolved: 2, filled: 1, no_fill: 1, fill_pct: 50, tp1: 1, sl: 0, held: 0, n: 1, tp1_rate: 100, avg_r: 1.2, word: 'LUCK (n<20)', ...over });
+  const cut = (bucket: string, c: Record<string, unknown>) => ({ bucket, all: c, by_side: { BUY: cell({ plans: 0 }), SELL: c }, by_alignment: { 'WITH-TREND': c, 'AGAINST-BIAS': cell({ plans: 0 }), UNKNOWN: cell({ plans: 0 }) } });
+  const compare = (over: Record<string, unknown> = {}) => ({ rule: 'plan-compare-v1', label: 'AI plan - not validated, not a signal', symbol: 'GOLD',
+    law: 'Two PAPER populations, each scored by its own fixed rule. Under 20 finished plans in a cell is luck.', differences: ['Fill window: AI plan 48 closed 15m bars (12 h); lane plan its engine\'s horizon.', 'No costs and no spread on either side.'],
+    cell_keys: 'plans = all plans born; n = TP1 + SL.', lanes_state: { state: 'FRESH', age_s: 120, plans: 5000 },
+    lanes: [{ engine: 'session-v1', horizon_h: 48, all: cell({ plans: 400, n: 150, word: 'ENOUGH TO JUDGE', avg_r_with_held: 0.1 }), cuts: [cut('0.5-1', cell({ plans: 90, n: 40, word: 'FEW' })), cut('>3', cell({ plans: 0, n: 0 }))] }],
+    models: [{ model: 'anthropic:claude-sonnet-4-6 · prompt chartchat-v2+te1', all: cell(), cuts: [cut('0.5-1', cell())],
+      against: [{ engine: 'session-v1', cells: [{ bucket: '0.5-1', cut: 'all', ai: cell(), lane: cell({ n: 40 }), verdict: 'CANNOT SEPARATE — anthropic:claude-sonnet-4-6 · prompt chartchat-v2+te1 n=1 (under 20)' }] }] }], ...over });
+
+  it('the compare table shows SignalMesh\'s law, the differences and its own verdict, asks for the symbol on screen, and names no winner', async () => {
+    serve({ '/ai/models.json': models([model]), '/ai/plan-compare.json': compare() });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);
+    fireEvent.click(await screen.findByTestId('ai-view-compare'));
+    const box = await screen.findByTestId('ai-cmp-law');
+    expect(box.textContent).toContain('Two PAPER populations');
+    expect(screen.getByTestId('ai-cmp-diff').textContent).toContain('Fill window: AI plan 48 closed 15m bars');
+    expect(calls.find((c) => c.url.startsWith('/ai/plan-compare.json'))!.url).toBe('/ai/plan-compare.json?symbol=GOLD');
+    const all = screen.getByTestId('ai-compare').textContent ?? '';
+    for (const part of ['session-v1', 'horizon 48 h', 'anthropic:claude-sonnet-4-6 · prompt chartchat-v2+te1', 'LUCK (n<20)', 'ENOUGH TO JUDGE', 'names no winner'])
+      expect(all, part).toContain(part);
+    expect(all).not.toContain('>3');                                               // a depth with no plan is not a row of zeros
+    expect(screen.getByTestId('ai-cmp-verdict').textContent).toBe('CANNOT SEPARATE — anthropic:claude-sonnet-4-6 · prompt chartchat-v2+te1 n=1 (under 20)');
+    expect(all).not.toMatch(/\b(better|worse|wins|winner is|beats)\b/i);
+    fireEvent.click(screen.getByTestId('ai-cmp-all'));
+    await waitFor(() => expect(calls.filter((c) => c.url.startsWith('/ai/plan-compare.json')).pop()!.url).toBe('/ai/plan-compare.json'));
+  });
+
+  it('COMPUTING means NOT KNOWN YET, never zero: it is said, asked once more after a few seconds, and then not again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      serve({ '/ai/models.json': models([model]), '/ai/plan-compare.json': compare({ lanes_state: { state: 'COMPUTING', age_s: null, plans: null, note: 'the lane half is being computed: it is NOT zero, it is not known yet' }, lanes: [],
+        models: [{ model: 'm · prompt p', all: cell(), cuts: [], against: [] }] }) });
+      render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);
+      fireEvent.click(await screen.findByTestId('ai-view-compare'));
+      const w = await screen.findByTestId('ai-cmp-computing');
+      expect(w.textContent).toContain('NOT KNOWN YET'); expect(w.textContent).toContain('It is not zero');
+      expect(screen.getByTestId('ai-compare').textContent).not.toContain('No lane plan');
+      const n = () => calls.filter((c) => c.url.startsWith('/ai/plan-compare.json')).length;
+      expect(n()).toBe(1);
+      await vi.advanceTimersByTimeAsync(7000);
+      await waitFor(() => expect(n()).toBe(2));
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(n()).toBe(2);                                                         // one more ask, then it stops: no polling
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a SignalMesh build without the compare table says so plainly', async () => {
+    serve({ '/ai/models.json': models([model]) });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/ai/plan-compare.json')
+      ? new Response(JSON.stringify({ detail: 'Not Found' }), { status: 404, headers: { 'content-type': 'application/json' } })
+      : new Response(JSON.stringify(url.startsWith('/ai/history.json') ? { turns: [] } : models([model])), { status: 200, headers: { 'content-type': 'application/json' } }))));
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);
+    fireEvent.click(await screen.findByTestId('ai-view-compare'));
+    expect((await screen.findByTestId('ai-cmp-error')).textContent).toContain('arrives with platform 5.285');
   });
 });

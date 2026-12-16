@@ -412,3 +412,35 @@ def test_the_current_spreads_age_is_not_known_because_the_bridge_sends_no_tick_t
     live = spread_row(live_quote={"state": "LIVE", "bid": 4245.61, "ask": 4245.73, "spread": 12, "age_s": 1})
     assert "AGE of this bid / ask is NOT KNOWN" in live["note"] and "not a tick time" in live["note"] and "s old" not in live["note"]
     assert "NOT KNOWN" in spread_row(live_quote={"state": "LIVE", "bid": 1.0, "ask": 1.1})["note"]
+
+
+def test_the_zones_and_the_structure_go_as_numbers_too_with_top_above_bottom_and_their_times():
+    """The platform checks an AI plan's stop and target by arithmetic (its plan math). A sentence cannot be checked; numbers can.
+    Shyam's review, 16 Dec 2026: a stop was called clear of a 1h order block it sat inside, and a gap's bottom was called its top."""
+    ob = {"dir": "bear", "low": 105.0, "high": 107.0, "time": T0, "confirmed_at": T0 + 3600, "from": "external BOS", "status": "fresh", "strength": "strong", "status_at": None}
+    far = {**ob, "low": 150.0, "high": 152.0}
+    dead = {**ob, "low": 120.0, "high": 121.0, "status": "invalidated"}
+    gap = {"dir": "bull", "low": 96.0, "high": 97.5, "time": T0, "confirmed_at": T0 + 900, "status": "open", "filled_pct": 20, "status_at": None}
+    full = {**gap, "low": 90.0, "high": 91.0, "status": "mitigated", "filled_pct": 100}
+    ev = {"scope": "external", "type": "BOS", "dir": "bear", "level": 101.0, "time": T0, "confirmed_at": T0 + 1800, "status": "confirmed"}
+    rep = report(smc_by_tf={"1w": None, "1d": smc(trend=None), "4h": None, "1h": smc("bear", order_blocks=[far, ob, dead], structure=[ev]), "15m": smc("bull", fvg=[gap, full])})
+    n = rep["numbers"]
+    assert n["version"] == "terminal-zones-v1" and n["symbol"] == "GOLD" and n["as_of"] == rep["as_of"]
+    assert [(z["kind"], z["tf"], z["dir"], z["top"], z["bottom"]) for z in n["zones"]] == [
+        ("FVG", "15m", "bullish", 97.5, 96.0), ("OB", "1h", "bearish", 107.0, 105.0), ("OB", "1h", "bearish", 152.0, 150.0)]     # nearest the last close first
+    assert all(z["top"] > z["bottom"] and z["created_at"] and z["bar_at"] for z in n["zones"])
+    assert n["zones"][0]["filled_pct"] == 20 and "filled_pct" not in n["zones"][1]
+    assert n["not_read"] == ["4h"] and n["zones_left_out"] == 0          # a timeframe that could not be read is said, never an empty list by silence
+    s = {x["tf"]: x for x in n["structure"]}
+    assert s["1h"] == {"tf": "1h", "state": "CONFIRMED", "external": "bearish", "internal": "bearish",
+                       "last_change": {"type": "BOS", "dir": "down", "level": 101.0, "at": er._iso(T0 + 1800)}}
+    assert s["1d"]["state"] == "UNKNOWN" and s["1d"]["external"] is None          # no confirmed direction is UNKNOWN, not a direction
+    assert s["1w"]["state"] == "NOT AVAILABLE" and s["15m"]["last_change"] is None
+    # the numbers are a second form of the same rows: the text is not changed by them, and they carry no advice
+    assert "terminal-zones" not in rep["text"] and not any(k in str(n).lower() for k in ("entry", "buy", "sell", "score"))
+
+
+def test_many_zones_are_cut_to_the_nearest_and_the_cut_is_counted():
+    obs = [{"dir": "bear", "low": 110.0 + i, "high": 110.5 + i, "time": T0, "confirmed_at": T0 + 60, "from": "external BOS", "status": "fresh", "strength": "strong", "status_at": None} for i in range(70)]
+    n = report(smc_by_tf={"1w": None, "1d": None, "4h": None, "1h": smc(order_blocks=obs), "15m": None})["numbers"]
+    assert len(n["zones"]) == er.MAX_ZONES and n["zones_left_out"] == 10 and n["zones"][0]["bottom"] == 110.0

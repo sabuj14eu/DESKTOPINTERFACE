@@ -5,6 +5,57 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.38.0 — 2026-12-17
+
+Ask AI, after platform 5.285 / 5.286. Shyam, 16 Dec, with the platform window's two notes: "so update all problem sir …
+after finish merge and give update command". Everything here is DISPLAY ONLY: no order path, an input to no rule, and the
+Terminal still sends nothing to SignalMesh but the question itself.
+
+### Changes
+- **SignalMesh's arithmetic beside every AI plan ("THE MATH").** The platform now computes, from the plan's own levels and
+  its closed candles, the risk, the reward and R of each target, whether the levels are in order, which target price
+  meets first, the entry's distance in ATR at the plan's birth and now, whether the entry was touched, and how many bars
+  closed since. The card shows it under the plan, named as the platform's, so a difference from what the model wrote
+  can be seen. A value the platform could not compute is shown as "not known" with its reason. The Terminal adds no
+  number of its own to it.
+- **The plan card says where the plan stands in SignalMesh's own words** (for example "WAITING — entry not touched
+  yet …") instead of "this card cannot say". It still gives no instruction to trade an unvalidated plan.
+- **"NOT COMPLETE" on an answer the answer limit cut**, and the prompt version beside the model's name.
+- **Compare (new tab in Ask AI): AI plans beside SignalMesh's own lane plans**, in the platform's one cell shape
+  (plans, waiting, resolved, filled, fill %, TP1, SL, held, n, TP1 %, average R, evidence word), by entry depth, for the
+  instrument on screen or for all. The platform's law, its list of how the two are scored differently, and its own
+  verdict are shown with it. Under 20 finished plans on either side the verdict is CANNOT SEPARATE. The Terminal names
+  no winner. It is read when the tab is opened, never polled; when the platform says its lane half is still being
+  computed the table says NOT KNOWN YET (not zero) and asks once more after six seconds, then stops.
+- **"Draw on chart" on an AI plan of the instrument on screen.** Its entry, stop and targets become thin dashed lines
+  named "AI …" with the words "not validated", apart from SignalMesh's own solid Entry / SL / TP. "Remove from chart"
+  takes them away. Lines only: nothing is placed, nothing reads them, and nothing is sent anywhere. A plan of another
+  instrument has no such button.
+- **The report's zones and structure go with a question as numbers too** (`chart.terminal_zones`, `terminal-zones-v1`):
+  every standing order block and unfilled gap on 4h / 1h / 15m with its top, bottom, direction, state and the close of
+  the bar that confirmed it, and each timeframe's structure with the time, kind and level of its last change. This is
+  the platform's offer of 16 Dec: with numbers it can check a plan's stop and first target by arithmetic (Shyam's review
+  found a stop called clear of a 1h order block it sat inside, and a gap's bottom called its top). The numbers are the
+  ones the Smart Money study already holds; the report's text is unchanged. A platform build that does not read the key
+  ignores it.
+
+### Fixed bugs
+- **The AI plan card said "Price now: not known" although the Terminal knew the price.** It now shows the header's own
+  price (the last closed 1-minute bar) with its time, or says why it is not known. A plan of another instrument says so
+  and borrows no price.
+- The Ask AI panel no longer breaks when SignalMesh's history answer has no list of turns.
+
+### Outstanding issues
+- Not witnessed on the box: one real question under platform 5.286, the math on a real plan, and the compare table with
+  real rows. The Terminal's side was checked against made-up rows in the platform's shape (read from its code at
+  5.286), in tests and in a real browser.
+- The platform does not read `chart.terminal_zones` yet; its check of a stop against the zones is the platform's next
+  step and Shyam's decision.
+- The Terminal sets no time limit of its own on a question; if a proxy in front of SignalMesh gives up before the
+  platform's 120 seconds, that is the shorter limit.
+- No call of `us-index-open-v1` recorded yet. On the box each index-day in the loaded bars now says why (16 Dec: mostly
+  the 1h trend against the breakout, or not clear) — the rule is strict, the bars are complete; five days judge nothing.
+
 ## 2.37.1 — 2026-12-16
 
 Three faults of 2.37.0, found on the box the same evening. No rule is changed: `us-index-open-v1` makes exactly the calls
