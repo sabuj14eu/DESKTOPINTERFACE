@@ -108,7 +108,7 @@ export interface TradeRow {
 // account-contract-v1 — broker-reported values; null = the reporter did not send it (NOT AVAILABLE)
 export interface AccountView {
   id: string; platform: 'MT5' | 'CTRADER'; environment: 'DEMO' | 'LIVE' | 'UNKNOWN'; broker: string | null; server: string | null;
-  login_masked: string | null; currency: string | null; leverage: number | null; connection: 'ONLINE' | 'OFFLINE' | 'UNKNOWN';
+  login_masked: string | null; currency: string | null; leverage: number | null; connection: 'ONLINE' | 'OFFLINE' | 'UNKNOWN' | 'INACTIVE';   // INACTIVE = SignalMesh's status: taken out of use by its owner — not a heartbeat word
   last_heartbeat: string | null; last_update: string | null; balance: number | null; equity: number | null; floating_pnl: number | null;
   used_margin: number | null; free_margin: number | null; margin_level: number | null; combined: boolean; accounts_in_total: number;
   online_in_total: number | null; source: string; field_sources: Record<string, string>; notes: string[];

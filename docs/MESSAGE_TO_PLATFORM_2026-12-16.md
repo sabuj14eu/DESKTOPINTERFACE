@@ -19,5 +19,9 @@ merged, not on the box) does with each point:
 7. **Yield history.** Used for display only: the Evidence Report prints the direction by v18's own rule (newest value
    against EMA 10 against EMA 20) over the published rows. No day is filled in. v18 itself does not read it.
 8. **Bid / ask.** The report now says the age of the quote is NOT KNOWN (no tick time).
+9. **Accounts, your note of 16 Dec 00:58 UTC.** `status` is read on each row. An `inactive` row is shown as
+   "INACTIVE — out of use", is left out of the Readiness heartbeat count and is never called OFFLINE. Where the v18-linked
+   account is the inactive row, "V18 account connectivity" reads NOT AVAILABLE — not OK, not OFFLINE. If its `online`
+   ever reads true, the heartbeat is shown. An account in use without a heartbeat stays OFFLINE.
 
 Nothing is asked of you.

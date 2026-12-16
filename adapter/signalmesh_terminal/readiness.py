@@ -74,25 +74,32 @@ def summary(accounts: dict | None, accounts_error: str, v18: dict, execution: di
     """The five readiness rows of the System Health tab. `accounts` is accounts.build()'s answer (with its
     server-side `_logins` / `_embedded`), `v18` is {logins, error, basis} from the journal join, `execution`
     is execution_state()."""
-    views = (accounts or {}).get("accounts", []) + (accounts or {}).get("disconnected", []) if accounts else []
+    listed = (accounts or {}).get("accounts", []) + (accounts or {}).get("disconnected", []) if accounts else []
+    # an INACTIVE account (taken out of use by its owner — SignalMesh's own status) is not an expected heartbeat: it is left
+    # out of every count below and named on its own, never as OFFLINE and never as OK (platform note, 16 Dec 2026)
+    unused = [v for v in listed if v.connection == "INACTIVE"]
+    views = [v for v in listed if v.connection != "INACTIVE"]
     online = [v for v in views if v.connection == "ONLINE"]
     away = [v for v in views if v.connection != "ONLINE"]
+    out_of_use = ("; " + ", ".join(_name(v) for v in unused) + " INACTIVE (taken out of use by its owner) — not counted; if it reports under another "
+                  "SignalMesh user its heartbeat is NOT AVAILABLE from this route") if unused else ""
     route = "SignalMesh /api/v1/accounts"
 
     # 1 — account heartbeat (and whether the broker snapshot time is confirmed by a field of its own)
     fact1 = f"{route} · online, last_heartbeat, and whether the row names a balance/equity snapshot time of its own"
     if accounts_error or not views:
-        r1 = _row("account_heartbeat", "Account heartbeat", "NOT AVAILABLE", accounts_error or "SignalMesh lists no account", fact1)
+        r1 = _row("account_heartbeat", "Account heartbeat", "NOT AVAILABLE",
+                  accounts_error or ("SignalMesh lists no account in use" + out_of_use if unused else "SignalMesh lists no account"), fact1)
     elif not online:
         r1 = _row("account_heartbeat", "Account heartbeat", "WARNING",
-                  f"0 of {len(views)} account(s) has a reporter heartbeat inside SignalMesh's window: " + ", ".join(f"{_name(v)} {v.connection}" for v in away), fact1)
+                  f"0 of {len(views)} account(s) has a reporter heartbeat inside SignalMesh's window: " + ", ".join(f"{_name(v)} {v.connection}" for v in away) + out_of_use, fact1)
     else:
         by_field = [v for v in views if v.snapshot_basis == "FIELD"]
         same = [v for v in views if v.snapshot_basis == "SAME_HEARTBEAT"]
         none = [v for v in views if v.snapshot_basis == "NOT_SENT"]
         if not away and len(by_field) == len(views):
             r1 = _row("account_heartbeat", "Account heartbeat", "OK",
-                      f"{len(online)} of {len(views)} account(s) inside the heartbeat window; each row names its own balance/equity snapshot time", fact1)
+                      f"{len(online)} of {len(views)} account(s) in use inside the heartbeat window; each row names its own balance/equity snapshot time" + out_of_use, fact1)
         else:
             parts = [f"heartbeat known for {len(online)} of {len(views)} account(s)"]
             if away:
@@ -101,7 +108,7 @@ def summary(accounts: dict | None, accounts_error: str, v18: dict, execution: di
                 parts.append(f"broker snapshot time not confirmed by a field of its own for {len(same)} — it is the heartbeat time by SignalMesh's same-request rule")
             if none:
                 parts.append(f"broker snapshot time NOT SENT for {len(none)}")
-            r1 = _row("account_heartbeat", "Account heartbeat", "PARTIAL", "; ".join(parts), fact1)
+            r1 = _row("account_heartbeat", "Account heartbeat", "PARTIAL", "; ".join(parts) + out_of_use, fact1)
 
     # 2 — broker position reconciliation: needs the broker's own set AND a reconciliation that exists
     emb = (accounts or {}).get("_embedded", {}) if accounts else {}
@@ -119,7 +126,7 @@ def summary(accounts: dict | None, accounts_error: str, v18: dict, execution: di
     fact3 = ("the account whose /api/v1/trades rows are linked to a v18 signal (signal_id -> /api/v1/signals?system=v18 · system; account_login), "
              f"then that account's {route} · online, last_heartbeat. SignalMesh's account rows name no role")
     logins = v18.get("logins")
-    by_login = {login: next((v for v in views if v.id == vid), None) for vid, login in ((accounts or {}).get("_logins", {}) if accounts else {}).items() if login}
+    by_login = {login: next((v for v in listed if v.id == vid), None) for vid, login in ((accounts or {}).get("_logins", {}) if accounts else {}).items() if login}
     if v18.get("error"):
         r3 = _row("v18_connectivity", "V18 account connectivity", "UNKNOWN", f"the v18 account could not be identified: {v18['error']}", fact3)
     elif not logins:
@@ -127,13 +134,22 @@ def summary(accounts: dict | None, accounts_error: str, v18: dict, execution: di
         if away:
             r3 = _row("v18_connectivity", "V18 account connectivity", "WARNING",
                       why + "; " + ", ".join(f"{_name(v)} {v.connection}" for v in away) + " — an account without a heartbeat in the window may be v18's", fact3)
+        elif unused:
+            r3 = _row("v18_connectivity", "V18 account connectivity", "NOT AVAILABLE",
+                      why + "; " + ", ".join(_name(v) for v in unused) + " is INACTIVE here (taken out of use by its owner): if v18's account reports under another "
+                      "SignalMesh user, its heartbeat is NOT AVAILABLE from this route — not OK and not OFFLINE", fact3)
         else:
             r3 = _row("v18_connectivity", "V18 account connectivity", "UNKNOWN", why, fact3)
     else:
         mine = [by_login.get(x) for x in logins]
         missing = sum(1 for v in mine if v is None)
-        bad = [v for v in mine if v is not None and v.connection != "ONLINE"]
-        if missing or bad:
+        bad = [v for v in mine if v is not None and v.connection not in ("ONLINE", "INACTIVE")]
+        idle = [v for v in mine if v is not None and v.connection == "INACTIVE"]
+        if idle and not (missing or bad):
+            r3 = _row("v18_connectivity", "V18 account connectivity", "NOT AVAILABLE",
+                      ", ".join(f"{_name(v)} is INACTIVE here (taken out of use by its owner; last heartbeat {v.last_heartbeat or 'NOT SENT BY SIGNALMESH'})" for v in idle)
+                      + ": if this account reports under another SignalMesh user, its heartbeat is NOT AVAILABLE from this route — not OK and not OFFLINE", fact3)
+        elif missing or bad:
             det = [f"{_name(v)} {v.connection}, last heartbeat {v.last_heartbeat or 'NOT SENT BY SIGNALMESH'}" for v in bad]
             if missing:
                 det.append(f"{missing} v18-linked account(s) not among the accounts SignalMesh lists")

@@ -170,6 +170,10 @@ def _platform(value) -> str:
     return ""
 
 
+INACTIVE_BASIS = ("SignalMesh marks this account INACTIVE: taken out of use by its owner. It is not an expected heartbeat and it is not OFFLINE. "
+                  "If the account reports under another SignalMesh user, its heartbeat is NOT AVAILABLE from this route.")
+
+
 def from_row(row: dict, route: str, index: int = 0) -> tuple[AccountView, str]:
     """One upstream account row -> one AccountView (+ the unmasked id, kept server-side)."""
     src: dict[str, str] = {}
@@ -202,6 +206,11 @@ def from_row(row: dict, route: str, index: int = 0) -> tuple[AccountView, str]:
     if not online_k and status_word in ("online", "connected", "live", "offline", "disconnected"):
         online_v, online_k = status_word in ("online", "connected", "live"), "status"
     connection = "UNKNOWN" if not online_k else ("ONLINE" if bool(online_v) else "OFFLINE")
+    # INACTIVE (platform note, 16 Dec 2026, 00:58 UTC): the owner took the account out of use. It is not an expected
+    # heartbeat and is not shown as OFFLINE. A heartbeat that does arrive wins: the row is then ONLINE as its field says.
+    inactive = status_word == "inactive" and connection != "ONLINE"
+    if inactive:
+        connection = "INACTIVE"
     if online_k:
         src["connection"] = f"{route} · {online_k}"
     view = AccountView(
@@ -213,9 +222,12 @@ def from_row(row: dict, route: str, index: int = 0) -> tuple[AccountView, str]:
         used_margin=take("used_margin", _num), free_margin=take("free_margin", _num), margin_level=take("margin_level", _num),
         combined=False, accounts_in_total=1, source=f"SignalMesh {route} (MT5 reporter heartbeat, per account)",
         field_sources=src, notes=[])
-    view.connection_basis = ONLINE_BASIS if online_k else "SignalMesh's row does not say whether the reporter is inside its heartbeat window"
-    if status_word == "inactive":
-        view.notes.append("SignalMesh marks this account INACTIVE: taken out of use by its owner. That is a different fact from OFFLINE (no reporter heartbeat).")
+    view.connection_basis = INACTIVE_BASIS if inactive else ONLINE_BASIS if online_k else "SignalMesh's row does not say whether the reporter is inside its heartbeat window"
+    if inactive:
+        view.notes.append(INACTIVE_BASIS + " Its balance and equity are those of its last heartbeat"
+                          + (f" ({view.last_heartbeat})" if view.last_heartbeat else "") + ", not of today.")
+    elif status_word == "inactive":
+        view.notes.append("SignalMesh marks this account INACTIVE, yet its heartbeat field says online: the heartbeat is shown.")
     elif status_word == "error":
         view.notes.append("SignalMesh marks this account's row ERROR (its own status word; the heartbeat is shown separately).")
     snap_v, snap_k = _pick(row, "snapshot")

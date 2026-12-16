@@ -16,11 +16,13 @@ new is recorded and nothing is sent.
 - **The Evidence Report said "current spread NO SOURCE" without asking the live bridge.** False whenever the bridge sends a
   bid and an ask. It now reads the bridge's quote: `ask − bid` with both prices, state AS SENT, or NOT AVAILABLE with the
   bridge's own state. A stale quote is not a current spread. (`evidence-report-v2`.)
-- **An account row's `status` word could be read as a heartbeat.** With no heartbeat field on a row, the Terminal turned
-  `status` into ONLINE or OFFLINE; SignalMesh's `status` is active / inactive / error — whether the owner keeps the account
-  in use, a different fact. Never seen on screen (every row carries its heartbeat field), found on the platform's note of
-  16 Dec. Now only a heartbeat word is read as one; otherwise the connection reads UNKNOWN. An INACTIVE row says "taken
-  out of use by its owner" in its notes. OFFLINE on the Readiness page is unchanged.
+- **An account taken out of use was shown as OFFLINE.** SignalMesh's `status` on an account row is active / inactive /
+  error — whether its owner keeps it in use, not a heartbeat (platform notes, 16 Dec). An INACTIVE row now reads
+  "INACTIVE — out of use": it is left out of the Readiness heartbeat count and is never called OFFLINE; its old balance
+  carries the date of its last heartbeat. Where the v18 account is the inactive one, "V18 account connectivity" reads
+  NOT AVAILABLE — not OK and not OFFLINE — because an account that reports under another SignalMesh user cannot be seen
+  from this route. A heartbeat that does arrive wins. An account in use without a heartbeat is OFFLINE as before.
+  The `status` word is also no longer turned into ONLINE / OFFLINE on a row without a heartbeat field (never seen on screen).
 - **Chart Read's engine row always said "regime unknown".** It read a key SignalMesh does not send. It now reads the
   plan's own word, where the Decision panel reads it; with no word sent it still says unknown.
 
