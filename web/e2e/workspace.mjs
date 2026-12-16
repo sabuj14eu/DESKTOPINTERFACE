@@ -73,6 +73,9 @@ await pg.getByTestId('desk-lanes').waitFor();
 { const mr = pg.getByTestId('macro-readings'); await mr.waitFor({ timeout: 15000 });
   check('macro readings: DXY, US10Y and VIX each have a bias, an official and an own-bars part', await mr.evaluate((e) => ['DXY', 'US10Y', 'VIX'].every((s) => { const r = e.querySelector(`[data-testid="macro-${s}"]`); return r && ['bias', 'official', 'bars'].every((p) => r.querySelector(`[data-part="${p}"]`)); })));
   check('macro readings: the official value carries its date and the label FRED daily', /FRED daily [\d.]+ percent as of \d{4}-\d{2}-\d{2}/i.test((await pg.getByTestId('macro-US10Y').innerText()).replace(/\s+/g, ' ')), (await pg.getByTestId('macro-US10Y').innerText()).replace(/\s+/g, ' '));
+  { const np = await pg.getByTestId('macro-US10Y-note-price').innerText(); const row = await pg.getByTestId('macro-US10Y').innerText();
+    check('macro readings: the note price is its own line under US10Y — named a price, with its bars state and why, no arrow; US10Y own bars NONE prints its why',
+      /note price UST10Y/i.test(np) && /opposite to the yield/.test(np) && /bars NONE · /.test(np) && !/[↑↓▲▼]/.test(np) && !row.includes('UST10Y') && /own 15m bars NONE · /i.test(row)); }
   if (dv.summary !== 'READY') check('short view, no plan ready: the plan card hides the planner note, the execution line and the idle side cards', await pg.evaluate(() => { const off = (q) => { const e = document.querySelector(q); return !e || getComputedStyle(e).display === 'none' || e.offsetParent === null; };
     return document.querySelector('[data-testid=decision-panel]').getAttribute('data-detail') !== 'off' || (off('[data-testid=plan-state-note]') && off('[data-testid=plan-execution-line]') && off('[data-testid=plan-sides]') && !off('[data-testid=plan-state]')); })); }
 check('Latest brain plan shows the engine\'s plan state', (await pg.getByTestId('brain-plan').innerText()).toUpperCase().includes(dv.brain_plan.state.replace('_', ' ')));
@@ -387,12 +390,18 @@ const erRows = erd.sections.reduce((n, s) => n + s.rows.length, 0);
 check('every row of the adapter is on screen with its own state', (await pg.locator('[data-testid=evidence-report] tr[data-state]').count()) === erRows
   && JSON.stringify(await pg.locator('[data-testid=evidence-report] tr[data-state]').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')))) === JSON.stringify(erd.sections.flatMap((s) => s.rows.map((r) => r.state))), `${erRows} rows`);
 const erRow = (n, label) => erd.sections.find((x) => x.n === n).rows.find((r) => r.label === label);
-check('a third target and a live spread read NO SOURCE, on screen as in the adapter; no score is made', erRow(20, 'TP3').state === 'NO SOURCE' && erRow(14, 'current spread').state === 'NO SOURCE'
-  && (await pg.locator('[data-testid=er-section-20] tr[data-state="NO SOURCE"]').count()) >= 1 && (await pg.locator('[data-testid=er-section-14] tr[data-state="NO SOURCE"]').count()) >= 1
-  && !('score' in erd) && erd.not_included.some((t) => t.startsWith('a score')) && (await pg.getByTestId('er-not-included').innerText()).includes('a score'));
+const erSpread = erRow(14, 'current spread');
+check('a third target reads NO SOURCE; the current spread is the live bridge\'s own quote or NOT AVAILABLE — on screen as in the adapter; no score is made', erRow(20, 'TP3').state === 'NO SOURCE'
+  && ['AS SENT', 'NOT AVAILABLE'].includes(erSpread.state) && (erSpread.state === 'AS SENT') === erSpread.value.includes('bid')
+  && (await pg.locator('[data-testid=er-section-20] tr[data-state="NO SOURCE"]').count()) >= 1 && (await pg.locator(`[data-testid=er-section-14] tr[data-state="${erSpread.state}"]`).count()) >= 1
+  && !('score' in erd) && erd.not_included.some((t) => t.startsWith('a score')) && (await pg.getByTestId('er-not-included').innerText()).includes('a score'), `current spread ${erSpread.state}`);
+const erWhy = await pg.getByTestId('er-v18-why').innerText();
+check('the v18 explanation is on the report in the adapter\'s own words (why wait, buy or sell), and in the text for pasting', erd.v18_why.state === 'OK' && erd.v18_why.lines.length === 4
+  && erd.v18_why.lines.every((l) => erWhy.includes(l) && erd.text.includes(l)) && erWhy.includes('not TradingView'));
 check('the only thing that can be pressed is "copy": no order button, no ticket, no link', (await pg.locator('[data-testid=evidence-report] button').count()) === 1 && (await pg.locator('[data-testid=evidence-report] input, [data-testid=evidence-report] a').count()) === 0);
 const erText = (await pg.getByTestId('er-text').textContent()).split('\n');
-check('the plain text for pasting is the adapter\'s own (its first line carries the time of the read)', erText[0].startsWith(`EVIDENCE REPORT — ${lcs} — read `) && erText.slice(1).join('\n') === erd.text.split('\n').slice(1).join('\n'), `${erText.length} lines`);
+check('the plain text for pasting is the adapter\'s own (its first line carries the time of the read, its spread line the quote of that moment)', erText[0].startsWith(`EVIDENCE REPORT — ${lcs} — read `) && erText.length === erd.text.split('\n').length
+  && erText.slice(1).filter((l) => !l.includes('current spread')).join('\n') === erd.text.split('\n').slice(1).filter((l) => !l.includes('current spread')).join('\n'), `${erText.length} lines`);
 await shot(pg, '06l-evidence-report');
 
 console.log('== forecasting studies in the indicators menu (terminal studies, display only) ==');

@@ -64,6 +64,22 @@ ok((await p.getAttribute('[data-testid=decision-panel]', 'data-detail')) === 'on
   'detail: every sentence is back');
 ok(/PULLBACK/.test(await p.textContent('[data-testid="v18card-v18.12-PULLBACK"]')) && /SMART SCALP/.test(await p.textContent('[data-testid="v18card-v18.12-SMART_SCALP"]')),
   'each block shows a PULLBACK and a SMART SCALP line (a fire, or "no fire recorded")');
+// why WAIT, BUY or SELL: the adapter's own explanation of the last closed 15m bar, gate by gate — words, no control
+const whySym = await p.locator('.pricebox').first().getAttribute('data-symbol');
+const whyApi = (await (await p.request.get(`${BASE}/api/terminal/v18/latest?symbol=${encodeURIComponent(whySym || '')}`)).json()).why;
+ok(!!whySym && whyApi && whyApi.state === 'OK' && whyApi.lines.length === 4, `the adapter explains the last closed bar of ${whySym} (${whyApi && whyApi.state})`);
+await p.waitForSelector('[data-testid=v18-why][data-state=OK]', { timeout: 30000 });
+ok(await p.$eval('[data-testid=v18-card]', (e) => !!e.querySelector('[data-testid=v18-why]')), 'the explanation is inside the v18 card');
+for (const [key, side] of [['ss-BUY', whyApi.smart_scalp.BUY], ['ss-SELL', whyApi.smart_scalp.SELL], ['pb-BUY', whyApi.pullback.BUY], ['pb-SELL', whyApi.pullback.SELL]]) {
+  const el = `[data-testid="v18-why-${key}"]`;
+  const head = await p.textContent(`${el} summary`);
+  ok((await p.getAttribute(el, 'data-word')) === side.word && head.includes(side.word) && (side.word === 'FIRED' || side.missing.every((m) => head.includes(m))),
+    `${key}: the word on screen is the adapter's (${side.word}) and a WAIT names every missing gate`);
+  ok(side.word === 'FIRED' ? side.missing.length === 0 : side.missing.length > 0, `${key}: FIRED has nothing missing, WAIT has at least one named gate`);
+}
+await p.click('[data-testid="v18-why-ss-SELL"] summary');
+const whyOpen = await p.textContent('[data-testid="v18-why-ss-SELL"]');
+ok(whyApi.smart_scalp.SELL.gates.every((g) => whyOpen.includes(g.name)) && whyOpen.includes(`${whyApi.smart_scalp.SELL.score.got}`), 'opened: every gate of the alert is listed with the score');
 ok(await p.$eval('[data-testid=v18-card]', (e) => e.querySelectorAll('button, a, input').length === 0 && !e.closest('[data-testid=brain-plan]')), 'the card has no control and is not inside the SignalMesh plan card');
 ok(errs.length === 0, `no page errors ${JSON.stringify(errs)}`);
 await b.close();

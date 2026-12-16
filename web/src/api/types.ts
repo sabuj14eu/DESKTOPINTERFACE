@@ -108,7 +108,7 @@ export interface TradeRow {
 // account-contract-v1 — broker-reported values; null = the reporter did not send it (NOT AVAILABLE)
 export interface AccountView {
   id: string; platform: 'MT5' | 'CTRADER'; environment: 'DEMO' | 'LIVE' | 'UNKNOWN'; broker: string | null; server: string | null;
-  login_masked: string | null; currency: string | null; leverage: number | null; connection: 'ONLINE' | 'OFFLINE' | 'UNKNOWN';
+  login_masked: string | null; currency: string | null; leverage: number | null; connection: 'ONLINE' | 'OFFLINE' | 'UNKNOWN' | 'INACTIVE';   // INACTIVE = SignalMesh's status: taken out of use by its owner — not a heartbeat word
   last_heartbeat: string | null; last_update: string | null; balance: number | null; equity: number | null; floating_pnl: number | null;
   used_margin: number | null; free_margin: number | null; margin_level: number | null; combined: boolean; accounts_in_total: number;
   online_in_total: number | null; source: string; field_sources: Record<string, string>; notes: string[];
@@ -180,5 +180,7 @@ export interface StressData { rule: string; state: 'ANSWERED' | 'NO_ANSWER' | 'O
 export interface MacroBias { state: 'LIVE' | 'STALE' | 'NEVER_POSTED' | 'NO_ROW' | string; trend: string | null; stamp: string | null; age_h: number | null; limit_h: number | null; why: string; clock?: string }
 export interface MacroOfficial { series: string; name: string; unit: string; source: string; state: 'MEASURED' | 'STALE' | 'NO_DATA' | string; value: number | null; as_of: string | null; previous: number | null; previous_as_of: string | null; change: number | null; age_days: number | null; limit_days: number | null; freshness: string | null; meaning: string; why: string }
 export interface MacroOwnBars { tf: string; state: 'LIVE' | 'STALE' | 'NONE' | string; newest_bar: string | null; age_min: number | null; limit_min: number | null; source: string | null; why: string }
-export interface MacroRow { symbol: string; bias: MacroBias; official: MacroOfficial | null; own_bars: MacroOwnBars; witness: { word: 'AGREE' | 'DISAGREE' | 'NOT_COMPARED' | string; why: string } }
+/** platform 5.281, the US10Y row only: the 10-year NOTE's PRICE (symbol UST10Y). It moves OPPOSITE to the yield and is never the yield. */
+export interface MacroNotePrice { symbol: string; meaning: string; bars: MacroOwnBars }
+export interface MacroRow { symbol: string; bias: MacroBias; official: MacroOfficial | null; own_bars: MacroOwnBars; witness: { word: 'AGREE' | 'DISAGREE' | 'NOT_COMPARED' | string; why: string }; note_price?: MacroNotePrice | null }
 export interface MacroReadingsData { rule: string; state: 'ANSWERED' | 'NO_ANSWER'; why: string; asked_at: string | null; ask_every_s: number; platform_rule: string | null; platform_as_of: string | null; authority: string; bias_live: number | null; bias_of: number | null; rows: MacroRow[] }

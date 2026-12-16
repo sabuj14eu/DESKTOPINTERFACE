@@ -37,6 +37,7 @@ from . import strategies
 from . import stress as stress_box
 from . import limitplan
 from . import macro_readings as macro_box
+from . import yield_trend
 from . import telegram as tg
 from . import gaps as gap_read
 from . import outlook as ov
@@ -577,8 +578,12 @@ def chart_read(symbol: str, tf: str = "15m"):
         daily = None
     engine = pine = None
     try:
-        m = ((_snapshot(sym).get("snapshot") or {}).get("market") or {})
-        engine = {"bias": m.get("validated_bias"), "regime": m.get("regime"), "structure": m.get("structure")}
+        snap = _snapshot(sym).get("snapshot") or {}
+        m = snap.get("market") or {}
+        # the regime is the plan's own word (snapshot._plan.snap.regime), where the Decision panel reads it. Until
+        # 15 Dec 2026 this read `market.regime`, a key SignalMesh does not send: the row always said "regime unknown".
+        plan_snap = (snap.get("_plan") or {}).get("snap") if isinstance(snap.get("_plan"), dict) else None
+        engine = {"bias": m.get("validated_bias"), "regime": (plan_snap or {}).get("regime") or m.get("regime"), "structure": m.get("structure")}
     except ProviderError:
         pass
     try:
@@ -624,9 +629,21 @@ def _open_plans(st: dict) -> list[dict]:
     return rows
 
 
+def _yield_trend() -> dict:
+    """yield-trend-v1 over the official daily yield history (platform 5.282). Asked only when a report is read: an answer is
+    kept six hours (the series gains one value a business day), a failed read thirty minutes — it is kept too, so a platform
+    that does not serve the route is not asked again with every report."""
+    def fn():
+        try:
+            return yield_trend.build(provider().macro_yield_history(yield_trend.SYMBOL, yield_trend.DAYS))
+        except ProviderError as exc:
+            return yield_trend.build(None, "SignalMesh did not serve the official yield history" + (" (an older platform build)" if exc.status == 404 else f" ({exc.state})"))
+    return cache().get_or_compute("yield_trend:US10Y", fn, ttl_for=lambda v: yield_trend.ASK_EVERY_S if v.get("state") in ("MEASURED", "STALE") else yield_trend.RETRY_S)
+
+
 @router.get("/evidence-report")
-def evidence_report_view(symbol: str):
-    """EVIDENCE REPORT (evidence-report-v1) — the adviser's twenty questions about one instrument, answered from what the
+def evidence_report_view(request: Request, symbol: str):
+    """EVIDENCE REPORT (evidence-report-v2) — the adviser's twenty questions about one instrument, answered from what the
     terminal's existing studies and SignalMesh already say. An analytical read: not a signal, not recorded, never an engine
     input, no order. Reading this route writes nothing. A part that cannot be read is a NOT AVAILABLE row, never a guess."""
     sym = symbol.strip().upper()
@@ -689,11 +706,21 @@ def evidence_report_view(symbol: str):
             plans_by_tf[t] = _open_plans(_studies_core(sym, t)[2])
         except ProviderError:
             pass
+    # the live quote, when SignalMesh's bridge sends one to this page (it rides on the browser's own SignalMesh login)
+    live_quote = None
+    if "15m" in stored:
+        try:
+            live_quote = live(request, sym, "15m")
+        except HTTPException:
+            live_quote = None
+    ytrend = _yield_trend()
+    why = _v18_why(sym)
     fr = (raw15 or {}).get("freshness") or {}
     freshness = {"state": shown_state(raw15), "age_min": fr.get("age_min"), "note": str(fr.get("note") or "")} if raw15 else None
     dec = decimals_for(sym, b15[-1]["c"] if b15 else None)
     return evidence.build(sym, dec, _now(), smc_by_tf, key_levels, bars_by_tf, last_bar_15m,
-                          calendar(symbol=sym, hours_back=evidence.NEWS_BACK_H, hours_ahead=evidence.NEWS_AHEAD_H), macro_readings(), yields, engine, plans_by_tf, freshness)
+                          calendar(symbol=sym, hours_back=evidence.NEWS_BACK_H, hours_ahead=evidence.NEWS_AHEAD_H), macro_readings(), yields, engine, plans_by_tf, freshness,
+                          live_quote=live_quote, yield_trend=ytrend, v18_why={k: why.get(k) for k in ("state", "tf", "engine", "through_bar_utc", "chart_bars", "note", "word", "lines", "method_version")})
 
 
 @router.get("/limit-checklist")
@@ -1611,7 +1638,7 @@ def _v18_compute(sym: str, tf: str) -> dict:
         if not bars:
             raise ProviderError(f"no closed {tf} bars stored for {sym}", state="NOT_AVAILABLE", status=404)
         dec = decimals_for(sym, bars[-1]["c"])
-        out = v18_engine.run(sym, tf, bars, ctx, _v18_inputs(), ticker=_v18_ticker(sym), mintick=10 ** -dec)
+        out = v18_engine.run(sym, tf, bars, ctx, _v18_inputs(), ticker=_v18_ticker(sym), mintick=10 ** -dec, explain=True)
         out.update(coverage=cov, decimals=dec, parity=v18_svc.PARITY, mintick=10 ** -dec,
                    source=f"SignalMesh closed {tf} bars · per-candle source {bars[-1]['src'] or 'unstated'}",
                    through_bar_utc=v18_svc._iso(out["through_bar"]), calculated_at=_now())
@@ -1716,7 +1743,7 @@ def v18_latest(symbol: str):
     out = {"as_of": _now(), "symbol": sym, "wall": _V18_CARD_WALL, "sends": "nothing", "populations": [],
            "live_rule": f"LIVE = first recorded within {v18_svc.LIVE_WINDOW_BARS} bars of its bar's close; BACKFILL = calculated later from stored bars. Never pooled."}
     if st is None:
-        return {**out, "recorder": {"state": "NOT_CONFIGURED", "note": "no store file (SMT_V18_PATH or SMT_JOURNAL_PATH) — nothing is recorded"}}
+        return {**out, "recorder": {"state": "NOT_CONFIGURED", "note": "no store file (SMT_V18_PATH or SMT_JOURNAL_PATH) — nothing is recorded"}, "why": _v18_why(sym)}
     r = v18_recorder()
     running = bool(r and r.status()["running"])
     last = (r.last if r else None) or {}
@@ -1775,7 +1802,45 @@ def v18_latest(symbol: str):
                                  else "no journal configured" if j is None else "not in the Forecast Journal (it scores only bars it saw live or in its own window)")
             block["fires"][kind] = f
         out["populations"].append(block)
-    return {**out, "recorder": rec, **({"config_error": cfg_err} if cfg_err else {})}
+    return {**out, "recorder": rec, "why": _v18_why(sym), **({"config_error": cfg_err} if cfg_err else {})}
+
+
+@router.get("/v18/study")
+def v18_study():
+    """V18 FIRE STUDY (v18-fire-study-v1): the recorded v18 fires and what closed bars did to them, cut by the conditions
+    each alert carried, every cell with its n; and v18.12 against v18.13 on identical fires. It names no winner and
+    proposes no rule. Read from the Forecast Journal; reading this route writes nothing."""
+    from .v18 import study as v18_study_mod
+    j = journal()
+    if j is None:
+        return {"method_version": v18_study_mod.VERSION, "rule": v18_study_mod.RULE, "as_of": _now(), "state": "NOT_CONFIGURED",
+                "note": "no journal file is configured (SMT_JOURNAL_PATH) — nothing is recorded, so there is nothing to study", "text": ""}
+
+    def fn():
+        rows = {m: j.forecasts(m, limit=1_000_000) for mods in v18_study_mod.MODULES.values() for m in mods.values()}
+        return {"state": "OK", **v18_study_mod.build(rows, _now())}
+    return _cached("v18-study", fn, ttl=300)
+
+
+def _v18_why(sym: str) -> dict:
+    """WHY WAIT, BUY OR SELL on the last closed 15m bar (v18-explain-v1): the v18.12 port's own gate values in words.
+    The same computation the recorder runs once per bar (shared through the cache); reading it writes nothing."""
+    tf = "15m"
+    try:
+        v = _v18_compute(sym, tf)
+    except V18ConfigError as exc:
+        return {"state": "NOT_AVAILABLE", "tf": tf, "note": f"the v18 settings are invalid: {exc}"}
+    except ProviderError as exc:
+        return {"state": "NOT_AVAILABLE", "tf": tf, "note": f"the v18 calculation could not read its bars: {exc}"}
+    e = v.get("explain")
+    if not e:
+        return {"state": "NOT_AVAILABLE", "tf": tf, "note": "no closed bar to explain"}
+    chart = ((v.get("coverage") or {}).get("chart") or {}).get("state", "UNSTATED")
+    return {"state": "OK", "tf": tf, "engine": v.get("engine"), "through_bar_utc": v.get("through_bar_utc"), "chart_bars": chart,
+            "symbol_allowed": v.get("symbol_allowed"),
+            "note": ("" if chart == "LIVE" else f"the 15m bars are {chart}: this explains the last STORED bar, not the market now. ")
+                    + ("" if v.get("symbol_allowed") else "This instrument is not on the Pine's whitelist: it explains, but no alert fires for it."),
+            **e}
 
 
 @router.get("/v18/signals")

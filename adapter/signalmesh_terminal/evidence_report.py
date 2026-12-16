@@ -1,4 +1,4 @@
-"""EVIDENCE REPORT (evidence-report-v1) — twenty questions about one instrument, answered from what the terminal ALREADY holds.
+"""EVIDENCE REPORT (evidence-report-v2) — twenty questions about one instrument, answered from what the terminal ALREADY holds.
 
 Asked for by Shyam (2026-12-15), carrying an adviser's list word for word: "Generate an ADVANCED MULTI-TIMEFRAME TRADING
 EVIDENCE REPORT … This is an analytical report, NOT an executable trading signal." The adviser's own rules are this file's:
@@ -20,7 +20,9 @@ NOT IN THE REPORT, ON PURPOSE
   * a score. The adviser weighs the report itself ("proposed analytical weights, not a statistically validated trading
     model"). A number from an unvalidated table would look like a probability or a rank; neither exists here.
   * TP3. No study of the terminal makes a third target; a third target is a NEW versioned rule, never a line added here.
-  * a live spread. The bars carry the spread of each CLOSED bar in MT5 points; a current bid/ask has no source.
+  * an invented spread. The bars carry the spread of each CLOSED bar in MT5 points. A current bid / ask is shown ONLY when
+    SignalMesh's live bridge sent one for this page (v2, 15 Dec 2026: v1 said NO SOURCE without asking the bridge — wrong
+    whenever the bridge is live); when it sent none the row reads NOT AVAILABLE with the bridge's own state.
 
 Display only. Nothing here is recorded, nothing reaches the Decision panel, a ticket, an alert, a bridge or the brain.
 """
@@ -31,7 +33,7 @@ from datetime import datetime, timezone
 from .chartread import macd, rsi
 from .smc import atr_series
 
-VERSION = "evidence-report-v1"
+VERSION = "evidence-report-v2"
 RULE = (f"{VERSION}: a gathering of what the terminal's existing studies and SignalMesh already say, in the order of the adviser's "
         "twenty questions. Nothing is calculated that Chart Read does not already calculate; no entry, score or third target is made here")
 KIND = "TERMINAL READ — an analytical report from closed bars. NOT a signal, NOT recorded, no order, an input to nothing"
@@ -94,10 +96,16 @@ def _nearest(rows: list[dict], last: float, above: bool, level=lambda r: r["leve
 
 def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | None], key_levels: list[dict] | None,
           bars_by_tf: dict[str, list[dict] | None], last_bar_15m: dict | None, calendar: dict | None, macro: dict | None,
-          yields: dict | None, engine: dict | None, plans_by_tf: dict[str, list[dict] | None], freshness: dict | None = None) -> dict:
+          yields: dict | None, engine: dict | None, plans_by_tf: dict[str, list[dict] | None], freshness: dict | None = None,
+          live_quote: dict | None = None, v18_why: dict | None = None, yield_trend: dict | None = None) -> dict:
     """The report. Every argument is something a route of the terminal already serves; None means it could not be read."""
     P = lambda v: f"{float(v):.{decimals}f}"                                   # noqa: E731
     sections = []
+    # the report's PRICED levels as name + price (v2): what Ask AI can already be handed today as "levels on the screen".
+    # A name is at most 32 characters: the browser puts "report: " in front and SignalMesh keeps 40.
+    # The same numbers as the rows below — nothing is added, and a name never carries a direction to trade.
+    levels: list[dict] = []
+    lvl = lambda name, price: levels.append({"name": str(name)[:32], "price": round(float(price), decimals)})   # noqa: E731
 
     def section(n: int, rows: list[dict]):
         sections.append({"n": n, "title": TITLES[n], "rows": rows})
@@ -176,6 +184,7 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
                 out.append(_row(k, "NOT AVAILABLE", "NOT AVAILABLE", "smc-v1 key levels", None, None, "the period's closed bars are not stored (a session with most of its bars missing is not summarised)"))
                 continue
             st = str(lv["status"])
+            lvl(f"{k} {st.upper()}", lv["level"])
             out.append(_row(k, f"{P(lv['level'])} · {st.upper()}", "CONFIRMED", "smc-v1 key levels", lv.get("tf"), lv.get("status_at") or lv.get("confirmed_at"),
                             {"unswept": "not traded through since the period closed; the time is the period's close",
                              "swept": "a 1h bar traded beyond it and closed back inside; the time is that bar's close",
@@ -245,6 +254,8 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
             if not near:
                 rows.append(_row(f"{tf} {name}", "NONE", "UNKNOWN", "smc-v1", tf, None, f"no {name} order block {'above' if above else 'below'} the last close that still stands"))
             for x in near:
+                for edge in ("low", "high") if x is near[0] else ():          # the nearest block only: the list is short on purpose
+                    lvl(f"{tf} {name} OB {edge} {'FRESH' if x['status'] == 'fresh' else 'TESTED'}", x[edge])
                 rows.append(_row(f"{tf} {name}", f"{P(x['low'])}–{P(x['high'])} · {'FRESH' if x['status'] == 'fresh' else 'MITIGATED (tested)'} · {x['strength']}", "CONFIRMED", "smc-v1", tf,
                                  x.get("status_at") or x["confirmed_at"],
                                  f"from the {x['from']}; block bar {_iso(x['time'])}; a touch of a block is not an entry"))
@@ -265,6 +276,8 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
             if not near:
                 rows.append(_row(f"{tf} {name}", "NONE", "UNKNOWN", "smc-v1", tf, None, f"no {name} gap {'above' if above else 'below'} the last close that is not fully mitigated"))
             for x in near:
+                for edge in ("low", "high") if x is near[0] else ():
+                    lvl(f"{tf} {name} FVG {edge} {x['filled_pct']}% filled", x[edge])
                 rows.append(_row(f"{tf} {name}", f"{P(x['low'])}–{P(x['high'])} · {x['filled_pct']}% mitigated", "CONFIRMED", "smc-v1", tf, x.get("status_at") or x["confirmed_at"],
                                  "fully mitigated gaps are left out; the percentage is how deep price has traded into the gap"))
     section(10, rows)
@@ -284,6 +297,7 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
             rows.append(_row(tf, "NOT AVAILABLE", "NOT AVAILABLE", VERSION, tf, None, "no confirmed swing high above a confirmed swing low to measure between"))
             continue
         last, eq = s["last_close"], (hi["price"] + lo["price"]) / 2
+        lvl(f"{tf} equilibrium (range middle)", eq)
         pos = (last - lo["price"]) / (hi["price"] - lo["price"])
         rows.append(_row(tf, f"{'PREMIUM' if pos > 0.5 else 'DISCOUNT'} · {pos * 100:.0f}% of the range · equilibrium {P(eq)}", "MEASURED", "smc-v1 swings, measured as Chart Read does", tf,
                          max(hi["time"], lo["time"]),
@@ -331,7 +345,21 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
                          "the MT5 bar's own spread in POINTS, as the reporter sent it — not a price difference and not a live quote"))
     else:
         rows.append(_row("last closed 15m bar", "NOT AVAILABLE", "NOT AVAILABLE", "SignalMesh candle field `spread`", "15m", None, "the newest closed 15m bar carries no spread"))
-    rows.append(_row("current spread", "NO SOURCE", "NO SOURCE", "—", None, None, "a live bid / ask does not exist on SignalMesh; only closed bars carry a spread"))
+    lq = live_quote or {}
+    bid, ask = lq.get("bid"), lq.get("ask")
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)        # noqa: E731
+    has_quote = lq.get("state") == "LIVE" and num(bid) and num(ask) and ask >= bid
+    if has_quote:
+        own = lq.get("spread")
+        rows.append(_row("current spread", f"{P(ask - bid)} (bid {P(bid)} · ask {P(ask)})", "AS SENT", "SignalMesh live bridge (the bot box's quote)", None, None,
+                         "ask minus bid of the live quote, a price difference — display only, never a decision input"
+                         + "; the bridge sends no tick time, so the AGE of this bid / ask is NOT KNOWN"
+                         + (f" (SignalMesh's own age field reads {lq['age_s']:g} s — not a tick time)" if num(lq.get("age_s")) else "")
+                         + (f"; the bridge's own spread field reads {own:g}" if num(own) else "")))
+    else:
+        why = (f"the live bridge is {lq.get('bridge_state') or lq.get('state')}" + (f" ({lq['error']})" if lq.get("error") else "")) if lq else "the live bridge was not read"
+        rows.append(_row("current spread", "NOT AVAILABLE", "NOT AVAILABLE", "SignalMesh live bridge", None, None,
+                         f"no live bid / ask reached this page: {why}. SignalMesh's stored data holds no quote; only closed bars carry a spread"))
     section(14, rows)
     section(15, vol_rows)
 
@@ -381,8 +409,38 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
                          "SignalMesh macro readings (its own stored bars)", own.get("tf"), own.get("newest_bar"), str(own.get("why") or "")))
     found = {}
     for i in ((yields or {}).get("contributions") or []) + ((yields or {}).get("missing") or []):
-        if isinstance(i, dict) and "REAL yield" in str(i.get("label")):
+        if isinstance(i, dict) and "yield" in str(i.get("label")):
             found[str(i["label"])] = i
+    # the NOMINAL 10-year yield (v2): the official daily figure SignalMesh stores. Its level is the macro readings' US10Y row,
+    # its 4-week change the macro engine's own input. A daily official value is never live and is never called so.
+    us10 = next((r for r in (macro or {}).get("rows") or [] if r.get("symbol") == "US10Y"), None) if (macro or {}).get("state") == "ANSWERED" else None
+    off = (us10 or {}).get("official") or {}
+    if isinstance(off.get("value"), (int, float)) and not isinstance(off.get("value"), bool):
+        stale = str(off.get("freshness") or off.get("state") or "").upper() == "STALE"
+        rows.append(_row("10y yield, level", f"{off['value']:.2f} {off.get('unit') or ''}".strip() + (f" · {off['freshness']}" if off.get("freshness") else ""),
+                         "STALE" if stale else "AS SENT", "SignalMesh macro readings (official daily series)", "1d", off.get("as_of"),
+                         "the official DAILY 10-year Treasury yield, a business day behind at best — not a live quote" + ("; too old to use" if stale else "")))
+    else:
+        rows.append(_row("10y yield, level", "NOT AVAILABLE", "NOT AVAILABLE", "SignalMesh macro readings", None, None,
+                         "the macro readings carry no official 10-year value" if us10 is not None else "the macro readings could not be read, or hold no US10Y row"))
+    nom = found.get("10y yield, 4-week change")
+    if nom and isinstance(nom.get("value"), (int, float)):
+        v = nom["value"]
+        rows.append(_row("10y yield, 4-week change", f"{'RISING' if v > 0 else 'FALLING' if v < 0 else 'UNCHANGED'} {v:+.2f} pp", "AS SENT", "SignalMesh macro engine (official daily series)", "1d", nom.get("as_of"),
+                         "the sign of the platform's own number over about four weeks of daily values"))
+    else:
+        rows.append(_row("10y yield, 4-week change", "NOT AVAILABLE", "NOT AVAILABLE", "SignalMesh macro engine", None, None,
+                         str((nom or {}).get("note") or "the macro engine's answer carries no 10-year change")))
+    # the DIRECTION of the nominal yield by v18's own rule, on the official daily values (yield-trend-v1). STALE has no direction.
+    yt = yield_trend or {}
+    if yt.get("state") == "MEASURED" and yt.get("word"):
+        rows.append(_row("10y yield, direction (v18's rule)", f"{yt['word']} · {yt['value']:.2f} · EMA10 {yt['ema10']:.2f} · EMA20 {yt['ema20']:.2f}", "MEASURED",
+                         "SignalMesh official daily yield history · " + str(yt.get("method_version")), "1d", yt.get("as_of"), str(yt.get("note") or "")))
+    elif yt.get("state") == "STALE":
+        rows.append(_row("10y yield, direction (v18's rule)", "STALE — no direction", "STALE", "SignalMesh official daily yield history", "1d", yt.get("as_of"), str(yt.get("note") or "")))
+    else:
+        rows.append(_row("10y yield, direction (v18's rule)", "NOT AVAILABLE", "NOT AVAILABLE", "SignalMesh official daily yield history", None, None,
+                         str(yt.get("note") or "the official yield history was not read")))
     chg, lvl = found.get("10y REAL yield, 4-week change"), found.get("10y REAL yield, level vs 1y")
     if chg and isinstance(chg.get("value"), (int, float)):
         v = chg["value"]
@@ -447,13 +505,17 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
                       "AS SENT": "SignalMesh's own value, passed on", "HYPOTHETICAL": "a plan an existing study made; not a signal", "STALE": "too old to use",
                       "UNKNOWN": "the data does not say — not a direction and not neutral", "NOT AVAILABLE": "could not be read or measured", "NO SOURCE": "nothing in the system provides it"},
            "not_included": ["a score: the adviser weighs the report; its weights are, in its own words, not a validated model",
-                            "TP3: no study makes a third target", "a live spread: only closed bars carry one"]}
+                            "TP3: no study makes a third target"] + ([] if has_quote else ["a live spread: no live bid / ask reached this page"]),
+           # WHY the Terminal's recalculated v18 says WAIT, BUY or SELL on its last closed 15m bar (v18-explain-v1), passed on
+           "levels": levels,
+           "v18_why": v18_why or {"state": "NOT_AVAILABLE", "tf": "15m", "note": "the v18 explanation was not read"}}
     out["text"] = as_text(out)
+    out["text_short"] = as_text(out, notes=False)        # the same rows without source and note: what goes with an Ask AI question
     return out
 
 
-def as_text(rep: dict) -> str:
-    """The report as plain text, for pasting. The same rows, nothing added."""
+def as_text(rep: dict, notes: bool = True) -> str:
+    """The report as plain text, for pasting. The same rows, nothing added. notes=False leaves out each row's source and note."""
     fr = rep.get("freshness") or {}
     lines = [f"EVIDENCE REPORT — {rep['symbol']} — read {rep['as_of']} (UTC)",
              "An analytical report from closed bars. NOT a trading signal. Every row: [STATE] what · when · where it comes from.",
@@ -462,8 +524,16 @@ def as_text(rep: dict) -> str:
     for s in rep["sections"]:
         lines.append(f"{s['n']}. {s['title']}")
         for r in s["rows"]:
-            tail = " · ".join(x for x in ((r["at"] or "").replace("+00:00", "Z"), r["source"] if r["source"] != "—" else "", r["note"]) if x)
+            tail = " · ".join(x for x in ((r["at"] or "").replace("+00:00", "Z"), (r["source"] if r["source"] != "—" else "") if notes else "", r["note"] if notes else "") if x)
             lines.append(f"   [{r['state']}] {r['label']}: {r['value']}" + (f" — {tail}" if tail else ""))
         lines.append("")
+    w = rep.get("v18_why") or {}
+    lines.append("V18 — the Terminal's recalculated Pine, " + (f"{w.get('tf')} bar {str(w.get('through_bar_utc') or 'time not stated').replace('+00:00', 'Z')}" if w.get("state") == "OK" else "NOT AVAILABLE")
+                 + ". Not TradingView's alert, not a SignalMesh decision.")
+    for ln in (w.get("lines") or []) if w.get("state") == "OK" else []:
+        lines.append("   " + ln)
+    if w.get("note"):
+        lines.append("   note: " + str(w["note"]).strip())
+    lines.append("")
     lines.append("Not in this report: " + "; ".join(rep["not_included"]) + ".")
     return "\n".join(lines)

@@ -117,3 +117,29 @@ def test_route_is_a_read_only_study_and_writes_nothing(client):
     from signalmesh_terminal import routes
     assert '@router.post("/chart-read' not in open(routes.__file__).read()
     assert client.get("/api/terminal/execution/modes").json()["can_place"] is False
+
+
+def test_the_engine_row_reads_the_regime_where_signalmesh_sends_it(client, monkeypatch):
+    """Until 15 Dec 2026 the row read `market.regime`, a key SignalMesh does not send, and always said "regime unknown".
+    The platform's word is the plan's own: snapshot._plan.snap.regime (where the Decision panel reads it)."""
+    from signalmesh_terminal import routes
+    real = routes._snapshot
+
+    def with_regime(word):
+        def f(symbol):
+            d = dict(real(symbol))
+            snap = dict(d.get("snapshot") or {})
+            snap["market"] = {k: v for k, v in (snap.get("market") or {}).items() if k != "regime"}
+            snap["_plan"] = {**(snap.get("_plan") if isinstance(snap.get("_plan"), dict) else {}), "snap": ({"regime": word} if word else {})}
+            return {**d, "snapshot": snap}
+        return f
+
+    def engine_row():
+        routes.cache().clear()                                    # the route's answer is cached: read it anew
+        d = client.get("/api/terminal/chart-read?symbol=GOLD&tf=15m").json()
+        return next(x for x in d["rows"] if x["key"] == "engine")["value"]
+
+    monkeypatch.setattr(routes, "_snapshot", with_regime("BEAR TREND"))
+    assert engine_row().endswith("| BEAR TREND")
+    monkeypatch.setattr(routes, "_snapshot", with_regime(None))
+    assert engine_row().endswith("| regime unknown")              # no word sent: it says so, it does not guess one

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import type { AccountDetail, AccountView, Accounts, BrokerRow, SignalRef, TradeRow, TradeSender } from '../api/types';
 import { countOf, fmtAge, fmtTs, money, oldWord, orNA, px, sourceTone, sourceWord, toneOf, usePoll } from '../util';
-import { EnvBadge, NOT_SENT, heartbeatAt, heartbeatBasis, heartbeatWord, snapshotAt, typeLabel } from './AccountSelector';
+import { EnvBadge, NOT_SENT, heartbeatAt, heartbeatBasis, heartbeatWord, snapshotAt, typeLabel, INACTIVE_WORD } from './AccountSelector';
 import JournalTab from './JournalTab';
 import { type Kind, NO_BROKER, brokerReported, brokerSet, brokerWord, journalSet, journalShort, journalWord } from '../positions';
 import { CallLedgerTab, MarketOutlookTab, TurningPointTab } from './OutlookTabs';
@@ -196,7 +196,7 @@ function AccountTab({ accounts, account, detail, err }: { accounts: Accounts | n
         <span className="k">Account type</span><span><EnvBadge a={a} /> {typeLabel(a)}</span>
         <span className="k">Account identifier</span><span className="mono">{orNA(a.login_masked)} <span className="dim">(masked)</span></span>
         <span className="k">Server</span><span>{orNA(a.server)}</span>
-        <span className="k">Reporter heartbeat status</span><span data-testid="acct-heartbeat-state"><b className={a.connection === 'ONLINE' ? 'good' : 'bad'}>● {heartbeatWord(a)}{a.combined ? ` (${a.online_in_total}/${a.accounts_in_total} accounts)` : ''}</b><span className="dim"> — {heartbeatBasis(a)}</span></span>
+        <span className="k">Reporter heartbeat status</span><span data-testid="acct-heartbeat-state"><b className={a.connection === 'ONLINE' ? 'good' : a.connection === 'INACTIVE' ? 'dim' : 'bad'}>● {heartbeatWord(a)}{a.combined ? ` (${a.online_in_total}/${a.accounts_in_total} accounts)` : ''}</b><span className="dim"> — {heartbeatBasis(a)}</span></span>
         <span className="k">Reporter&apos;s last heartbeat</span><span data-testid="acct-heartbeat-at" title={a.field_sources.last_heartbeat || 'SignalMesh sent no heartbeat time for this entry'}>{a.last_heartbeat ? <>{heartbeatAt(a)}<span className="dim"> · when the MT5 reporter last reached SignalMesh</span></> : <span className="warn">{NOT_SENT}</span>}</span>
         <span className="k">Last balance / equity snapshot from the broker</span><span data-testid="acct-snapshot-at" title={a.field_sources.snapshot_at || a.snapshot_note}>{a.snapshot_at ? <>{snapshotAt(a)}<span className="dim"> · source: {a.snapshot_note}</span></> : <><span className="warn">{NOT_SENT}</span>{a.snapshot_note ? <span className="dim"> · {a.snapshot_note.replace(NOT_SENT + ' — ', '')}</span> : null}</>}</span>
         <span className="k">Terminal last read SignalMesh</span><span className="dim" data-testid="acct-read-at">{fmtTs(detail?.read_at ?? accounts?.read_at)}</span>
@@ -226,9 +226,9 @@ function AccountTab({ accounts, account, detail, err }: { accounts: Accounts | n
 }
 
 function OfflineTable({ rows }: { rows: AccountView[] }) {
-  return <><div className="note" style={{ paddingLeft: 0 }}><b>Known accounts without a reporter heartbeat inside SignalMesh&apos;s window</b> (last reported values; not selectable):</div>
+  return <><div className="note" style={{ paddingLeft: 0 }}><b>Known accounts without a reporter heartbeat inside SignalMesh&apos;s window, or taken out of use</b> (last reported values, of the date of the last heartbeat; not selectable):</div>
     <table className="grid" style={{ width: 'auto' }} data-testid="offline-accounts"><thead><tr><th>Type</th><th>Account</th><th>Server</th><th>Reporter heartbeat</th><th>Reporter&apos;s last heartbeat</th><th>Balance / equity snapshot</th><th>Last balance</th><th>Last equity</th></tr></thead>
-      <tbody>{rows.map((a) => <tr key={a.id}><td><EnvBadge a={a} /> {typeLabel(a)}</td><td className="mono">{orNA(a.login_masked)}</td><td>{orNA(a.server)}</td><td className="bad" title={heartbeatBasis(a)}>{a.connection}</td><td className="dim">{heartbeatAt(a)}</td><td className="dim" title={a.snapshot_note}>{snapshotAt(a)}</td><td className="mono">{money(a.balance, a.currency)}</td><td className="mono">{money(a.equity, a.currency)}</td></tr>)}</tbody></table></>;
+      <tbody>{rows.map((a) => <tr key={a.id}><td><EnvBadge a={a} /> {typeLabel(a)}</td><td className="mono">{orNA(a.login_masked)}</td><td>{orNA(a.server)}</td><td className={a.connection === 'INACTIVE' ? 'dim' : 'bad'} data-connection={a.connection} title={heartbeatBasis(a)}>{a.connection === 'INACTIVE' ? INACTIVE_WORD : a.connection}</td><td className="dim">{heartbeatAt(a)}</td><td className="dim" title={a.snapshot_note}>{snapshotAt(a)}</td><td className="mono">{money(a.balance, a.currency)}</td><td className="mono">{money(a.equity, a.currency)}</td></tr>)}</tbody></table></>;
 }
 
 function TradesTab({ pollMs, signals, signalsErr, onSignal }: { pollMs: number; signals: SignalRef[]; signalsErr: string; onSignal: (id: string) => void }) {

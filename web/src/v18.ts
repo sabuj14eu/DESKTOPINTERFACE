@@ -45,7 +45,13 @@ export interface V18LatestFire { signal_id: string; tf: string; type: string; di
   journal: { module: string; method_version: string; result: string; finished: boolean; r_multiple: number | null; origin?: string | null; rule: string } | null }
 export interface V18LatestPopulation { population: string; engine: string; fixes: string[]; label: string; tradingview_twin: boolean; parity_proven: boolean;
   market: 'LIVE' | 'STALE' | 'UNKNOWN' | 'ERROR' | 'NOT_IN_THE_RECORDERS_LIST'; market_note: string; counts: Record<string, number>; fires: Record<string, V18LatestFire | null> }
-export interface V18Latest { as_of: string; symbol: string; wall: string; sends: string; live_rule: string; config_error?: string; populations: V18LatestPopulation[];
+/** WHY WAIT, BUY OR SELL (v18-explain-v1): the engine's own gate values on the last closed bar, in words. ok === null = NOT AVAILABLE. */
+export interface V18Gate { name: string; ok: boolean | null; detail: string }
+export interface V18WhySide { side: 'BUY' | 'SELL'; word: 'FIRED' | 'WAIT'; line: string; gates: V18Gate[]; missing?: string[]; state?: string; level?: number | null;
+  score?: { got: number | null; need: number; parts: { name: string; got: number; of: number; detail: string }[] } }
+export interface V18Why { state: 'OK' | 'NOT_AVAILABLE'; tf: string; note: string; engine?: string; through_bar_utc?: string | null; chart_bars?: string; symbol_allowed?: boolean;
+  method_version?: string; rule?: string; word?: string; lines?: string[]; smart_scalp?: Record<'BUY' | 'SELL', V18WhySide>; pullback?: Record<'BUY' | 'SELL', V18WhySide> }
+export interface V18Latest { as_of: string; symbol: string; wall: string; sends: string; live_rule: string; config_error?: string; populations: V18LatestPopulation[]; why?: V18Why;
   recorder: { state: 'RUNNING' | 'OFF' | 'NOT_CONFIGURED'; note: string; last_pass_at?: string | null; interval_s?: number | null; tfs?: string[] } }
 export const V1813 = 'v18.13';
 export const V18_TRUTH = [

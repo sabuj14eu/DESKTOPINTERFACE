@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ai, AIError, newThread, QUICK } from '../ai';
-import type { AIModel, AIModels, AIPlan, AIScorecard, AITurn, ChartState } from '../ai';
+import { ai, AIError, newThread, QUICK, withEvidence, type AIEvidenceAnswer } from '../ai';
+import type { AIModel, AIModels, AIPlan, AIScorecard, AITurn, ChartState, EvidenceForAI } from '../ai';
 import { fmtTs, px } from '../util';
 import SimpleTradeCard, { UNPROVEN, plainStatus, sideOf } from './SimpleTradeCard';
 
@@ -13,9 +13,11 @@ const load = (k: string) => { try { return localStorage.getItem(k) || ''; } catc
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 const msg = (e: unknown) => (e instanceof AIError || e instanceof Error ? e.message : String(e));
 
-interface Props { symbol: string; tf: string; decimals: number; chart: () => ChartState }
+/** evidence: the Terminal's Evidence Report for the instrument on screen, read when a question is sent (null = it could not be read) */
+interface Props { symbol: string; tf: string; decimals: number; chart: () => ChartState; evidence?: () => Promise<EvidenceForAI | null> }
+type Sent = { levels: number; chars: number; cut: number } | 'NOT_READ';
 
-export default function AIPanel({ symbol, tf, decimals, chart }: Props) {
+export default function AIPanel({ symbol, tf, decimals, chart, evidence }: Props) {
   const [view, setView] = useState<View>('chat');
   const [models, setModels] = useState<AIModels | null>(null);
   const [err, setErr] = useState('');
@@ -30,20 +32,21 @@ export default function AIPanel({ symbol, tf, decimals, chart }: Props) {
       </div>
       <div className="ai-rule">AI opinion — not a signal. It reads and explains; it never trades. Nothing here can place an order.</div>
       {err && <div className="note bad" data-testid="ai-error">{err}</div>}
-      {view === 'chat' && <Chat models={usable} all={models} symbol={symbol} tf={tf} decimals={decimals} chart={chart} onModels={() => setView('models')} />}
+      {view === 'chat' && <Chat models={usable} all={models} symbol={symbol} tf={tf} decimals={decimals} chart={chart} evidence={evidence} onModels={() => setView('models')} />}
       {view === 'models' && <Models data={models} onChange={refresh} />}
       {view === 'score' && <Score decimals={decimals} />}
     </div>
   );
 }
 
-function Chat({ models, all, symbol, tf, decimals, chart, onModels }: { models: AIModel[]; all: AIModels | null; symbol: string; tf: string; decimals: number; chart: () => ChartState; onModels: () => void }) {
+function Chat({ models, all, symbol, tf, decimals, chart, evidence, onModels }: { models: AIModel[]; all: AIModels | null; symbol: string; tf: string; decimals: number; chart: () => ChartState; evidence?: () => Promise<EvidenceForAI | null>; onModels: () => void }) {
   const [thread, setThread] = useState(() => load(THREAD_KEY) || newThread());
   const [modelId, setModelId] = useState<number>(() => Number(load(MODEL_KEY)) || 0);
   const [turns, setTurns] = useState<AITurn[]>([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [sent, setSent] = useState<Record<number, Sent>>({});      // what of the Evidence Report went with each question of this sitting
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { save(THREAD_KEY, thread); ai.history(thread).then((h) => setTurns(h.turns)).catch(() => setTurns([])); }, [thread]);
   useEffect(() => { if (models.length && !models.some((m) => m.id === modelId)) setModelId(models[0].id); }, [models, modelId]);
@@ -58,7 +61,11 @@ function Chat({ models, all, symbol, tf, decimals, chart, onModels }: { models: 
     if (!question || !modelId || busy) return;
     setBusy(true); setErr('');
     try {
-      const t = await ai.ask({ model_id: modelId, question, symbol, tf, thread_id: thread, chart: chart() });
+      // the Evidence Report goes with the question: its levels (SignalMesh reads those today) and its text (read from the platform build that says so)
+      const ev = evidence ? await evidence().catch(() => null) : null;
+      const w = withEvidence(chart(), ev);
+      const t = await ai.ask({ model_id: modelId, question, symbol, tf, thread_id: thread, chart: w.chart });
+      if (evidence) setSent((s) => ({ ...s, [t.id]: ev ? { levels: w.levelsAdded, chars: w.chars, cut: w.cut } : 'NOT_READ' }));
       setTurns((x) => [...x, t]); setQ('');
     } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
@@ -74,7 +81,7 @@ function Chat({ models, all, symbol, tf, decimals, chart, onModels }: { models: 
       </div>
       <div className="ai-turns" data-testid="ai-turns">
         {!turns.length && <div className="note dim">Ask about the chart on screen. It is read from SignalMesh's own closed candles, levels, bias and news — no picture needed.</div>}
-        {turns.map((t) => <Turn key={t.id} t={t} decimals={decimals} />)}
+        {turns.map((t) => <Turn key={t.id} t={t} decimals={decimals} sent={sent[t.id]} />)}
         {busy && <div className="note dim" data-testid="ai-busy">reading {symbol} {tf} and asking the model…</div>}
         <div ref={end} />
       </div>
@@ -89,7 +96,27 @@ function Chat({ models, all, symbol, tf, decimals, chart, onModels }: { models: 
   );
 }
 
-function Turn({ t, decimals }: { t: AITurn; decimals: number }) {
+/** What became of the Evidence Report that went with a question. Every word about the model is SignalMesh's own answer on the turn:
+ *  "read by the model" only when it says read; NOT read with its reason when it says so; and when it says nothing at all
+ *  (an older platform build) the text counts as NOT read. Never "the AI read the report" on the Terminal's own word. */
+function EvidenceLine({ e, sent }: { e?: AIEvidenceAnswer | null; sent?: Sent }) {
+  if (!e && !sent) return null;
+  const levels = sent && sent !== 'NOT_READ' ? <> {sent.levels} of its levels went with the question.{sent.cut ? <span className="warn"> The text was cut to fit: {sent.cut} line(s) left out, and the text says so.</span> : null}</> : null;
+  return (
+    <div className="dim" style={{ fontSize: 10.5 }} data-testid="ai-evidence" data-read={String(!!e?.read)} data-state={e?.state ?? ''}>
+      {e?.read
+        ? <>Evidence Report: read by the model{e.chars ? ` (${e.chars} characters${e.truncated ? `, cut from ${e.sent_chars ?? 'a longer text'}` : ''})` : ''}
+            {e.state === 'LIVE' ? <> · {e.age_min != null ? `${e.age_min} min old` : 'fresh'}</>
+              : e.state ? <span className="warn"> · given to the model as {e.state}{e.age_min != null ? ` (${e.age_min} min old)` : ''}{e.why ? ` — ${e.why}` : ''}</span> : null}.{levels}</>
+        : e
+          ? <>Evidence Report: <span className="warn">NOT read by the model</span> — {e.why || 'SignalMesh gave no reason'}.{levels}</>
+          : sent === 'NOT_READ'
+            ? <span className="warn">Evidence Report: NOT SENT — it could not be read for this question.</span>
+            : <>Evidence Report:{levels} Its text was sent too, but SignalMesh did not say whether a model read it (an older platform build) — <span className="warn">count the text as NOT read</span>.</>}
+    </div>);
+}
+
+function Turn({ t, decimals, sent }: { t: AITurn; decimals: number; sent?: Sent }) {
   return (
     <div className="ai-turn" data-testid="ai-turn">
       <div className="ai-q"><b>You</b> <span className="dim">{t.symbol} {t.tf} · {fmtTs(t.created_at)}</span><div>{t.question}</div></div>
@@ -97,8 +124,9 @@ function Turn({ t, decimals }: { t: AITurn; decimals: number }) {
         ? <div className="ai-a"><div className="ai-meta"><span className="tag">{t.label}</span> {t.model} · data as of {fmtTs(t.data_as_of)}
             {t.plan_allowed === false && <span className="warn"> · no plan possible: {t.plan_refused_because.join('; ')}</span>}</div>
             <div className="ai-text">{t.answer}</div>
+            <EvidenceLine e={t.terminal_evidence} sent={sent} />
             {t.plan && <PlanCard p={t.plan} decimals={decimals} />}</div>
-        : <div className="note bad">{t.status}: {t.error}</div>}
+        : <><div className="note bad">{t.status}: {t.error}</div><EvidenceLine e={t.terminal_evidence} sent={sent} /></>}
     </div>
   );
 }

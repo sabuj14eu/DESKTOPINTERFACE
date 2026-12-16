@@ -49,6 +49,15 @@ describe('Account Information tab', () => {
     const t = screen.getByTestId('offline-accounts').textContent!;
     expect(t).toContain("Reporter's last heartbeat"); expect(t).toContain('Balance / equity snapshot'); expect(t).toContain('OFFLINE'); expect(t).toContain('2026-11-28 09:00 UTC');
   });
+  it('an account taken out of use reads INACTIVE — out of use, never OFFLINE, and is not painted as a fault', () => {
+    const on = acct(); const idle = acct({ id: 'mt5-b', login_masked: '••••0001', connection: 'INACTIVE', last_heartbeat: '2026-09-15T21:42:00+00:00', snapshot_at: '2026-09-15T21:42:00+00:00',
+      connection_basis: 'SignalMesh marks this account INACTIVE: taken out of use by its owner. It is not an expected heartbeat and it is not OFFLINE.' });
+    tab(on, accounts([on], [idle]));
+    const cell = screen.getByTestId('offline-accounts').querySelector('[data-connection="INACTIVE"]') as HTMLElement;
+    expect(cell.textContent).toBe('INACTIVE — out of use'); expect(cell.className).toBe('dim'); expect(cell.title).toContain('not OFFLINE');
+    expect(screen.getByTestId('offline-accounts').textContent).not.toContain('OFFLINE');
+    expect(screen.getByTestId('offline-accounts').textContent).toContain('2026-09-15 21:42 UTC');       // its old balance carries its date
+  });
 });
 
 describe('status bar', () => {

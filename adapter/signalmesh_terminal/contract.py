@@ -419,7 +419,7 @@ class AccountView(BaseModel):
     login_masked: str | None = None
     currency: str | None = None
     leverage: float | None = None
-    connection: Literal["ONLINE", "OFFLINE", "UNKNOWN"] = "UNKNOWN"
+    connection: Literal["ONLINE", "OFFLINE", "UNKNOWN", "INACTIVE"] = "UNKNOWN"   # INACTIVE = SignalMesh's status: taken out of use by its owner — not a heartbeat word, never counted as one
     last_heartbeat: str | None = None
     last_update: str | None = None
     # account-snapshot-v1 — TWO times, never one word for both: `last_heartbeat` is when the reporter last

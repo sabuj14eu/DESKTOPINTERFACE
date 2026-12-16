@@ -6,7 +6,9 @@ export const envTone = (e: string) => (e === 'LIVE' ? 'live' : e === 'DEMO' ? 'd
 export const typeLabel = (a: AccountView) => (a.combined ? `${a.accounts_in_total} MT5 ACCOUNTS · COMBINED` : `${a.platform === 'CTRADER' ? 'cTrader' : 'MT5'} ${a.environment === 'UNKNOWN' ? '· TYPE UNKNOWN' : a.environment === 'LIVE' ? 'Live' : 'Demo'}`);
 // account-snapshot-v1 — two times, two labels. ONLINE is only "the reporter's heartbeat is inside SignalMesh's window".
 export const NOT_SENT = 'NOT SENT BY SIGNALMESH';
-export const heartbeatWord = (a: AccountView) => `REPORTER HEARTBEAT ${a.connection}`;
+/** An INACTIVE account was taken out of use by its owner (SignalMesh's own status). It is not an expected heartbeat and is never called OFFLINE. */
+export const INACTIVE_WORD = 'INACTIVE — out of use';
+export const heartbeatWord = (a: AccountView) => (a.connection === 'INACTIVE' ? `ACCOUNT ${INACTIVE_WORD}` : `REPORTER HEARTBEAT ${a.connection}`);
 export const heartbeatBasis = (a: AccountView) => a.connection_basis || "the reporter's last heartbeat against SignalMesh's own window — not a broker connection test";
 export const heartbeatAt = (a: AccountView) => (a.last_heartbeat ? fmtTs(a.last_heartbeat) : NOT_SENT);
 export const snapshotAt = (a: AccountView) => (a.snapshot_at ? fmtTs(a.snapshot_at) : NOT_SENT);
@@ -45,7 +47,8 @@ export default function AccountSelector({ data, error, selected, onSelect }: { d
             </div>
           </div>))}
         {!list.length && <div className="note">{error || 'No MT5 reporter heartbeat is inside SignalMesh\'s window right now.'}</div>}
-        {(data?.disconnected.length ?? 0) > 0 && <div className="note dim">{data!.disconnected.length} known account(s) without a reporter heartbeat in the window — listed under Account Information, not selectable.</div>}
+        {(() => { const d = data?.disconnected ?? []; const idle = d.filter((a) => a.connection === 'INACTIVE').length; const off = d.length - idle;
+          return d.length > 0 && <div className="note dim" data-testid="acct-not-selectable">{[off ? `${off} known account(s) without a reporter heartbeat in the window` : '', idle ? `${idle} account(s) INACTIVE (taken out of use by its owner)` : ''].filter(Boolean).join(' · ')} — listed under Account Information, not selectable.</div>; })()}
         <div className="menu-title">Supported account types</div>
         <div className="note">{(data?.supported_types ?? ['MT5 Demo', 'MT5 Live', 'cTrader Demo', 'cTrader Live']).map((t) => {
           // lit ONLY when a connected account's own broker row says it is that type

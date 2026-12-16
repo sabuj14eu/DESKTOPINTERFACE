@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import { fmtTs, usePoll } from '../util';
 
-// EVIDENCE REPORT (evidence-report-v1) — an adviser's twenty questions about one instrument, answered by the terminal from
+// EVIDENCE REPORT (evidence-report-v2) — an adviser's twenty questions about one instrument, answered by the terminal from
 // what its existing studies and SignalMesh already say. A read, display only: NOT a signal, not recorded, and nothing here
 // can be pressed except "copy". Every row carries its STATE: what closed bars already did is kept apart from what is only
 // possible, and a value nothing provides reads NO SOURCE — never a guess and never "neutral".
@@ -11,6 +11,9 @@ export interface ErSection { n: number; title: string; rows: ErRow[] }
 export interface EvidenceReport {
   symbol: string; rule: string; method_version: string; kind: string; as_of: string; decimals: number; sections: ErSection[];
   freshness: { state: string; age_min: number | null; note: string }; states: Record<string, string>; not_included: string[]; text: string;
+  /** v2: the same rows without source and note (what goes with an Ask AI question), the priced levels as name + price, and the v18 explanation passed on */
+  text_short?: string; levels?: { name: string; price: number }[];
+  v18_why?: { state: string; tf?: string; engine?: string; through_bar_utc?: string | null; note?: string; word?: string; lines?: string[] };
 }
 
 // the colour of a STATE says how sure the row is, never which way to trade
@@ -49,6 +52,14 @@ export function EvidenceReportView({ d }: { d: EvidenceReport }) {
               </tbody>
             </table>
           </div>))}
+        {d.v18_why && (
+          <div className="card" data-testid="er-v18-why" data-state={d.v18_why.state}>
+            <h4>v18 — why wait, buy or sell</h4>
+            <div className="dim" style={{ fontSize: 11, marginBottom: 4 }}>The Terminal&apos;s recalculated Pine{d.v18_why.state === 'OK' ? `, ${d.v18_why.tf} bar ${(d.v18_why.through_bar_utc ?? '').slice(11, 16)} UTC` : ''} — not TradingView&apos;s alert, not a SignalMesh decision. Words only; nothing is sent.</div>
+            {d.v18_why.state !== 'OK' && <div className="warn"><b>NOT AVAILABLE</b> — {d.v18_why.note || 'the explanation could not be read'}</div>}
+            {d.v18_why.state === 'OK' && d.v18_why.note && <div className="warn" style={{ fontSize: 11 }}>{d.v18_why.note}</div>}
+            {d.v18_why.state === 'OK' && (d.v18_why.lines ?? []).map((l) => <div key={l} style={{ fontSize: 11.5, margin: '2px 0' }}>{l}</div>)}
+          </div>)}
         <div className="note dim" data-testid="er-not-included">Not in this report: {d.not_included.join('; ')}.</div>
         <details className="card"><summary>The report as plain text</summary><pre className="er-text" data-testid="er-text">{d.text}</pre></details>
       </div>

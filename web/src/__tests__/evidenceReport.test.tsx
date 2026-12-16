@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { EvidenceReportView, type EvidenceReport } from '../components/EvidenceReportTab';
 
 afterEach(cleanup);
-// evidence-report-v1 on screen: every row shows how sure it is, where it comes from and when; the report can be copied as text;
+// evidence-report-v2 on screen: every row shows how sure it is, where it comes from and when; the report can be copied as text;
 // and the wall says it is not a signal. The rows themselves are made (and tested) in the adapter — nothing is worked out here.
 const rep: EvidenceReport = {
-  symbol: 'GOLD', rule: 'evidence-report-v1: …', method_version: 'evidence-report-v1', kind: 'TERMINAL READ', as_of: '2026-12-15T20:00:00+00:00', decimals: 2,
+  symbol: 'GOLD', rule: 'evidence-report-v2: …', method_version: 'evidence-report-v2', kind: 'TERMINAL READ', as_of: '2026-12-15T20:00:00+00:00', decimals: 2,
   freshness: { state: 'LIVE', age_min: 4, note: '' }, states: {}, not_included: ['a score', 'TP3'], text: 'EVIDENCE REPORT — GOLD — read …\n1. Market structure',
   sections: [
     { n: 2, title: 'Last confirmed BOS and CHoCH', rows: [
@@ -58,5 +58,18 @@ describe('Evidence report', () => {
     render(<EvidenceReportView d={rep} />);
     fireEvent.click(screen.getByTestId('er-copy'));
     await waitFor(() => expect(screen.getByTestId('er-copied').textContent).toContain('copy failed'));
+  });
+
+  it('passes the v18 explanation on in the adapter\'s own words, and says NOT AVAILABLE when there is none', () => {
+    const { unmount } = render(<EvidenceReportView d={{ ...rep, v18_why: { state: 'OK', tf: '15m', through_bar_utc: '2026-12-15T21:00:00+00:00', note: '',
+      lines: ['SMART SCALP SELL: WAIT — missing: score at least 6 (score 5 of 10)', 'PULLBACK BUY: WAIT — no level is armed'] } }} />);
+    const card = screen.getByTestId('er-v18-why');
+    expect(card.getAttribute('data-state')).toBe('OK');
+    expect(card.textContent).toContain('15m bar 21:00 UTC');
+    expect(card.textContent).toContain('SMART SCALP SELL: WAIT — missing: score at least 6 (score 5 of 10)');
+    expect(card.textContent).toContain('not TradingView');
+    unmount();
+    render(<EvidenceReportView d={{ ...rep, v18_why: { state: 'NOT_AVAILABLE', note: 'the v18 calculation could not read its bars' } }} />);
+    expect(screen.getByTestId('er-v18-why').textContent).toContain('NOT AVAILABLE — the v18 calculation could not read its bars');
   });
 });

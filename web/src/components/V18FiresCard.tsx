@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { V18Latest, V18LatestFire, V18LatestPopulation } from '../v18';
+import type { V18Latest, V18LatestFire, V18LatestPopulation, V18Why, V18WhySide } from '../v18';
 import { px } from '../util';
 import SimpleTradeCard, { TOO_OLD, UNPROVEN, lifeOfStatus, sideOf, type PriceNow, type TradeLife } from './SimpleTradeCard';
 
@@ -75,6 +75,39 @@ function Block({ b, dec, recorderOff, now, short }: { b: V18LatestPopulation; de
     </div>);
 }
 
+/** WHY WAIT, BUY OR SELL (15 Dec 2026, Shyam: "add a clear explanation of why every signal is WAIT, BUY or SELL").
+ *  Every word and number is the adapter's (v18-explain-v1): the engine's own gate values on the last closed bar. Nothing is decided here. */
+export function V18WhyBlock({ w }: { w: V18Why }) {
+  if (w.state !== 'OK' || !w.smart_scalp || !w.pullback) {
+    return <div className="lane" data-testid="v18-why" data-state={w.state}><div className="lane-head"><b>Why wait, buy or sell</b></div>
+      <div className="warn" style={{ fontSize: 10.5 }}><b>NOT AVAILABLE</b> — {w.note || 'the explanation could not be calculated'}</div></div>;
+  }
+  const rows: [string, V18WhySide][] = [['SMART SCALP', w.smart_scalp.BUY], ['SMART SCALP', w.smart_scalp.SELL], ['PULLBACK', w.pullback.BUY], ['PULLBACK', w.pullback.SELL]];
+  const mark = (ok: boolean | null) => (ok === true ? '✔' : ok === false ? '✘' : '?');
+  return (
+    <div className="lane" data-testid="v18-why" data-state="OK" data-word={w.word}>
+      <div className="lane-head"><b>Why wait, buy or sell</b><span style={{ flex: 1 }} />
+        <span className="dim" data-testid="v18-why-bar">{w.tf} bar {w.through_bar_utc ? w.through_bar_utc.slice(11, 16) + ' UTC' : 'time not stated'} · {w.engine}</span></div>
+      {w.note && <div className="warn" style={{ fontSize: 10.5 }} data-testid="v18-why-note">{w.note}</div>}
+      {rows.map(([kind, x]) => {
+        const key = `${kind === 'PULLBACK' ? 'pb' : 'ss'}-${x.side}`;
+        const failed = x.gates.filter((g) => g.ok === false);
+        return (
+          <details key={key} data-testid={`v18-why-${key}`} data-word={x.word} style={{ fontSize: 11, margin: '2px 0' }}>
+            <summary><b>{kind} {x.side === 'BUY' ? '▲ BUY' : '▼ SELL'}</b> · <b className={x.word === 'FIRED' ? 'good' : 'warn'}>{x.word}</b>
+              {x.score && <> · score {x.score.got ?? 'NOT AVAILABLE'} of {x.score.need} needed</>}
+              {kind === 'PULLBACK' && x.state && <> · {x.state.toLowerCase()}</>}
+              {x.word !== 'FIRED' && failed.length > 0 && <span className="dim"> · missing: {failed.map((g) => g.name).join(' · ')}</span>}</summary>
+            <div className="dim" style={{ fontSize: 10.5, margin: '2px 0 2px 10px' }}>
+              {x.gates.map((g) => <div key={g.name} data-ok={String(g.ok)}>{mark(g.ok)} {g.name}{g.ok === null ? ' — NOT AVAILABLE' : ''}{g.detail ? ` — ${g.detail}` : ''}</div>)}
+              {x.score && <div style={{ marginTop: 2 }}>score parts: {x.score.parts.map((p) => `${p.name} ${p.got}/${p.of}${p.detail ? ` (${p.detail})` : ''}`).join(' · ')}</div>}
+            </div>
+          </details>);
+      })}
+      <div className="dim" style={{ fontSize: 10 }}>The engine's own values on that closed bar, in words. It adds no rule and sends nothing; press a line for every gate.</div>
+    </div>);
+}
+
 export default function V18FiresCard({ symbol, decimals, now, short }: { symbol: string; decimals: number; now?: PriceNow | null; short?: boolean }) {
   const [d, setD] = useState<V18Latest | null>(null);
   const [err, setErr] = useState('');
@@ -98,6 +131,7 @@ export default function V18FiresCard({ symbol, decimals, now, short }: { symbol:
       {ok && ok.recorder.state === 'RUNNING' && <div className="dim" style={{ fontSize: 10 }} data-testid="v18-card-state">recorder running · last pass {ok.recorder.last_pass_at ? ok.recorder.last_pass_at.slice(11, 19) + ' UTC' : 'not yet'} · the chart's v18 indicator does not have to be on</div>}
       {ok && ok.config_error && <div className="bad" style={{ fontSize: 10.5 }}>{ok.config_error}</div>}
       {ok && ok.populations.map((b) => <Block key={b.population} b={b} dec={decimals} recorderOff={!!off} now={now} short={short} />)}
+      {ok && ok.why && <V18WhyBlock w={ok.why} />}
       <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>Information only. Not the SignalMesh plan above, not a broker order; no button acts on it.</div>
     </div>);
 }

@@ -5,6 +5,67 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.36.0 — 2026-12-15
+
+Why v18 says WAIT, BUY or SELL, in words; the Evidence Report goes with every Ask AI question; two wrong lines corrected.
+Shyam, 15 Dec: "All problem you have permission to fix", "Most importent this all information Ask AI can read", "Add a
+clear explanation of why every signal is WAIT, BUY or SELL". Display only: no rule of v18.12 or v18.13 is changed, nothing
+new is recorded and nothing is sent.
+
+### Fixed bugs
+- **The Evidence Report said "current spread NO SOURCE" without asking the live bridge.** False whenever the bridge sends a
+  bid and an ask. It now reads the bridge's quote: `ask − bid` with both prices, state AS SENT, or NOT AVAILABLE with the
+  bridge's own state. A stale quote is not a current spread. (`evidence-report-v2`.)
+- **An account taken out of use was shown as OFFLINE.** SignalMesh's `status` on an account row is active / inactive /
+  error — whether its owner keeps it in use, not a heartbeat (platform notes, 16 Dec). An INACTIVE row now reads
+  "INACTIVE — out of use": it is left out of the Readiness heartbeat count and is never called OFFLINE; its old balance
+  carries the date of its last heartbeat. Where the v18 account is the inactive one, "V18 account connectivity" reads
+  NOT AVAILABLE — not OK and not OFFLINE — because an account that reports under another SignalMesh user cannot be seen
+  from this route. A heartbeat that does arrive wins. An account in use without a heartbeat is OFFLINE as before.
+  The `status` word is also no longer turned into ONLINE / OFFLINE on a row without a heartbeat field (never seen on screen).
+- **Chart Read's engine row always said "regime unknown".** It read a key SignalMesh does not send. It now reads the
+  plan's own word, where the Decision panel reads it; with no word sent it still says unknown.
+
+### Changes
+- **"Why wait, buy or sell"** in the v18 card and on the Evidence Report (`v18-explain-v1`, `v18/explain.py`,
+  `why` on `GET /api/terminal/v18/latest`). For the last closed 15m bar and for each of SMART SCALP buy / sell and
+  PULLBACK buy / sell: FIRED or WAIT, the score part by part against the number needed, and every gate of the alert with
+  its numbers — session, dominance, R:R, grade, zone touched, **not chasing** (how far price is from the recent low or
+  high, in ATR, against the limit), entry trigger, cooldown, whitelist, DXY shock, news. A WAIT names the gates that
+  failed. A value the engine did not hold reads NOT AVAILABLE and is never counted as passed. A test replays bars and
+  holds the explanation equal to the engine's own fires.
+- **Ask AI gets the Evidence Report with every question.** Its priced levels (key levels, nearest order blocks and gaps,
+  equilibrium — at most 40, the chart's own levels first, each named "report: …") go as levels. Its text goes as
+  `chart.terminal_evidence`, which SignalMesh reads from platform 5.282. The line under each answer prints SignalMesh's
+  own word: "read by the model" only when it says so, "NOT read" with its reason when it says so, and the report's age
+  (LIVE / STALE) as the platform judged it. A text too long for SignalMesh is cut by whole lines, keeps its closing
+  block, and says in the text itself that it was cut.
+- **The nominal 10-year yield on the Evidence Report**: the platform's official daily value with its date and freshness,
+  its 4-week change, and **its direction by the rule v18 uses for its yield term** (`yield-trend-v1`: newest value against
+  EMA 10 against EMA 20) worked on the official daily history (platform 5.282, `GET /api/v1/macro/yield-history`).
+  Published values only — a weekend or a holiday is not filled in; under 40 values it reads NOT AVAILABLE; a stale series
+  has no direction. One request at most every six hours, and only when a report is read. **v18 does not read it.**
+- **Macro readings, platform 5.281:** under US10Y a small line "note price UST10Y" with its bars state and the platform's
+  reason — the 10-year NOTE's price, which moves opposite to the yield: no arrow, no trend, never shown as the yield.
+  US10Y's own bars now read NONE with the platform's reason on the line.
+- **A note price can never be read as the yield:** if the v18 yield name is ever pointed at UST10Y the loader refuses it
+  and the yield term reads N/A.
+- **A study of the v18 fires by condition** (`v18-fire-study-v1`, `GET /api/terminal/v18/study`): PULLBACK and SMART SCALP,
+  v18.12 and v18.13, LIVE and BACKFILL apart, cut by side, with or against the trend, higher-timeframe alignment, session,
+  zone, RSI, DXY, grade, score and instrument — with n in every cell, LUCK under 20, CANNOT SEPARATE where a cell is too
+  small, and v18.12 against v18.13 on the identical symbol, timeframe, bar and direction. It names no winner.
+
+### Outstanding issues
+- **A real model reading the report is not witnessed.** The platform witnessed its reader on the box, but no enabled model
+  with a stored key existed there (15 Dec 23:56 UTC), so every answer so far says "NOT read".
+- **The 10-year yield inside v18 still reads N/A.** The US10Y instrument is retired on SignalMesh, so the Terminal's v18
+  has no yield bars (TradingView's Pine has its own). The official daily history now exists and its direction is on the
+  Evidence Report, but v18 does not read it: an official value is a day behind and is not TradingView's series, so feeding
+  it into the engine is a NEW engine variant recorded beside the old ones — it needs Shyam's word.
+- The age of the live bid / ask is not known: the bridge sends no tick time. The report says so.
+- The fire study records no volume condition (the alert does not carry one): it reads NOT RECORDED.
+- Not seen against the real feed yet; built and tested on test data.
+
 ## 2.35.0 — 2026-12-15
 
 The adviser's twenty questions for gold and silver, on one tab. Shyam, 15 Dec: "terminal side need to update below

@@ -51,6 +51,25 @@ describe('the macro readings', () => {
     const d = within(part('DXY', 'bias')).getByTestId('macro-disagree');
     expect(d.textContent).toContain('DISAGREE'); expect(d.className).toContain('warn');
   });
+  it('the note price is its own small line under US10Y: named a price, never the yield, no arrow, printed as it comes', () => {
+    const rows = (raw.rows as unknown as MacroRow[]).map((r) => (r.symbol !== 'US10Y' ? r : { ...r,
+      own_bars: { ...r.own_bars, state: 'NONE', newest_bar: null, age_min: null, why: 'no yield bars are stored: the old bars of this name were a note price' },
+      note_price: { symbol: 'UST10Y', meaning: 'the 10-year NOTE price; it moves opposite to the yield', bars: { tf: '15m', state: 'NONE', newest_bar: null, age_min: null, limit_min: 45, source: null, why: 'the reporter has not pushed it yet' } } }));
+    const { rerender } = render(<MacroReadingsView data={data(rows)} error="" />);
+    const line = screen.getByTestId('macro-US10Y-note-price');
+    expect(line.textContent).toContain('note price UST10Y');
+    expect(line.textContent).toContain('moves opposite to the yield');
+    expect(line.textContent).toContain('15m bars NONE · the reporter has not pushed it yet');
+    expect(line.textContent).not.toMatch(/[↑↓▲▼]|rising|falling|bullish|bearish/i);
+    expect(line.querySelector('.good, .bad, .up, .down')).toBeNull();
+    expect(screen.getByTestId('macro-US10Y').textContent).not.toContain('UST10Y');       // not folded into the yield's own line
+    expect(part('US10Y', 'bars').textContent).toContain('NONE · no yield bars are stored');   // the why of NONE is on the line
+    expect(screen.queryByTestId('macro-DXY-note-price')).toBeNull();
+    const live = rows.map((r) => (r.symbol !== 'US10Y' ? r : { ...r, note_price: { ...r.note_price!, bars: { ...r.note_price!.bars, state: 'LIVE', age_min: 4, newest_bar: '2026-12-15T23:45:00+00:00', why: '' } } }));
+    rerender(<MacroReadingsView data={data(live)} error="" />);
+    expect(screen.getByTestId('macro-US10Y-note-price').getAttribute('data-state')).toBe('LIVE');
+    expect(screen.getByTestId('macro-US10Y-note-price').textContent).not.toMatch(/\d{3}\.\d/);   // the line prints no price of its own making
+  });
   it('no answer is said, and the last rows are not kept', () => {
     const { rerender } = render(<MacroReadingsView data={data()} error="HTTP 502" fallback={<span>DXY neutral · LIVE</span>} />);
     expect(screen.getByTestId('macro-readings').textContent).toContain(MACRO_NO_ANSWER);
