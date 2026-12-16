@@ -45,6 +45,17 @@ ok(JSON.stringify(legend) === JSON.stringify([['entry', 'rgb(241, 245, 249)'], [
 await p.click('[data-testid=st-method-panel] button'); await p.click('[data-testid=chart-indicators]');
 const menuText = await p.locator('[data-testid=indicator-menu]').innerText();
 ok(!/themselves are context only|study plans \(hypothetical\)|valid only:/.test(menuText), 'the indicators list carries no paragraph of the pattern studies: it is in the method window');
+// 16 Dec 2026 — the list is longer than the window. Its box ran past the bottom edge, so its last entries (the US index study) could not be reached.
+const fit = async () => p.$eval('[data-testid=indicator-menu]', (el) => { const r = el.getBoundingClientRect(); const us = el.querySelector('[data-testid=ind-st-s-index]'); const h = el.querySelector('[data-testid=menu-us-indices]'); const smc = [...el.querySelectorAll('.menu-title')].find((x) => x.textContent === 'Smart Money'); return { bottom: r.bottom, win: window.innerHeight, one: el.querySelectorAll('[data-testid=ind-st-s-index]').length, after: !!(h && smc && (smc.compareDocumentPosition(h) & 4)) && !!(us && h && (h.compareDocumentPosition(us) & 4)), head: h?.textContent || '' }; });
+const fit1 = await fit();
+ok(fit1.bottom <= fit1.win, `the whole indicators list is inside the window (its end ${Math.round(fit1.bottom)} of ${fit1.win}) and scrolls inside itself`);
+ok(fit1.one === 1 && fit1.after && /US100 · US30 · US500/.test(fit1.head), `the US index study has its own heading right after Smart Money, once (${JSON.stringify(fit1)})`);
+await p.keyboard.press('Escape'); await p.setViewportSize({ width: 1600, height: 700 }); await p.click('[data-testid=chart-indicators]'); await p.waitForSelector('[data-testid=indicator-menu]');
+const fit2 = await fit();
+ok(fit2.bottom <= fit2.win, `…and on a low window too (its end ${Math.round(fit2.bottom)} of ${fit2.win})`);
+await p.$eval('[data-testid=ind-st-s-index]', (el) => el.scrollIntoView({ block: 'nearest' }));
+ok(await p.$eval('[data-testid=ind-st-s-index]', (el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), 'on that low window the US index study can be scrolled to and is on screen');
+await p.keyboard.press('Escape'); await p.setViewportSize({ width: 1600, height: 950 }); await p.click('[data-testid=chart-indicators]'); await p.waitForSelector('[data-testid=indicator-menu]');
 const menu = await p.$$eval('[data-testid=indicator-menu] label', (els) => els.map((e) => [e.querySelector('input')?.getAttribute('data-testid'), e.querySelector('span') ? getComputedStyle(e.querySelector('span')).color : '', e.textContent]));
 await p.check('[data-testid=st-finished]');     // this run checks the colours of the FULL picture; valid-only (the default) is checked in workspace.mjs
 for (const id of ids) await p.check(`[data-testid=ind-${id}]`);

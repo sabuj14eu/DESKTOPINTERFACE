@@ -66,6 +66,10 @@ describe('all thirteen pattern studies draw from the adapter\'s payload', () => 
       const t = labels(name, id);
       for (const part of ['SL', 'TP1', 'TP2', 'hypothetical']) expect(t, `${id} ${part}`).toContain(part);
     }
+    // 16 Dec 2026 — the index study says, for each New York session, what happened or what was missing (a bare "no call" explained nothing)
+    const days = render(<PatternReport data={scenarios.us_index_open.payload} on={all} symbol="US100" tf="15m" />).container.querySelector('[data-testid=st-s-index-days]')?.textContent ?? '';
+    expect(days).toContain('CALL BUY'); expect(days).toContain('not readable');
+    expect(render(<PatternReport data={scenarios.market_1h.payload} on={all} symbol="TEST" tf="1h" />).container.querySelector('[data-testid=st-s-index-days]')).toBeNull();
     expect(labels('market_1h', 'st-swing')).toMatch(/Swing|entry/);
     expect(labels('zigzag_leg', 'st-elliott')).toContain('Elliott');
     expect(labels('zigzag_leg', 'st-fib')).toContain('FIB 1.618');

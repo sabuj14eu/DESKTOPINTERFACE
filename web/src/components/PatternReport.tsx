@@ -187,6 +187,7 @@ export default function PatternReport({ data, on, symbol, tf, now }: { data: Pat
       {(Object.entries(STRATEGY_OF) as [PatternId, string][]).filter(([pid]) => on(pid)).map(([pid, sid]) => { const sd = d.strategies?.[sid]; return sd ? <div key={pid} data-testid={`${pid}-report`}>
         <h5>{sd.title.toUpperCase()} <span className="dim">· {sd.method_version} · {sd.rule}</span></h5>
         <div className="dim">differs from the text: {sd.deviations} · {sd.indicators}</div>
+        {sd.days?.length ? <div className="dim" data-testid={`${pid}-days`}>each New York session, from the stored bars only: {sd.days.map((x) => <div key={x.day} className="mono">{x.day.slice(5)} · {x.result}</div>)}</div> : null}
         {sd.state !== 'OK' ? <div className="dim" data-testid={`${pid}-state`}>{sd.state} — {sd.note}</div> : <>
           {(() => { const x = newest(sd.plans); return x ? <SimpleTradeCard testid={`stc-${pid}`} title={`${sd.title} · made ${ts(x.made_bar)}`} side={sideOf(x.side)} entry={[x.zone_low, x.zone_high]} stop={x.sl} targets={[x.tp1, x.tp2]} dec={dec} now={now}
             life={staleLife(fresh, lifeOfStatus(x.status, x.done))} unproven={x.recordable === false ? `${UNPROVEN} This one is not recorded, so it will never be tested.` : unproven(d, sd.module)} /> : null; })()}

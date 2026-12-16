@@ -414,29 +414,43 @@ def _idx_peer(pb: list[dict], t0: int, t: int, s: int) -> str:
     return "AGREE" if (c > hi if s > 0 else c < lo) else "AGAINST" if (c < lo if s > 0 else c > hi) else "INSIDE"
 
 
-def us_index_open(b: list[dict], step: int, ctx: dict) -> list[dict]:
+def us_index_open(b: list[dict], step: int, ctx: dict, why: dict | None = None) -> list[dict]:
+    """`why`, when given, is filled with one sentence per New York session (ISO date -> what happened and what was missing).
+    It is a reading of the same pass and changes no call."""
     h1, daily, peers = ctx.get("1h") or [], ctx.get("1d") or [], ctx.get("peers") or {}
     if step != 900 or len(b) < MIN_BARS or len(peers) < 2:
         return []
     a = atr(b)
     at = {k["t"]: i for i, k in enumerate(b)}
+    hm = lambda t: datetime.fromtimestamp(t + 900, timezone.utc).strftime("%H:%M UTC")      # noqa: E731 — a bar is named by its close
     out = []
     for day in sorted({datetime.fromtimestamp(k["t"], NY).date() for k in b}):
         t0 = _ny_open(day)
         i0 = at.get(t0)
-        if day.weekday() > 4 or i0 is None or at.get(t0 + 900) != i0 + 1:
+        if day.weekday() > 4:
+            continue
+
+        def say(text: str, day=day) -> None:
+            if why is not None:
+                why[day.isoformat()] = text
+        if i0 is None or at.get(t0 + 900) != i0 + 1:
+            if b[0]["t"] <= t0 <= b[-1]["t"] - 900:
+                say("the two opening bars (09:30 and 09:45 New York) are not both stored — nothing is guessed")
             continue                                        # the two opening bars are not both stored: nothing is guessed
         hi, lo = max(b[i0]["h"], b[i0 + 1]["h"]), min(b[i0]["l"], b[i0 + 1]["l"])
         h = _closed_before(h1, t0 + IDX_RANGE_S, 3600)[-IDX_H1_BARS:]
         d = _closed_before(daily, t0, 86400)
         if len(h) < IDX_H1_BARS or not d or hi <= lo:
+            say(f"not readable: {len(h)} closed 1h bars before 10:00 New York (needs {IDX_H1_BARS}) and {len(d)} closed daily bars (needs 1)")
             continue
         trend, pdh, pdl = _idx_trend(h), d[-1]["h"], d[-1]["l"]
         first = brk = None                                  # the side of the first close outside the range · the breakout bar
         s = 0
+        reason = "no 15m bar closed outside the 09:30-10:00 range"
         for i in range(i0 + 2, len(b)):
             k = b[i]
             if k["t"] != b[i - 1]["t"] + 900 or k["t"] + 900 > t0 + IDX_RANGE_S + IDX_CALL_S or not a[i]:
+                reason += " — a 15m bar is missing after that" if k["t"] != b[i - 1]["t"] + 900 else " by 12:30 New York"
                 break                                       # a missing bar, or past 12:30 New York
             side = 1 if k["c"] > hi else -1 if k["c"] < lo else 0
             if brk is None:
@@ -444,29 +458,39 @@ def us_index_open(b: list[dict], step: int, ctx: dict) -> list[dict]:
                     continue
                 if first is None:
                     first = side
+                    reason = f"closed {'above' if side > 0 else 'below'} the range at {hm(k['t'])}, but no bar closed out strongly ({IDX_BREAK_ATR:g} ATR beyond it, body half the bar)"
                 if side != first:
+                    reason = "closed outside BOTH sides of the range: no direction"
                     break                                   # closed outside both sides: no direction today
                 edge = hi if side > 0 else lo
                 body = abs(k["c"] - k["o"]) / (k["h"] - k["l"]) if k["h"] > k["l"] else 0.0
                 if (k["c"] - edge) * side >= IDX_BREAK_ATR * a[i] and body >= IDX_BODY and (k["c"] - k["o"]) * side > 0:
                     if trend != ("UP" if side > 0 else "DOWN"):
+                        reason = f"broke {'up' if side > 0 else 'down'} at {hm(k['t'])}, but the 1h trend was {trend or 'not clear (swings and the 50-bar mean disagree)'}"
                         break                               # against (or without) the 1h trend
                     brk, s = i, side
                     brk_detail = {"breakout_bar": k["t"], "break_atr": round((k["c"] - edge) * side / a[i], 3), "break_body": round(body, 3)}
+                    reason = f"broke {'up' if s > 0 else 'down'} at {hm(k['t'])} with the 1h trend; no bar came back to the range edge and held"
                 continue
             edge, far = (hi, lo) if s > 0 else (lo, hi)
             if side != s:
+                reason = f"broke {'up' if s > 0 else 'down'} at {hm(b[brk]['t'])}, then closed back inside the range at {hm(k['t'])}: the breakout failed"
                 break                                       # closed back inside (or through) the range: the breakout failed
             came_back = ((k["l"] if s > 0 else k["h"]) - edge) * s <= IDX_RETEST_ATR * a[i]
             if not came_back or (k["c"] - k["o"]) * s <= 0 or (k["c"] - edge) * s > IDX_CHASE_ATR * a[i]:
                 continue
             seen = {p: _idx_peer(pb, t0, k["t"], s) for p, pb in peers.items()}
+            told = ", ".join(f"{p} {v}" for p, v in seen.items())
+            held = f"broke {'up' if s > 0 else 'down'} and the retest held at {hm(k['t'])}"
             if "AGAINST" in seen.values():
+                reason = f"{held}, but another index had closed beyond the other side of its own range ({told})"
                 break                                       # another index broke the other way: no call on this one
             if "UNKNOWN" in seen.values():
+                reason = f"{held}, but another index's bar was not stored ({told}) — unknown is not agreement"
                 continue                                    # that index's bar is not stored (yet): unknown is not agreement
             agree = 1 + sum(1 for v in seen.values() if v == "AGREE")
             if agree < 2:
+                reason = f"{held}, but no other index had closed beyond its own range ({told})"
                 continue
             c = k["c"]
             sl = far - s * IDX_SL_ATR * a[i]
@@ -474,6 +498,7 @@ def us_index_open(b: list[dict], step: int, ctx: dict) -> list[dict]:
             pd_level = pdh if s > 0 else pdl
             ahead = (pd_level - c) * s
             if 0 < ahead < risk:
+                reason = f"{held} with {agree} of 3 agreeing, but yesterday's {'high' if s > 0 else 'low'} lay before 1R: not enough room"
                 continue                                    # yesterday's high / low lies before 1R: not enough room
             tp1 = c + s * risk
             tp2 = pd_level if IDX_TP2_R[0] * risk <= ahead <= IDX_TP2_R[2] * risk else c + s * IDX_TP2_R[1] * risk
@@ -483,11 +508,15 @@ def us_index_open(b: list[dict], step: int, ctx: dict) -> list[dict]:
                       {"range_high": hi, "range_low": lo, **brk_detail, "retest_bars_after_break": i - brk, "agree": agree, "peers": seen, "trend_1h": trend,
                        "prev_day_high": pdh, "prev_day_low": pdl, "risk": risk, "range_atr": round((hi - lo) / a[i], 3), "tp2_is": "previous day" if tp2 == pd_level else "2R"},
                       True, mode="at_close")
+            reason = f"CALL {word} at {hm(k['t'])}, {agree} of 3 indices agree" if _ok(x) else f"{held}, but the levels were not in order"
             if _ok(x):
                 out.append(x)
             break                                           # at most one call per index per day
+        else:
+            if b[-1]["t"] + 900 < t0 + IDX_RANGE_S + IDX_CALL_S:
+                reason = "so far: " + reason                 # the loaded bars end before 12:30 New York: the session is still open
+        say(reason)
     return out
-
 
 # ------------------------------------------------------------------ registry, chart payload, journal modules
 STUDIES = {
@@ -518,7 +547,7 @@ STUDIES = {
                              "the block is not required to be untouched between its candle and the break; score-v1 keeps the zone open for the whole horizon"},
     # Asked by Shyam, 16 Dec 2026: a separate study for the three US indices only, with a Telegram message. Not Smart Money and not a part of it.
     "us-index-open": {"version": "us-index-open-v1", "fn": us_index_open, "tfs": ("15m",), "ctx": ("1h", "1d"), "title": "US index open (range break, retest)",
-                      "symbols": IDX_SYMBOLS, "peers": "15m",
+                      "symbols": IDX_SYMBOLS, "peers": "15m", "explains": True,
                       "rule": "US100, US30 and US500 only, closed 15m bars. Opening range = 09:30-10:00 New York (US summer / winter time followed). 1h trend, read at 10:00 from "
                               f"{IDX_H1_BARS} closed 1h bars: the last two swing highs AND lows both rise and the close is above the mean of {IDX_H1_MEAN} closes (BUY side; mirror for SELL) — "
                               f"otherwise no call. Breakout = a bar CLOSES outside the range by {IDX_BREAK_ATR:g} ATR(14) with a body of {IDX_BODY:.0%} of the bar, on the side of the "
@@ -590,7 +619,11 @@ def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int 
     if missing:
         return {**base, "state": "NOT_AVAILABLE", "note": f"needs the stored {', '.join(missing)} bars of {symbol}", "plans": []}
     rows = []
-    for x in s["fn"](b, step, ctx)[-keep:]:
+    why: dict | None = {} if s.get("explains") else None       # a study that can say, session by session, what was missing
+    found = s["fn"](b, step, ctx, why) if why is not None else s["fn"](b, step, ctx)
+    if why is not None:
+        base["days"] = [{"day": d, "result": r} for d, r in sorted(why.items())[-5:]]
+    for x in found[-keep:]:
         names: list[str] = []
         if tf in TF_SECONDS:
             try:
@@ -599,7 +632,10 @@ def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int 
                 continue
         rows.append({k: v for k, v in x.items() if k != "detail"} | {"status": _status(names), "done": any(n in ("TP2", "SL", "EXPIRED", "INVALIDATED") for n in names),
                                                                     "expires_time": x["made_bar"] + x["horizon_bars"] * step})
-    return {**base, "state": "OK" if rows else "NONE", "note": "" if rows else _why_none(sid, b, step), "plans": rows}
+    none = _why_none(sid, b, step)
+    if why:                                                  # the last sessions in words: what happened and what was missing
+        none = "no call in the loaded bars — " + " · ".join(f"{d[5:]}: {r}" for d, r in sorted(why.items())[-3:])
+    return {**base, "state": "OK" if rows else "NONE", "note": "" if rows else none, "plans": rows}
 
 
 class StrategyModule:

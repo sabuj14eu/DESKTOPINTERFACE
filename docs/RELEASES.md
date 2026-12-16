@@ -5,6 +5,42 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.37.1 — 2026-12-16
+
+Three faults of 2.37.0, found on the box the same evening. No rule is changed: `us-index-open-v1` makes exactly the calls
+it made before.
+
+### Fixed bugs
+- **The update of 2.37.0 reported "acceptance: 1 FAIL".** The product was not at fault: the acceptance check that names the
+  modules the journal may record (`scripts/verify_parity.py`) kept its own list, and the new `us-index-open` was not in
+  it. The same list is held in three more places (one more in that file, two in `web/e2e/workspace.mjs`); all four now
+  name it. Why no test caught it: those box-side checks are not part of `scripts/check.sh`. A test now reads the four
+  lists and fails when a strategy module is missing from any of them. A dry run of the whole box acceptance already
+  existed (`scripts/dryrun.sh`) and reproduces this exact FAIL; it was not run before 2.37.0. It is now a step of
+  `scripts/check.sh`, so it cannot be left out again.
+- **"I did not see usa indicator on indicator list" (Shyam).** The entry was there, as the last line of the long
+  "Pattern studies" list — and the list's box ran past the bottom of the window, so its end could not be seen. The
+  indicators list now ends inside the window whatever its height and scrolls inside itself, and the study has its own
+  heading, "US indices — US100 · US30 · US500", right after Smart Money. Checked in a browser at two window heights.
+
+### Changes
+- **The US index study says why.** On the box it answered "NONE · no call in the loaded bars" for all three indices, which
+  explains nothing. It now gives one sentence for each New York session in the loaded bars: the two opening bars not
+  stored; too few 1h or daily bars; no close outside the range; a close outside that was not strong; the 1h trend not
+  with the breakout; no retest that held; a close back inside; another index on the other side, inside its range, or
+  not stored (unknown is not agreement); not enough room before yesterday's extreme — or the call. The last five
+  sessions are listed under the chart and the last three are in the study's note. A sentence is written from the same
+  stored bars the rule reads; nothing is estimated.
+
+### Outstanding issues
+- No call of `us-index-open-v1` has been recorded yet and no Telegram message of it has been delivered; whether that is
+  the rule being strict or something missing in the stored bars is exactly what the new sentences will show on the box.
+- Ask AI: the model is stored, and the provider answers HTTP 401 — it refuses the stored key. That is settled between
+  SignalMesh and the provider; the Terminal never sees the key. A real model reading the Evidence Report is still not
+  witnessed.
+- GitHub's check on the merge commit of 2.37.0 is red at "docker image builds" only (Docker Hub refused GitHub's runner,
+  429); every test in that run passed and the box built the image itself.
+
 ## 2.37.0 — 2026-12-16
 
 A separate study for the three US indices, with its own Telegram message. Shyam, 16 Dec: "can you make seperate best

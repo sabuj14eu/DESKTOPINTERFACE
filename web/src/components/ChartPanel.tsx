@@ -12,7 +12,7 @@ import PatternReport, { PatternMethod } from './PatternReport';
 import { priceNowOf } from './SimpleTradeCard';
 import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
-import { FINISHED_LABEL, NO_COUNTS, PATTERN_STUDIES, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
+import { FINISHED_LABEL, NO_COUNTS, PATTERN_STUDIES, US_INDEX_ID, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
 import V18Panels from './V18Panels';
 import EventMarks, { EventControls, useCalendar } from './EventMarks';
 import { GAP_ID, GAP_NOTE, GAP_STUDY, GapReport, buildGapShapes, type GapHistory } from '../gapStudy';
@@ -571,7 +571,8 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
         <EventControls opts={opts} onOpts={onOpts} cal={evCal.data} error={evCal.error} symbol={symbol} />
         <span className="tool-group menu-host">
           <button className={nOn ? 'on' : ''} onClick={() => setMenu((v) => !v)} data-testid="chart-indicators" title="indicators and forecasting studies — all display only, all off by default">ƒ indicators{nOn ? ` (${nOn})` : ''}</button>
-          {menu && <div className="menu ind-menu" onMouseLeave={() => setMenu(false)} data-testid="indicator-menu">
+          {menu && <div className="menu ind-menu" onMouseLeave={() => setMenu(false)} data-testid="indicator-menu"
+            ref={(el) => { if (el) el.style.maxHeight = `${Math.max(180, window.innerHeight - el.getBoundingClientRect().top - 8)}px`; }}>
             <div className="menu-title">Indicators</div>
             {INDICATORS.map((d) => <label key={d.id}><input type="checkbox" checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <div className="dim" style={{ fontSize: 10, maxWidth: 300, marginTop: 2 }}>{INDICATOR_NOTE}</div>
@@ -594,8 +595,10 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
             <label data-testid="smc-together-label" title={`${smcState === 'some' ? 'some of the seven are on — tick to switch all on · ' : ''}${SMC_TOGETHER_NOTE}`}><input type="checkbox" data-testid={`ind-${SMC_TOGETHER_ID}`} checked={smcState === 'all'}
               ref={(el) => { if (el) el.indeterminate = smcState === 'some'; }}
               onChange={(e) => { onSmc(smcTogether(smc, e.target.checked)); toggleInd(SMC_PLAN_ID, e.target.checked); }} /> <span style={{ color: '#c084fc' }}>━</span> {SMC_TOGETHER_NAME}</label>
+            <div className="menu-title" style={{ marginTop: 8 }} data-testid="menu-us-indices">US indices — US100 · US30 · US500</div>
+            {PATTERN_STUDIES.filter((d) => d.id === US_INDEX_ID).map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
-            {PATTERN_STUDIES.map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
+            {PATTERN_STUDIES.filter((d) => d.id !== US_INDEX_ID).map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <label title={FINISHED_LABEL} style={{ marginTop: 4 }}><input type="checkbox" data-testid="st-finished" checked={stFinished} onChange={(e) => { saveFinished(e.target.checked); setStFinished(e.target.checked); }} /> <span className="dim">finished plans too (faded)</span></label>
             <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, what is recorded, the colours of a plan's lines, and what 'valid only' means">ⓘ method</button></div>
             <div className="menu-title" style={{ marginTop: 8 }}>Brother Sniper</div>
