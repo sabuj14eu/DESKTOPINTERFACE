@@ -7,7 +7,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chartState, fitEvidenceText, MAX_AI_EVIDENCE_CHARS } from '../ai';
+import { chartState, fitEvidenceText, MAX_AI_EVIDENCE_CHARS, refusal } from '../ai';
 import AIPanel from '../components/AIPanel';
 
 const KEY = 'sk-test-SECRET-abcdef123456';
@@ -164,6 +164,28 @@ describe('Ask AI', () => {
     expect(screen.getByTestId('ai-models').textContent).toContain('stored');
     expect(localStorage.getItem('smt_ai_thread') ?? '').not.toContain('sk-');
     expect(JSON.stringify(localStorage)).not.toContain(KEY);
+  });
+
+  it('says SignalMesh\'s own reason when it refuses a model, and warns when the key box holds far more than a key', async () => {
+    expect(refusal('daily limit reached', 400)).toBe('daily limit reached');
+    expect(refusal([{ loc: ['body', 'api_key'], msg: 'String should have at most 400 characters' }], 422)).toBe('SignalMesh refused it (422) — api_key: String should have at most 400 characters');
+    expect(refusal(undefined, 500)).toBe('SignalMesh answered 500');
+    serve({ '/ai/models.json': models([]), '/ai/history.json': { turns: [] } });
+    render(<AIPanel symbol="GOLD" tf="15m" decimals={2} chart={chart} />);
+    fireEvent.click(await screen.findByTestId('ai-view-models'));
+    fireEvent.change(await screen.findByLabelText('Model name'), { target: { value: 'claude-sonnet-5-5' } });
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: KEY } });
+    expect(screen.queryByTestId('ai-key-long')).toBeNull();                      // a key of normal length: no warning
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'k'.repeat(7000) } });
+    expect(screen.getByTestId('ai-key-long').textContent).toContain('7,000 characters are in the key box');
+    expect(screen.getByTestId('ai-key-long').textContent).not.toContain('kkkk');  // the warning never shows the key
+    expect((screen.getByTestId('ai-add-btn') as HTMLButtonElement).disabled).toBe(false);     // a warning, not a block: SignalMesh decides
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST'
+      ? new Response(JSON.stringify({ detail: [{ loc: ['body', 'api_key'], msg: 'String should have at most 400 characters' }] }), { status: 422, headers: { 'content-type': 'application/json' } })
+      : new Response(JSON.stringify(models([])), { status: 200, headers: { 'content-type': 'application/json' } })));
+    fireEvent.click(screen.getByTestId('ai-add-btn'));
+    await waitFor(() => expect(screen.getByTestId('ai-models-note').textContent).toBe('SignalMesh refused it (422) — api_key: String should have at most 400 characters'));
+    expect(screen.getByTestId('ai-add-btn').textContent).toBe('Add');             // the wait is over: the button is back
   });
 
   it('says plainly when SignalMesh has no AI window or the user is not logged in', async () => {

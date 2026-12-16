@@ -78,6 +78,7 @@ def notifier() -> tg.Notifier:
     if _notifier is None:
         _notifier = tg.from_settings(get_settings())
         _notifier.day_context = lambda sym: _daily_forecast(str(sym).strip().upper())      # the DAY line of a message: daily-forecast-v1, read when the message is written
+        _notifier.news_context = us_news_today      # the NEWS line of a US Index Open message: SignalMesh's calendar, read when the message is written
     return _notifier
 
 
@@ -543,6 +544,18 @@ def _strategies(sym: str, tf: str, bars: list[dict]) -> dict:
             ctx[c] = rec.closed_only(_journal_bars(sym, c), c, _t.time()) if c in tfs else []
         except ProviderError:
             ctx[c] = []
+    if sym in strategies.IDX_SYMBOLS and tf == "15m":       # us-index-open-v1: its own 1h bars and the other two indices' 15m bars — series the recorder reads anyway
+        try:
+            ctx["1h"] = rec.closed_only(_journal_bars(sym, "1h"), "1h", _t.time()) if "1h" in tfs else []
+        except ProviderError:
+            ctx["1h"] = []
+        ctx["peers"] = {}
+        for other in strategies.IDX_SYMBOLS:
+            if other != sym:
+                try:
+                    ctx["peers"][other] = rec.closed_only(_journal_bars(other, "15m"), "15m", _t.time())
+                except ProviderError:
+                    ctx["peers"][other] = []
     plain = [{k: v for k, v in x.items()} for x in bars]
     return {sid: strategies.analyse(sid, sym, tf, plain, ctx) for sid in strategies.STUDIES}
 
@@ -1093,6 +1106,35 @@ def _calendar_raw(back: int, ahead: int) -> dict:
                 return {"ok": False}
             raise
     return cache().get_or_compute(f"news_calendar:{back}:{ahead}", fn, ttl_for=lambda v: CALENDAR_TTL_S if v["ok"] else CALENDAR_NOT_BUILT_TTL_S)
+
+
+def us_news_today(now: float | None = None) -> str:
+    """One line for the US Index Open message: today's high-impact USD events (New York day, to the cash close), from the same
+    calendar answer the News table reads. INFORMATION ONLY — it is not a condition of the study. A calendar that cannot be
+    read or is not FRESH says NOT AVAILABLE: missing news is never "no news" (Freshness Law)."""
+    import time as _t
+    from zoneinfo import ZoneInfo
+    now = _t.time() if now is None else now
+    na = "US news today: NOT AVAILABLE ({}) — unknown is not 'no news'"
+    try:
+        got = _calendar_raw(168, 168)
+    except ProviderError:
+        return na.format("the calendar could not be read")
+    raw = got.get("raw") if got.get("ok") else None
+    if not isinstance(raw, dict) or not isinstance(raw.get("events"), list):
+        return na.format("no calendar answer")
+    state = str((raw.get("calendar") or {}).get("state") or "UNKNOWN").upper() if isinstance(raw.get("calendar"), dict) else "UNKNOWN"
+    if state != "FRESH":
+        return na.format(f"calendar {state}")
+    ny = datetime.fromtimestamp(now, ZoneInfo("America/New_York"))
+    start, end = ny.replace(hour=0, minute=0, second=0, microsecond=0).timestamp(), ny.replace(hour=16, minute=0, second=0, microsecond=0).timestamp()
+    rows = sorted((int(e["epoch"]), str(e.get("title") or "event")) for e in raw["events"]
+                  if isinstance(e, dict) and str(e.get("currency")).upper() == "USD" and str(e.get("impact")).lower() == "high"
+                  and isinstance(e.get("epoch"), (int, float)) and start <= e["epoch"] <= end)
+    if not rows:
+        return "US high-impact news today: none listed"
+    said = [f"{title[:34]} {datetime.fromtimestamp(ts, timezone.utc):%H:%M} UTC{' (out)' if ts <= now else ''}" for ts, title in rows[:3]]
+    return "US high-impact news today: " + " · ".join(said) + (f" · +{len(rows) - 3} more" if len(rows) > 3 else "")
 
 
 CALENDAR_ACTUALS_MIN_RELEASED = 5   # fewer released events than this in one answer is too few to say the feed sends no actuals

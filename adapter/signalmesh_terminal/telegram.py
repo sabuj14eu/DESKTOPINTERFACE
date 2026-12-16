@@ -34,6 +34,9 @@ THE MESSAGE (v2, Shyam 8 Dec 2026: asset name bold, the possible % move, "unders
   * when the daily forecast cannot be read the DAY line says NOT AVAILABLE and there is no AIM line — nothing is guessed.
 SMT_TELEGRAM_JOURNAL_SYMBOL_TIMEFRAMES adds timeframes for named instruments on top of a module's own list
 (default smc-ob:GOLD:15m,smc-ob:SILVER:15m — "more message even 15m Smart Money, special gold, silver").
+US INDEX OPEN (Shyam, 16 Dec 2026): us-index-open-v1 sends on its own switch, SMT_TELEGRAM_INDEX_OPEN (default on). Its message has
+two lines of its own: the New York range it broke with how many of the three indices agree, and the day's high-impact US
+events from SignalMesh's calendar (NOT AVAILABLE when the calendar is not fresh — never "no news").
 
 ONE MESSAGE PER FIRE: the key is sender + population / module + signal id + symbol + timeframe, never the id alone
 (one Pine id is the same on every symbol that fires on that bar).
@@ -67,7 +70,7 @@ TRIES = 3
 RETRY_S = 5.0
 TIMEOUT_S = 10.0
 MAX_AGE_S = 1800.0        # no line later than this after the bar's close, whatever the timeframe
-JOURNAL_NAMES = {"zigzag-pullback": "ZigZag", "smc-ob": "Smart Money"}      # the sender's name on the line; any other module prints its own id
+JOURNAL_NAMES = {"zigzag-pullback": "ZigZag", "smc-ob": "Smart Money", "us-index-open": "US Index Open"}      # the sender's name on the line; any other module prints its own id
 
 
 def max_age(tf: str) -> float:
@@ -154,7 +157,7 @@ def v18_text(symbol: str, tf: str, fire: dict, engine_version: str, population: 
     ])
 
 
-def journal_text(f: dict, now: float, ctx: dict | None = None) -> str:
+def journal_text(f: dict, now: float, ctx: dict | None = None, extra: list[str] | None = None) -> str:
     """The message for one Forecast Journal forecast (the ZigZag pullback plan, the Smart Money plan and any module named beside them)."""
     sym, tf = f["symbol"], f["timeframe"]
     side = "BUY" if str(f.get("direction")).upper() == "LONG" else "SELL" if str(f.get("direction")).upper() == "SHORT" else str(f.get("direction"))
@@ -171,9 +174,19 @@ def journal_text(f: dict, now: float, ctx: dict | None = None) -> str:
         f"<b>{_e(sym)}</b> {_e(tf)} · {_e(name)} · {_e(side)}{order}{at}" + (f" after {_e(after)}" if after else ""),
         _e(f"Price {_px(sym, f.get('made_price'))} · {entry}"),
         _e(f"SL {_px(sym, f.get('sl'))}{_pct(f.get('sl'), ref)} · TP1 {_px(sym, f.get('tp1'))}{_pct(f.get('tp1'), ref)} · TP2 {_px(sym, f.get('tp2'))}{_pct(f.get('tp2'), ref)}"),
+        *[_e(x) for x in index_open_lines(f)],
+        *[_e(x) for x in (extra or [])],
         *[_e(x) for x in day_lines(sym, side, ref, f.get("tp1"), ctx)],
         _e(_age_line(close, now)),
     ])
+
+
+def index_open_lines(f: dict) -> list[str]:
+    """us-index-open-v1 only: the opening range it broke and how many of the three indices agree, from what the call recorded."""
+    d = f.get("detail") or {}
+    if f.get("module") != "us-index-open" or d.get("range_low") is None or d.get("range_high") is None:
+        return []
+    return [f"New York range {_px(f['symbol'], d['range_low'])} – {_px(f['symbol'], d['range_high'])} · {d.get('agree', '?')} of 3 indices agree · 1h trend {d.get('trend_1h', '?')}"]
 
 
 def post(token: str, chat_id: str, text: str) -> dict:
@@ -202,6 +215,7 @@ class Notifier:
         # (module, SYMBOL) -> timeframes ADDED for that instrument on top of the module's own list
         self.journal_symbol_timeframes = {(m, str(sym).upper()): tuple(t) for (m, sym), t in (journal_symbol_timeframes or {}).items()}
         self.day_context = day_context          # symbol -> the daily forecast's answer (or None); set by the app, absent in a bare Notifier
+        self.news_context = None                # us-index-open only: () -> one line naming the day's high-impact US events; set by the app
         self._transport = transport or post
         self._clock, self._pace, self._retry = clock, pace_s, retry_s
         self._lock = threading.Lock()
@@ -256,7 +270,7 @@ class Notifier:
         if only is not None and tf not in only and tf not in self.journal_symbol_timeframes.get((forecast["module"], str(forecast["symbol"]).upper()), ()):
             return self._count("not_selected")          # recorded and shown on this timeframe, not sent (it stays in the journal)
         close = forecast["made_bar"] + TF_SECONDS[tf]
-        return self._offer(f"terminal-journal|{forecast['module']}|{fid}", origin, close, max_age(tf), lambda now: journal_text(forecast, now, self._ctx(forecast["symbol"])),
+        return self._offer(f"terminal-journal|{forecast['module']}|{fid}", origin, close, max_age(tf), lambda now: journal_text(forecast, now, self._ctx(forecast["symbol"]), self._news(forecast)),
                            {"sender": forecast["module"], "signal_id": fid, "symbol": forecast["symbol"], "tf": tf,
                             "kind": forecast.get("pattern"), "side": forecast.get("direction")})
 
@@ -268,6 +282,15 @@ class Notifier:
             return self.day_context(symbol)
         except Exception:  # noqa: BLE001
             return None
+
+    def _news(self, forecast: dict) -> list[str]:
+        """The NEWS line of a US Index Open message. A failure here must never cost the message: the line then says NOT AVAILABLE."""
+        if forecast.get("module") != "us-index-open" or self.news_context is None:
+            return []
+        try:
+            return [str(self.news_context())]
+        except Exception:  # noqa: BLE001
+            return ["US news today: NOT AVAILABLE (the calendar could not be read) — unknown is not 'no news'"]
 
     def _count(self, word: str) -> str:
         with self._lock:
@@ -405,6 +428,8 @@ def parse_symbol_timeframes(text: str) -> dict:
 def from_settings(s) -> Notifier:
     kinds = tuple(k.strip().upper() for k in str(s.telegram_v18_kinds).split(",") if k.strip().upper() in V18_KINDS)
     mods = tuple(m.strip() for m in str(s.telegram_journal_modules).split(",") if m.strip())
+    if getattr(s, "telegram_index_open", False) and "us-index-open" not in mods:
+        mods += ("us-index-open",)              # Shyam, 16 Dec 2026: the US index study sends its own message; its own switch, so a list written in .env need not change
     return Notifier(s.telegram_bot_token, s.telegram_chat_id, v18_population=str(s.telegram_v18_population).strip() or "v18.12",
                     v18_kinds=kinds, journal_modules=mods, journal_timeframes=parse_timeframes(getattr(s, "telegram_journal_timeframes", "")),
                     journal_symbol_timeframes=parse_symbol_timeframes(getattr(s, "telegram_journal_symbol_timeframes", "")))

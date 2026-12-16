@@ -96,6 +96,24 @@ def asia_sweep(days=3):
     return b, {"1d": daily, "4h": []}
 
 
+# ---- Strategy 6 (us-index-open-v1): three flat days, then a New York open that breaks its first half hour, comes back and holds
+def us_index_open(k=1.0):
+    from datetime import datetime, timezone
+    t0 = int(datetime(2026, 12, 9, 14, 30, tzinfo=timezone.utc).timestamp())          # a Wednesday, 09:30 New York (winter time)
+    shape = [(100, 104, 98, 102), (102, 105, 99, 103), (103, 104.5, 102, 104), (104, 108.2, 103.8, 108), (108, 109, 107, 108.5), (106, 107.4, 105.2, 107.2)]
+    rows = [(t, (100, 101, 99, 100)) for t in range(t0 - 3 * 86400, t0, 900)] + [(t0 + 900 * i, x) for i, x in enumerate(shape)]
+    return [{"t": t, "o": o * k, "h": h * k, "l": l * k, "c": c * k, "v": 80.0 + (t // 900 * 13) % 90} for t, (o, h, l, c) in rows], t0
+
+
+def us_index_open_ctx():
+    b, t0 = us_index_open()
+    saw = [60 + 0.25 * i + (2.0 * (i % 10) / 7 if i % 10 < 7 else -2.0) for i in range(140)]       # rising swing highs and lows
+    h1 = [{"t": t0 + 1800 - (140 - i) * 3600, "o": c, "h": c + 0.3, "l": c - 0.3, "c": c, "v": 500.0} for i, c in enumerate(saw)]
+    d0 = t0 // 86400 * 86400
+    daily = [{"t": d0 - 86400 * i, "o": 100.0, "h": 130.0, "l": 70.0, "c": 100.0, "v": 5000.0} for i in (3, 2, 1)]
+    return b, {"1h": h1, "1d": daily, "4h": [], "peers": {"US30": us_index_open(10)[0], "US500": us_index_open(2)[0]}, "_symbol": "US100"}
+
+
 # ---- Strategies 3 and 4 (and an open swing setup): one window of the seeded market, 1h
 def market_window(seed=2, end=1763, n=300):
     m = market.series(160, seed)
@@ -105,6 +123,7 @@ def market_window(seed=2, end=1763, n=300):
 
 def payload(symbol, tf, bars, ctx=None):
     """What GET /studies returns for these bars (routes.studies), without the journal and freshness blocks."""
+    symbol = (ctx or {}).get("_symbol", symbol)          # the index study is for three instruments only: its series is drawn as one of them
     out = dict(st.analyse(symbol, tf, bars, "TEST SERIES — not a market"))
     out["calculated_at"] = "2027-01-01T00:00:00+00:00"
     out["swing"] = swingsetups.analyse(symbol, tf, bars)
@@ -119,7 +138,9 @@ def scenarios():
     tp, tp_ctx = trend_pullback()
     az, az_ctx = asia_sweep()
     mw, mw_ctx = market_window()
+    ix, ix_ctx = us_index_open_ctx()
     return {
+        "us_index_open": ("15m", ix, ix_ctx, ["st-s-index"]),
         "wolfe_bull_live": ("15m", wolfe_live(True), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag", "st-s-smc"]),
         "wolfe_bear_live": ("15m", wolfe_live(False), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag"]),
         "wolfe_gone": ("15m", wolfe_fast_reversal(), None, ["st-wolfe"]),

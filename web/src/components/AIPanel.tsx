@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ai, AIError, newThread, QUICK, withEvidence, type AIEvidenceAnswer } from '../ai';
+import { ai, AIError, KEY_LONG, newThread, QUICK, withEvidence, type AIEvidenceAnswer } from '../ai';
 import type { AIModel, AIModels, AIPlan, AIScorecard, AITurn, ChartState, EvidenceForAI } from '../ai';
 import { fmtTs, px } from '../util';
 import SimpleTradeCard, { UNPROVEN, plainStatus, sideOf } from './SimpleTradeCard';
@@ -195,9 +195,10 @@ function Models({ data, onChange }: { data: AIModels | null; onChange: () => voi
         <label>Name <input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="optional" aria-label="Name" /></label>
         {f.provider === 'custom' && <label>Address <input value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} placeholder="https://…/v1" aria-label="Address" /></label>}
         <label>API key <input type="password" autoComplete="off" value={f.api_key} onChange={(e) => setF({ ...f, api_key: e.target.value })} placeholder="from the provider's site" aria-label="API key" /></label>
+        {f.api_key.trim().length > KEY_LONG && <div className="note warn" data-testid="ai-key-long">{f.api_key.trim().length.toLocaleString('en-US')} characters are in the key box. A provider key is usually 40 to 200. If more than the key was pasted, or it was pasted more than once, clear the box and paste the key one time.</div>}
         <label>Calls a day <input type="number" min={1} max={1000} value={f.daily_limit} onChange={(e) => setF({ ...f, daily_limit: Number(e.target.value) })} style={{ width: 70 }} aria-label="Calls a day" /></label>
         <button className="on" disabled={busy || !f.model.trim() || !f.api_key.trim()} data-testid="ai-add-btn"
-          onClick={() => act(async () => { await ai.addModel({ ...f, model: f.model.trim(), api_key: f.api_key.trim() }); setF({ ...f, api_key: '', model: '', label: '', base_url: '' }); }, 'added — press Test')}>Add</button>
+          onClick={() => act(async () => { await ai.addModel({ ...f, model: f.model.trim(), api_key: f.api_key.trim() }); setF({ ...f, api_key: '', model: '', label: '', base_url: '' }); }, 'added — press Test')}>{busy ? 'Waiting for SignalMesh…' : 'Add'}</button>
       </fieldset>
       {note && <div className="note" data-testid="ai-models-note">{note}</div>}
       {data && <div className="note dim">{data.rule}</div>}

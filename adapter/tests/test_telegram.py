@@ -75,7 +75,7 @@ def test_the_default_settings_send_nothing(fixture_app):
     from signalmesh_terminal import routes
     st = routes.notifier().status()
     assert st["state"] == "NOT CONFIGURED" and st["token_set"] is False and st["chat_set"] is False
-    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback", "smc-ob"] and st["journal_timeframes"] == {"smc-ob": ["1h"]}
+    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback", "smc-ob", "us-index-open"] and st["journal_timeframes"] == {"smc-ob": ["1h"]}
 
 
 def test_system_route_reports_the_telegram_state_and_no_secret(client, monkeypatch):
