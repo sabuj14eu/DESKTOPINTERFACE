@@ -288,19 +288,44 @@ def test_the_priced_levels_are_the_rows_own_numbers_by_name_and_never_a_directio
     assert report()["levels"] == []                                                 # nothing readable: no level is made up
 
 
-def test_the_short_text_is_the_same_rows_without_source_and_note():
-    kl = [{"kind": "PDH", "level": 105.5, "status": "unswept", "tf": "1d", "confirmed_at": "2026-12-15T00:00:00+00:00", "status_at": None}]
+def test_the_short_text_holds_every_row_with_its_state_value_and_time_and_no_source_or_note():
+    """The short text goes with an Ask AI question, where SignalMesh keeps 12,000 characters. It is written to fit:
+    short times, rows of one label on one line, the NOT AVAILABLE rows of a section on one line. No row is left out."""
+    ob = [{"dir": "bull", "low": 96.0, "high": 97.0, "status": "fresh", "strength": "strong", "from": "external BOS", "time": T0, "confirmed_at": T0 + 900, "status_at": None},
+          {"dir": "bull", "low": 92.0, "high": 93.0, "status": "tested", "strength": "normal", "from": "external BOS", "time": T0, "confirmed_at": T0, "status_at": T0 + 1800}]
+    kl = [{"kind": "PDH", "level": 105.5, "status": "unswept", "tf": "1d", "confirmed_at": "2026-12-15T00:00:00+00:00", "status_at": None},
+          {"kind": "PWH", "level": 110.0, "status": "swept", "tf": "1w", "confirmed_at": "2025-12-28T00:00:00+00:00", "status_at": "2025-12-29T14:00:00+00:00"}]
     why = {"state": "OK", "tf": "15m", "through_bar_utc": "2026-12-15T21:00:00+00:00", "note": "", "lines": ["PULLBACK SELL: WAIT — missing: level armed"]}
-    rep = report(key_levels=kl, v18_why=why)
-    full, short = rep["text"].split("\n"), rep["text_short"].split("\n")
-    assert len(full) == len(short) and len(rep["text_short"]) < len(rep["text"])
-    assert rep["text_short"] == er.as_text(rep, notes=False)
-    row = next(x for x in short if "PDH" in x)
-    assert row.startswith("   [CONFIRMED] PDH: 105.50 · UNSWEPT") and "smc-v1" not in row and "not traded through" not in row
-    assert "smc-v1 key levels" in next(x for x in full if "PDH" in x)
-    assert "   PULLBACK SELL: WAIT — missing: level armed" in short and short[-1] == full[-1]
-    # every row keeps its state word: the short text cannot turn NOT AVAILABLE into silence
-    assert sum(x.startswith("   [") for x in short) == sum(len(s["rows"]) for s in rep["sections"])
+    rep = report(key_levels=kl, v18_why=why, smc_by_tf={**{tf: None for tf in er.STRUCTURE_TFS}, "15m": smc(order_blocks=ob)})
+    short = rep["text_short"]
+    assert short == er.as_text(rep, notes=False) and len(short) < 0.6 * len(rep["text"])
+    L = short.split("\n")
+    # the header says what the times are; a row carries state, value and its time, no source and no note
+    assert L[0] == "EVIDENCE REPORT — GOLD — read 2026-12-15 20:00 UTC" and "Times are UTC, month-day hour:minute" in L[1]
+    assert " [CONFIRMED] PDH: 105.50 · UNSWEPT (12-15 00:00)" in L
+    assert " [CONFIRMED] PWH: 110.00 · SWEPT (2025-12-29 14:00)" in L                    # another year keeps its year
+    assert "smc-v1" not in short and "not traded through" not in short
+    # two rows of one label share a line, each value with its own time
+    t0 = lambda sec: er._short_time(er._iso(T0 + sec), "2026")                        # noqa: E731
+    assert f" [CONFIRMED] 15m bullish: 96.00–97.00 · FRESH · strong ({t0(900)}) | 92.00–93.00 · MITIGATED (tested) · normal ({t0(1800)})" in L
+    # no row is lost: every row's value is in the text, and every NOT AVAILABLE row is named on its section's one line
+    for s in rep["sections"]:
+        at = L.index(f"{s['n']}. {s['title']}")
+        block = L[at + 1: at + 1 + next(k for k, x in enumerate(L[at + 1:]) if x == "")]
+        missing = [r["label"] for r in s["rows"] if r["state"] == "NOT AVAILABLE" and r["value"] == "NOT AVAILABLE"]
+        assert ([" [NOT AVAILABLE] " + " · ".join(missing)] if missing else []) == [x for x in block if x.startswith(" [NOT AVAILABLE] ") and ": " not in x], s["n"]
+        for r in s["rows"]:
+            if r["label"] not in missing or r["value"] != "NOT AVAILABLE":
+                assert any(x.startswith(f" [{r['state']}] {r['label']}: ") and str(r["value"]) in x for x in block), (s["n"], r["label"])
+    assert " PULLBACK SELL: WAIT — missing: level armed" in L and L[-1] == rep["text"].split("\n")[-1]
+    assert "V18 — the Terminal's recalculated Pine, 15m bar 12-15 21:00." in short
+    # the adviser's full text is untouched by this: full times, source and note on every row
+    assert "smc-v1 key levels" in next(x for x in rep["text"].split("\n") if "PDH" in x) and "2026-12-15T00:00:00Z" in rep["text"]
+
+
+def test_short_times_drop_nothing_but_the_year_of_this_year_and_the_seconds():
+    assert er._short_time("2026-12-16T14:05:00+00:00", "2026") == "12-16 14:05" and er._short_time("2026-12-14", "2026") == "12-14"
+    assert er._short_time("2025-12-31T23:45:00+00:00", "2026") == "2025-12-31 23:45" and er._short_time(None, "2026") == "" and er._short_time("soon", "2026") == "soon"
 
 
 # ------------------------------------------------------------------ yield-trend-v1 (16 Dec 2026, platform 5.282)

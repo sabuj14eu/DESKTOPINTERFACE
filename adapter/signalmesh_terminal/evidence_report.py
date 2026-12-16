@@ -28,6 +28,8 @@ Display only. Nothing here is recorded, nothing reaches the Decision panel, a ti
 """
 from __future__ import annotations
 
+import re
+
 from datetime import datetime, timezone
 
 from .chartread import macd, rsi
@@ -514,8 +516,64 @@ def build(symbol: str, decimals: int, now_iso: str, smc_by_tf: dict[str, dict | 
     return out
 
 
+def _short_time(at, year: str) -> str:
+    """2026-12-16T14:00:00+00:00 -> "12-16 14:00"; a date alone -> "12-14"; another year keeps its year. UTC, nothing rounded."""
+    m = re.match(r"^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d))?", str(at or ""))
+    if not m:
+        return str(at or "")
+    day = f"{m[2]}-{m[3]}" if m[1] == year else f"{m[1]}-{m[2]}-{m[3]}"
+    return day + (f" {m[4]}:{m[5]}" if m[4] else "")
+
+
+def _compact(rep: dict) -> str:
+    """The SHORT text (what goes with an Ask AI question, where SignalMesh keeps 12,000 characters): every row of the report
+    with its state, its value and its time — no source and no note. To fit, and for no other reason:
+      * times are written short (month-day hour:minute, UTC, the year only when it is not the report's);
+      * rows that follow each other with the same state and the same label share one line, each value with its own time;
+      * the rows of a section that read NOT AVAILABLE share one line that names each of them.
+    No row is left out and no number is changed. Found on the real feed on 16 Dec 2026: the first short text was 12,800 to
+    13,200 characters for gold and silver, so its last lines were cut."""
+    fr = rep.get("freshness") or {}
+    year = str(rep.get("as_of") or "")[:4]
+    T = lambda at: _short_time(at, year)                                        # noqa: E731
+    lines = [f"EVIDENCE REPORT — {rep['symbol']} — read {str(rep['as_of'])[:16].replace('T', ' ')} UTC",
+             "From closed bars. NOT a trading signal. Row: [STATE] what: value (when). Times are UTC, month-day hour:minute.",
+             "CONFIRMED = closed bars already did it. POTENTIAL = unconfirmed possibility. UNKNOWN is not a direction and not neutral.",
+             f"15m bars: {fr.get('state')}" + (f" · newest closed bar {fr['age_min']} min old" if fr.get("age_min") is not None else "") + (f" · {fr['note']}" if fr.get("note") else ""), ""]
+    for s in rep["sections"]:
+        lines.append(f"{s['n']}. {s['title']}")
+        missing = [r["label"] for r in s["rows"] if r["state"] == "NOT AVAILABLE" and r["value"] == "NOT AVAILABLE"]
+        told, prev = False, None
+        for r in s["rows"]:
+            if r["state"] == "NOT AVAILABLE" and r["value"] == "NOT AVAILABLE":
+                if not told:
+                    lines.append(" [NOT AVAILABLE] " + " · ".join(missing))
+                    told, prev = True, None
+                continue
+            piece = str(r["value"]) + (f" ({T(r['at'])})" if r["at"] else "")
+            if prev == (r["state"], r["label"]):
+                lines[-1] += " | " + piece
+            else:
+                lines.append(f" [{r['state']}] {r['label']}: {piece}")
+                prev = (r["state"], r["label"])
+        lines.append("")
+    w = rep.get("v18_why") or {}
+    lines.append("V18 — the Terminal's recalculated Pine, " + (f"{w.get('tf')} bar {T(w.get('through_bar_utc')) or 'time not stated'}" if w.get("state") == "OK" else "NOT AVAILABLE")
+                 + ". Not TradingView's alert, not a SignalMesh decision.")
+    for ln in (w.get("lines") or []) if w.get("state") == "OK" else []:
+        lines.append(" " + ln)
+    if w.get("note"):
+        lines.append(" note: " + str(w["note"]).strip())
+    lines.append("")
+    lines.append("Not in this report: " + "; ".join(rep["not_included"]) + ".")
+    return "\n".join(lines)
+
+
 def as_text(rep: dict, notes: bool = True) -> str:
-    """The report as plain text, for pasting. The same rows, nothing added. notes=False leaves out each row's source and note."""
+    """The report as plain text. notes=True: for pasting to the adviser — every row with its time, source and note.
+    notes=False: the short text for Ask AI (see _compact) — the same rows, written to fit."""
+    if not notes:
+        return _compact(rep)
     fr = rep.get("freshness") or {}
     lines = [f"EVIDENCE REPORT — {rep['symbol']} — read {rep['as_of']} (UTC)",
              "An analytical report from closed bars. NOT a trading signal. Every row: [STATE] what · when · where it comes from.",
