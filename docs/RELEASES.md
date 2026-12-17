@@ -5,6 +5,32 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.38.1 — 2026-12-17
+
+A finished idea no longer reads like a signal. Shyam, 17 Dec, with a Smart Money card on screen that said "▼ SELL" in large
+letters while the price stood 184 above its stop loss: "this is important … if they did not update then it make me
+confuse". DISPLAY ONLY: no level, no rule, no status and no Telegram message is changed.
+
+### Fixed bugs
+- **A card whose answer is "Do nothing" said it only in its last line.** The head showed the idea's direction ("▼ SELL")
+  as large as on a live idea. The head now reads **■ DO NOTHING** first, and the direction steps back to a small label
+  ("SELL idea") with no arrow. The head and the last line are made from the same one fact, so they cannot disagree.
+  This is the one shared card, so it holds everywhere an idea is shown: every study, the v18 card, the Fibonacci plan,
+  SignalMesh's plan, the desk lanes, the limit checklist and the AI plan.
+
+### Changes
+- **"NO OPEN PLAN NOW" above a study's last plan when that plan is over** (Fibonacci plan, Wolfe wave, swing setup, ZigZag
+  pullback and the six strategies). The line says the study is alive: it names the newest closed bar the study has read,
+  with the data's own freshness word, and says no newer plan was made. The old plan stays below it, faded, and in the table.
+- The chart is unchanged: it already draws no finished plan (6 Dec 2026).
+- Telegram is unchanged, and was read again for this release: a message goes out only for a plan recorded for the first
+  time, recorded LIVE, whose bar closed at most one bar of its own timeframe (at most 30 minutes) ago. An old or finished
+  idea is never sent.
+
+### Outstanding issues
+- The card on Shyam's screen was not seen whole: the paste ended above its last line. With his numbers the card's own
+  logic gives "Do nothing" in every case; which of the two reasons his screen showed is not known.
+
 ## 2.38.0 — 2026-12-17
 
 Ask AI, after platform 5.285 / 5.286. Shyam, 16 Dec, with the platform window's two notes: "so update all problem sir …

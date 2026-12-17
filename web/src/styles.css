@@ -408,6 +408,11 @@ button.ev-mark.imp-high, button.ev-mark.imp-medium, button.ev-mark.imp-low, butt
 .stc-ratio { font-weight: 700; } .stc-note { color: var(--stc-soft); font-size: 11px; }
 .stc-do { margin-top: 7px; padding: 6px 8px; border: 1px solid var(--stc-soft); border-radius: 4px; font-size: 14px; line-height: 1.45; }
 .stc-no .stc-do { border-style: dashed; } .stc-no .stc-row { opacity: .6; }
+/* the answer is "Do nothing": the head says it first, the direction steps back to a small label, the three rows fade */
+.stc-act { background: var(--stc-warn); color: var(--stc-bg); font-size: 15px; font-weight: 800; letter-spacing: .04em; padding: 1px 9px; border-radius: 4px; white-space: nowrap; }
+.stc[data-act=none] .stc-side { background: transparent; color: var(--stc-soft); border: 1px solid var(--stc-soft); font-size: 12px; font-weight: 600; }
+.stc[data-act=none] .stc-row { opacity: .6; }
+.stc-old { margin: 4px 0 3px; padding: 5px 8px; border: 1px dashed var(--stc-warn, #fbbf24); border-radius: 4px; color: #fbbf24; font-size: 12.5px; line-height: 1.45; }
 .stc-unproven { margin-top: 6px; padding: 5px 8px; border: 1px solid var(--stc-warn); border-radius: 4px; background: rgba(251,191,36,.10); color: var(--stc-warn); font-size: 12.5px; }
 .stc-more { color: var(--muted); font-size: 10.5px; letter-spacing: .06em; margin: 2px 0 1px; }
 /* The Decision panel SHORT (default): the levels and one line what to do. "detail" removes the class and everything is back. */
