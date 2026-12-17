@@ -25,11 +25,14 @@ const show = async (p, sel, name, what) => {
   const n = await el.count(); ok(n > 0, `${what}: the simple card is there (${sel})`);
   if (!n) return null;
   await el.evaluate((e) => e.scrollIntoView({ block: 'start' })); await p.waitForTimeout(500);
-  const t = await el.evaluate((e) => ({ words: [...e.querySelectorAll('.stc-word')].map((x) => x.textContent), side: e.querySelector('.stc-side')?.textContent, doit: e.querySelector('.stc-do')?.textContent, unproven: e.querySelector('.stc-unproven')?.textContent ?? '',
+  const t = await el.evaluate((e) => ({ words: [...e.querySelectorAll('.stc-word')].map((x) => x.textContent), side: e.querySelector('.stc-side')?.textContent, doit: e.querySelector('.stc-do')?.textContent, act: e.querySelector('.stc-act')?.textContent ?? '', first: e.querySelector('.stc-head')?.firstElementChild?.className ?? '', unproven: e.querySelector('.stc-unproven')?.textContent ?? '',
     colors: ['entry', 'stop', 'target'].map((k) => getComputedStyle(e.querySelector(`.stc-${k}`)).color), wide: e.scrollWidth > e.clientWidth + 1 }));
   ok(t.words[0] === 'ENTRY' && t.words[1] === 'STOP LOSS' && /^TAKE PROFIT/.test(t.words[2]), `${what}: rows ${t.words.join(' · ')}`);
   ok(JSON.stringify(t.colors) === JSON.stringify(['rgb(96, 165, 250)', 'rgb(251, 113, 133)', 'rgb(74, 222, 128)']), `${what}: entry blue, stop red, target green ${JSON.stringify(t.colors)}`);
   ok(/BUY|SELL/.test(t.side) && /^What to do: /.test(t.doit) && !t.wide, `${what}: ${t.side} · ${t.doit}`);
+  // 17 Dec 2026: "Do nothing" is said in the head, first, and then no arrow stands beside it — the head and the last line are one fact
+  const nothing = /^What to do: Do nothing/.test(t.doit);
+  ok(nothing ? (t.act === '■ DO NOTHING' && t.first === 'stc-act' && !/[▲▼]/.test(t.side)) : (t.act === '' && /[▲▼]/.test(t.side)), `${what}: the head says ${nothing ? `"${t.act}" first, then "${t.side}"` : `"${t.side}" and no DO NOTHING`}`);
   if (OUT) { await p.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  saved ${OUT}/${name}.png`); }
   return t;
 };

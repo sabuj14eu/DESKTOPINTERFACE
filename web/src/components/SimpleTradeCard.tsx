@@ -10,7 +10,9 @@ import type { BarRef, EntryState } from '../api/types';
 //   - a level that was not sent reads "not given" — nothing is put in its place;
 //   - a price now that is unknown or not LIVE reads "price now not known" — never a number;
 //   - money is never shown: no idea in this terminal carries a lot size or an account value, and none is invented;
-//   - an idea that is finished, cancelled or too old reads "Do nothing." instead of an instruction;
+//   - an idea that is finished, cancelled or too old reads "Do nothing." instead of an instruction — and says so AT THE TOP:
+//     the head reads "DO NOTHING" and the direction becomes a small "SELL idea" (Shyam, 17 Dec 2026: a big SELL above a
+//     finished idea read like a signal). The head and the sentence come from the same one fact, so they cannot disagree;
 //   - an idea that is not proven says so, in one plain sentence built from what the data itself carries.
 export type TradeSide = 'BUY' | 'SELL';
 /** The price now, and whether it may be used. `known` is false when no price was read OR when it is not LIVE. */
@@ -87,7 +89,9 @@ export function unprovenFromJournal(groups: { origin: string; finished: number }
 }
 
 export interface TradeRow { key: 'entry' | 'stop' | 'target'; word: string; price: string; given: boolean; distance: string; where: 'above' | 'below' | 'at' | 'inside' | null }
-export interface TradeModel { side: TradeSide | null; rows: TradeRow[]; nowLine: string; lose: string; win: string; ratio: string; sentence: string; unproven: string | null; inOrder: boolean; loss: number | [number, number] | null; wins: (number | [number, number] | null)[] }
+export interface TradeModel { side: TradeSide | null; rows: TradeRow[]; nowLine: string; lose: string; win: string; ratio: string; sentence: string;
+  /** true when the sentence says "Do nothing": the head of the card then says it too */
+  nothing: boolean; unproven: string | null; inOrder: boolean; loss: number | [number, number] | null; wins: (number | [number, number] | null)[] }
 
 const isZone = (e: SimpleTrade['entry']): e is [number, number] => Array.isArray(e);
 /** Everything the card prints, as plain data — so a test can read the arithmetic without a browser. */
@@ -175,7 +179,7 @@ export function tradeModel(t: SimpleTrade): TradeModel {
       sentence = `Do nothing. The price has already passed the entry ${zone ? `zone (${P(lo)} to ${P(hi)})` : P(lo)}${now != null ? `: it is ${P(now)} now` : ''}. A ${(t.orderType || `${t.side} LIMIT`).toLowerCase()} placed now would fill at once. This is not a pullback any more: do not place it.${beyond}${r != null ? ` Had it filled at the entry it would be ${Math.abs(r).toFixed(2)} times what you risk ${r >= 0 ? 'in profit' : 'in loss'} now.` : ''}`;
     }
   }
-  return { side: t.side, rows, nowLine, lose, win, ratio, sentence, unproven: t.unproven ?? null, inOrder: order, loss, wins };
+  return { side: t.side, rows, nowLine, lose, win, ratio, sentence, nothing: sentence.startsWith('Do nothing'), unproven: t.unproven ?? null, inOrder: order, loss, wins };
 }
 
 /** The card. `title` names whose idea it is; `testid` lets a test find this one card. */
@@ -183,9 +187,10 @@ export default function SimpleTradeCard({ title, testid, ...t }: SimpleTrade & {
   const m = tradeModel(t);
   const stage = t.life?.stage ?? 'wait';
   return (
-    <div className={`stc stc-${stage}`} data-testid={testid ?? 'simple-trade'} data-stage={stage} data-side={m.side ?? 'NONE'}>
+    <div className={`stc stc-${stage}`} data-testid={testid ?? 'simple-trade'} data-stage={stage} data-side={m.side ?? 'NONE'} data-act={m.nothing ? 'none' : 'act'}>
       <div className="stc-head">
-        <span className="stc-side" data-testid="stc-side">{m.side === 'BUY' ? '▲ BUY' : m.side === 'SELL' ? '▼ SELL' : 'BUY or SELL: not given'}</span>
+        {m.nothing ? <span className="stc-act" data-testid="stc-act">■ DO NOTHING</span> : null}
+        <span className="stc-side" data-testid="stc-side">{m.nothing && m.side ? `${m.side} idea` : m.side === 'BUY' ? '▲ BUY' : m.side === 'SELL' ? '▼ SELL' : 'BUY or SELL: not given'}</span>
         {title ? <span className="stc-title">{title}</span> : null}
         <span className="stc-now" data-testid="stc-now">{m.nowLine}</span>
       </div>

@@ -21,7 +21,7 @@ import TradingPanel, { currentLife, planLife } from '../components/TradingPanel'
 import V18FiresCard, { V18_CARD_WALL, fireLife, fireUnproven } from '../components/V18FiresCard';
 import type { DailyForecast, FcScenario } from '../forecast';
 import { FC_DEFAULT } from '../forecast';
-import type { PatternData } from '../patterns';
+import { NO_COUNTS, STRATEGY_OF, type PatternData, type PatternId } from '../patterns';
 import type { V18Latest, V18LatestFire, V18LatestPopulation } from '../v18';
 import fixture from './decisionFixture.json';
 import doc from './fixtures/study_payloads.json';
@@ -477,3 +477,72 @@ describe('the sentence when the limit entry has already been passed (platform en
   });
 });
 const TOO_OLD_TEST = 'This idea is too old.';
+
+// ---------------------------------------------------------------- (c) "Do nothing" is said at the TOP (Shyam, 17 Dec 2026)
+describe('an idea that says "Do nothing" says it in the head of the card, not only in the last line', () => {
+  const idx: SimpleTrade = { side: 'SELL', entry: [26009.5, 26062.9], stop: 26083.6, targets: [25953.6, 25894.4], dec: 1, now: NOW(26267.8) };
+
+  it('the card Shyam saw — a SELL whose stop the price has passed: the head reads DO NOTHING, the direction is a small label, no arrow', () => {
+    for (const life of [{ stage: 'wait' as const }, { stage: 'started' as const }, { stage: 'no' as const, why: 'This idea is finished. The record says: stop loss.' }]) {
+      const el = card({ ...idx, life }); const m = tradeModel({ ...idx, life });
+      expect(m.nothing).toBe(true); expect(m.sentence).toMatch(/^Do nothing\./);
+      expect(el.getAttribute('data-act')).toBe('none'); expect(el.getAttribute('data-side')).toBe('SELL');
+      expect(within(el).getByTestId('stc-act').textContent).toBe('■ DO NOTHING');
+      expect(within(el).getByTestId('stc-side').textContent).toBe('SELL idea');
+      expect(el.querySelector('.stc-head')!.textContent).not.toMatch(/[▲▼]/);
+      expect(el.querySelector('.stc-head')!.firstElementChild).toBe(within(el).getByTestId('stc-act'));       // it is the FIRST thing read
+      expect(within(el).getByTestId('stc-stop').textContent).toContain('184.2 (0.70%) below the price now'); // the rows stay, unchanged
+      cleanup();
+    }
+  });
+
+  it('an idea that is live keeps its big BUY / SELL and has no DO NOTHING in the head', () => {
+    const t: SimpleTrade = { side: 'SELL', entry: 2000, stop: 2010, targets: [1990, 1975], dec: 2, now: NOW(1996) };
+    const el = card(t);
+    expect(tradeModel(t).nothing).toBe(false); expect(el.getAttribute('data-act')).toBe('act');
+    expect(el.querySelector('[data-testid=stc-act]')).toBeNull(); expect(within(el).getByTestId('stc-side').textContent).toBe('▼ SELL');
+  });
+
+  it('with no direction given the head still says DO NOTHING and never invents a side', () => {
+    const el = card({ side: null, entry: 100, stop: 90, targets: [120], dec: 2, now: NOW(101) });
+    expect(within(el).getByTestId('stc-act').textContent).toBe('■ DO NOTHING');
+    expect(within(el).getByTestId('stc-side').textContent).toBe('BUY or SELL: not given');
+  });
+
+  it('the stylesheet shows the head word and fades the rows of a card that says Do nothing', () => {
+    const css = readFileSync('src/styles.css', 'utf8') as string;
+    expect(css).toMatch(/\.stc-act \{ background: var\(--stc-warn\)/);
+    expect(css).toMatch(/\.stc\[data-act=none\] \.stc-row \{ opacity: \.6; \}/);
+  });
+
+  it('in every recorded study payload: head and last line agree on every card, and a finished newest plan has NO OPEN PLAN NOW above it', () => {
+    const all = Object.keys(NO_COUNTS); let over = 0, open = 0, cards = 0;
+    for (const [name, sc] of Object.entries(scenarios)) {
+      const d = sc.payload; if (d.state !== 'OK') continue;
+      const { container } = render(<PatternReport data={d} on={(() => true) as never} symbol={d.symbol} tf={d.tf} now={d.last_close != null ? NOW(d.last_close) : null} />);
+      for (const el of Array.from(container.querySelectorAll('.stc'))) {
+        cards++;
+        const nothing = /^What to do: Do nothing/.test(el.querySelector('[data-testid=stc-do]')!.textContent!);
+        expect(el.querySelector('[data-testid=stc-act]') != null, `${name}: head and sentence agree`).toBe(nothing);
+        expect(el.getAttribute('data-act')).toBe(nothing ? 'none' : 'act');
+        if (nothing) expect(el.querySelector('.stc-head')!.textContent).not.toMatch(/[▲▼]/);
+      }
+      for (const [pid, sid] of Object.entries(STRATEGY_OF) as [PatternId, string][]) {
+        const sd = d.strategies?.[sid]; if (!sd || sd.state !== 'OK' || !sd.plans.length) continue;
+        const isOver = sd.plans.every((x) => x.done); const line = container.querySelector(`[data-testid=stc-${pid}-noopen]`);
+        expect(line != null, `${name} ${sid}`).toBe(isOver);
+        if (isOver) {
+          over++;
+          expect(line!.textContent).toContain('NO OPEN PLAN NOW.'); expect(line!.textContent).toContain(`data ${d.freshness?.state ?? 'UNKNOWN'}`);
+          const c = container.querySelector(`[data-testid=stc-${pid}]`)!;
+          expect(line!.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING, 'the line is above the card').toBeTruthy();
+          expect(c.getAttribute('data-act')).toBe('none');
+        } else open++;
+      }
+      const zz = d.zigzag?.plans ?? [];
+      if (zz.length) expect(container.querySelector('[data-testid=stc-zigzag-noopen]') != null, `${name} zigzag`).toBe(zz.every((x) => x.done));
+      cleanup();
+    }
+    expect(all.length).toBeGreaterThan(0); expect(cards).toBeGreaterThan(5); expect(over).toBeGreaterThan(0); expect(open).toBeGreaterThan(0);
+  });
+});
