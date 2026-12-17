@@ -5,6 +5,33 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.40.1 — 2026-12-17
+
+The Asset Radar row can be read. Shyam, 17 Dec, looking at 2.40.0 on the box: "this slider text very hard to read" and "sir all
+show red color". Both were true: the changes slid through a gap of about 120 px beside twelve assets, and every MOVING asset
+was red whichever way it moved. DISPLAY ONLY, as before; the Terminal still computes nothing for this row.
+
+### Changes
+- **Nothing slides.** The last change stands still at the right end of the row, whole: "change 1/8 19:49 BNB EARLY WATCH →
+  PREPARING". The next one is shown after 6 seconds; it waits while the mouse is on it; with "reduce motion" it does not step.
+  A new change is shown first, at once. Every change, with its evidence words, is in the hover text.
+- **A colour says one thing.** The FRAME of an asset is its stage: blue EARLY WATCH · yellow PREPARING · orange BREAKOUT WATCH ·
+  grey MOVING (already underway — the least early row). GREEN and RED are the direction only: the arrow SignalMesh measured and
+  the sign of the number. No measured direction: no arrow and no such colour. The arrow and the +/- say the same without colour.
+- The assets scroll sideways in their own box, so the last change beside them is never covered and never cut.
+- The row's text is 11.5 px (was 10.5). The row is still one line (25 px in the test build; the acceptance limit is 26).
+- The order of the assets is SignalMesh's, as before. **From platform 5.290 SignalMesh lists the stages BEFORE a move first**
+  (BREAKOUT WATCH, PREPARING, EARLY WATCH, then MOVING); until 5.290 is on the box the row keeps the 5.289 order (MOVING first).
+  The test fixture is in the 5.290 order.
+
+### Load toward SignalMesh
+- Unchanged: one request a minute at most for the radar. Stepping through the changes asks nothing.
+
+### Outstanding issues
+- NOT seen on the box: looked at in the test build only (two widths, screenshots), with test data shaped like his paste.
+- On a screen narrower than about 1100 px few assets fit beside the last change; they scroll sideways.
+- Whether MOVING is called too easily (12 of 15 rows on 17 Dec) is the PLATFORM's threshold question; nothing here changes it.
+
 ## 2.40.0 — 2026-12-17
 
 The Asset Radar row in the toolbar. Shyam, 17 Dec: "show on toolbar area because maybe i only see silver chart but dot asset move

@@ -45,6 +45,15 @@ check('toolbar shows the environment', (await pg.getByTestId('environment').inne
   check('each radar asset prints SignalMesh\'s state word, and an arrow only with a measured direction', texts.every((t, i) => new RegExp(`^[A-Z0-9]+${rad.rows[i].direction ? ' [▲▼]' : ''} · ${rad.rows[i].state}( [+-]?\\d+\\.\\d{2}%)?$`).test(t)), texts[0]);
   const rh = (await rs.boundingBox()).height;
   check('the radar row is one line and says display only on hover', rh <= 26 && /not a signal/.test(await chips.first().getAttribute('title') || ''), `${rh}px`);
+  // 2.40.1 (Shyam, 17 Dec: "this slider text very hard to read" · "all show red color"): the last change stands still and whole; a colour says one thing
+  if (rad.feed.length) { const rf = pg.getByTestId('radar-feed'); const fb = await rf.boundingBox(), rb = await rs.boundingBox(); const ft = (await rf.innerText()).replace(/\s+/g, ' ');
+    const moves = await rs.evaluate((e) => [e, ...e.querySelectorAll('*')].filter((x) => getComputedStyle(x).animationName !== 'none' || getComputedStyle(x).transform !== 'none').length);
+    check('the radar\'s last change stands still, is whole and is inside the row', moves === 0 && fb.x >= rb.x && fb.x + fb.width <= rb.x + rb.width + 0.5 && new RegExp(`^(change \\d+/${rad.feed.length}|last change) \\d\\d:\\d\\d [A-Z0-9]+ .+ → .+$`).test(ft), `${ft} · ${moves} moving part(s) · ${Math.round(fb.x + fb.width)} of ${Math.round(rb.x + rb.width)}px`); }
+  else check('the radar\'s last change stands still, is whole and is inside the row', false, 'this feed sent no change to look at');
+  { const seen = await rs.evaluate((e) => [...e.querySelectorAll('[data-testid=radar-chip]')].map((c) => ({ word: c.getAttribute('data-word'), frame: getComputedStyle(c).color, up: [...c.querySelectorAll('.radar-up')].map((x) => getComputedStyle(x).color), down: [...c.querySelectorAll('.radar-down')].map((x) => getComputedStyle(x).color) })));
+    const RED = 'rgb(251, 113, 133)', GREEN = 'rgb(52, 211, 153)'; const frames = {}; for (const c of seen) (frames[c.word] ||= new Set()).add(c.frame);
+    check('a radar colour says one thing: the frame is the stage (MOVING is not red), green and red are the direction only', seen.length > 0 && seen.every((c) => c.frame !== RED && c.frame !== GREEN && c.up.every((x) => x === GREEN) && c.down.every((x) => x === RED))
+      && Object.values(frames).every((f) => f.size === 1) && new Set(Object.values(frames).map((f) => [...f][0])).size === Object.keys(frames).length, Object.entries(frames).map(([w, f]) => `${w} ${[...f][0]}`).join(' · ')); }
   const before = await pg.locator('select[aria-label=Symbol]').inputValue();
   const open = pg.locator('[data-testid=radar-chip]:not([disabled])'); let want = null;
   for (let i = 0; i < await open.count(); i++) { const s = await open.nth(i).getAttribute('data-symbol'); if (s !== before) { want = s; break; } }
