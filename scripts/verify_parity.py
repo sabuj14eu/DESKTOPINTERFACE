@@ -904,9 +904,16 @@ for _s in [x for x in (SYMBOLS or ["GOLD", "SILVER"]) if x in ("GOLD", "SILVER")
             check(f"{_s} {_tf} Elliott: a count is called COMPLETE only with five waves, otherwise PARTIAL — never 'confirmed'", True,
                   _c["count_status"].startswith("COMPLETE IMPULSE" if _c["wave"] == 6 else "PARTIAL COUNT") and "CONFIRMED" not in _c["count_status"])
             if _c["wave"] == 3:
+                # The rule (studies.py): the setup triggers on the first bar that closes beyond the wave-1 end WHILE THE COUNT IS ALIVE, and a count
+                # is alive only from the bar that made it (its last pivot is confirmed some bars after it printed). 17 Dec 2026, on the box: GOLD 4h,
+                # a bar closed beyond the wave-1 end after point 2 but BEFORE the count was made, price came back, and the terminal rightly read
+                # "NO SETUP YET" — this check demanded TRIGGERED from any close after point 2 and failed. Both directions are still checked, each
+                # against the bars it is about: TRIGGERED needs a close beyond after point 2; a close beyond since the count was made needs TRIGGERED.
                 _aft = [k for k in _ec if _c["points"][2]["time"] < ts_epoch(k["ts"]) <= _p["through_bar"]]
-                _broke = any((k["close"] - _c["break_level"]) * _c["dir"] > 0 for k in _aft)
-                check(f"{_s} {_tf} Elliott wave-3 setup reads TRIGGERED only if an engine bar closed beyond the wave-1 end", _broke, _c["setup"] == "TRIGGERED")
+                _beyond = lambda k: (k["close"] - _c["break_level"]) * _c["dir"] > 0                                            # noqa: E731
+                _trig = _c["setup"] == "TRIGGERED"
+                check(f"{_s} {_tf} Elliott wave-3 setup reads TRIGGERED only if an engine bar closed beyond the wave-1 end after point 2, and always when one did since the count was made",
+                      True, (not _trig or any(_beyond(k) for k in _aft)) and (_trig or not any(_beyond(k) for k in _aft if ts_epoch(k["ts"]) >= _c["made_bar"])))
             else:
                 check(f"{_s} {_tf} Elliott wave {_c['wave']}: a setup exists only for a finished five", _c["wave"] == 6, _c["setup"] == "RECORDED")
         check(f"{_s} {_tf} the studies carry the engine's own freshness word for these bars", shown_word(sm("/api/v1/market/candles", symbol=_s, tf=_tf, n=1)), _p["freshness"]["state"])

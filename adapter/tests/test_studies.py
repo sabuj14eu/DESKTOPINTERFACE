@@ -270,6 +270,15 @@ def test_elliott_never_calls_a_partial_count_confirmed_and_a_setup_exists_only_o
     assert before["c"] <= 110.05                                           # the bar before had not closed beyond it
     got = recs(go)
     assert len(got) == 1 and got[0]["pattern"] == "ELLIOTT BULLISH WAVE 3 triggered" and got[0]["direction"] == "LONG" and got[0]["made_price"] == got[0]["entry_low"]
+    # 17 Dec 2026, GOLD 4h on the box: a bar closed beyond the wave-1 end AFTER point 2 but BEFORE the count was made (point 2 is
+    # confirmed EW_L bars after it printed), and price came back. The count was not alive on that bar, so it is no trigger: the setup
+    # still needs a close beyond the wave-1 end. (The acceptance check asked for TRIGGERED there and failed; the check was wrong.)
+    i2 = next(i for i, k in enumerate(quiet) if k["t"] == c["points"][2]["time"])
+    early = [dict(k) for k in quiet[:i2 + st.EW_L + 3]]
+    early[i2 + 4]["c"], early[i2 + 4]["h"] = 110.6, 110.7
+    ce = st.elliott(early, st.atr_rma(early), STEP)
+    assert ce["count"]["wave"] == 3 and ce["count"]["made_bar"] == early[i2 + st.EW_L]["t"] > early[i2 + 4]["t"] and early[i2 + 4]["c"] > ce["count"]["break_level"]
+    assert ce["count"]["setup"] == "NONE" and ce["count"]["setup_status"].startswith("NO SETUP YET") and [x["event"] for x in ce["log"]] == ["STAGE"]
     # a finished five: the count is COMPLETE and the A-B-C setup is recorded
     five = zigzag([106, 100, 110, 105, 122, 115, 128, 124], per=18)
     c5 = st.elliott(five, st.atr_rma(five), STEP)["count"]
