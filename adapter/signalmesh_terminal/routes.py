@@ -35,6 +35,7 @@ from . import swingsetups
 from . import zigzag
 from . import strategies
 from . import stress as stress_box
+from . import radar as radar_strip
 from . import limitplan
 from . import macro_readings as macro_box
 from . import yield_trend
@@ -449,6 +450,22 @@ def macro_readings():
         except ProviderError as exc:
             return macro_box.no_answer(at, f"SignalMesh gave no macro readings: {exc}")
     return _cached("macro-readings", fn, ttl=macro_box.ASK_EVERY_S)
+
+
+@router.get("/early-move")
+def early_move():
+    """radar-strip-v1: SignalMesh's Asset Radar (early-move-v1) for the toolbar row — ONE upstream call for every instrument,
+    at most once a minute, a failure included. Off (SMT_RADAR) = nothing asked, nothing drawn. Display only."""
+    if not get_settings().radar:
+        return radar_strip.off()
+
+    def fn():
+        at = _now()
+        try:
+            return radar_strip.view(provider().market_early_move(), at)
+        except ProviderError as exc:
+            return radar_strip.no_answer(at, f"SignalMesh gave no radar answer: {exc}")
+    return _cached("early-move", fn, ttl=radar_strip.ASK_EVERY_S)
 
 
 @router.get("/stress")

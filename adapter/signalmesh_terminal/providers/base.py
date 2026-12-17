@@ -36,6 +36,7 @@ class ReadOnlyProvider(Protocol):
     def macro_readings(self) -> dict: ...   # macro-readings-v1 (platform 5.271): DXY / US10Y / VIX — bias, official daily value, own bars; ProviderError(status=404) on an older build
     def macro_yield_history(self, symbol: str, days: int) -> dict: ...   # platform 5.282: the official DAILY 10-year yield, one row per published day (no day filled in); ProviderError(status=404) on an older build
     def market_stress(self, symbols: list[str]) -> dict: ...   # stress-monitor-v1 (platform 5.268): ONE call for every name; ProviderError(status=404) on an older build
+    def market_early_move(self) -> dict: ...   # early-move-v1 (platform 5.289): the Asset Radar, ONE call for every instrument; ProviderError(status=404) on an older build
     def accounts(self, path: str) -> list | dict: ...   # per-account broker rows; ProviderError(status=404) when the platform has no such route
     # platform 5.210 — three read routes; each raises ProviderError(status=404) on a platform that has not shipped it
     def market_outlook(self, symbol: str) -> dict: ...   # market-scenarios-v1: three questions from closed daily candles

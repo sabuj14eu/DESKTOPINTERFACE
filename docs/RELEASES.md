@@ -5,6 +5,34 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.40.0 — 2026-12-17
+
+The Asset Radar row in the toolbar. Shyam, 17 Dec: "show on toolbar area because maybe i only see silver chart but dot asset move
+10%". The PLATFORM makes the engine (`early-move-v1`, platform 5.289); the Terminal draws the row and computes nothing.
+DISPLAY ONLY: attention, not a signal, an input to no rule. **It shows NO ANSWER until platform 5.289 is on the box.**
+
+### Changes
+- **A third row of the toolbar, "ASSET RADAR"** (`radar-strip-v1`, adapter `radar.py`, `GET /api/terminal/early-move`): the
+  assets SignalMesh lists as attention, in its order, each with its state word (EARLY WATCH, PREPARING, BREAKOUT WATCH, MOVING),
+  an arrow only when SignalMesh measured a direction, and the change over the last 96 closed 15m bars. A click opens that
+  asset's chart. The hover text lists the six kinds of evidence as SignalMesh sent them. MOVING says the move is already underway.
+- **The last state changes slide across the right end of the row** (they stop under the pointer, and do not move at all when
+  the system asks for reduced motion). The full list is in the hover text.
+- A radar SignalMesh calls STALE, COLD or anything but LIVE lists nothing and prints that word. A failed read, or a platform
+  without the route, reads "ASSET RADAR: NO ANSWER". Assets SignalMesh could not measure are a count ("not measured"), never quiet.
+- In the full-screen chart the same list sits inside the tools row, without the sliding changes, so the chart keeps its height.
+- Switch: `SMT_RADAR` (on by default; false = no row and SignalMesh is not asked).
+
+### Load toward SignalMesh (told to the platform in this release, as agreed on 9 Dec)
+- ONE more request a minute at most (`/api/v1/market/early-move`), for every browser together, a failure included. The
+  platform serves it from its own snapshot. Nothing else changed; no interval was made faster.
+
+### Outstanding issues
+- NOT seen against the real feed: only test data here. The row can be judged on the box only after platform 5.289 is there.
+- The radar's thresholds are the platform's hand-set constants and are not validated; the row says so on hover.
+- Telegram for the radar is the PLATFORM's (its event `early_move`), not the Terminal's: the Terminal sends nothing for it.
+- On a phone the row scrolls sideways with the other toolbar rows; it was looked at in the test build only.
+
 ## 2.39.1 — 2026-12-17
 
 One acceptance check corrected. 2.39.0 is on the box and running (Shyam's paste, 17 Dec 11:16 UTC: 0 restarts, no error in the

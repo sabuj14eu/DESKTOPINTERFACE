@@ -66,6 +66,11 @@ class SignalMeshProvider:
         ONE request for all names — the platform asked for that, and for at most one request in 5 minutes (routes: the cache)."""
         return self._get("/api/v1/market/stress", {"symbols": ",".join(symbols)})
 
+    def market_early_move(self) -> dict:
+        """The Asset Radar (platform 5.289, early-move-v1): which instruments show early-move evidence. ONE request for all
+        of them, at most one a minute (routes: the cache). The platform serves it from its own snapshot."""
+        return self._get("/api/v1/market/early-move", {})
+
     def desk(self, symbol: str) -> dict:
         return self._get("/api/v1/market/desk", {"symbol": symbol})
 

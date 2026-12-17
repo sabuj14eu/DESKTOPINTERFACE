@@ -118,6 +118,9 @@ class Settings(BaseSettings):
     telegram_smc_confirm: bool = True
     # The Stress Monitor box (stress.py, platform 5.268). ON by Shyam's word of 9 Dec 2026 ("turn it on"). false = no box and SignalMesh is not asked.
     stress: bool = True
+    # The Asset Radar row in the toolbar (radar.py, platform 5.289: early-move-v1). Shyam, 17 Dec 2026: "show on toolbar area".
+    # false = no row and SignalMesh is not asked. One read a minute at most.
+    radar: bool = True
 
     env: str = "development"
     cors_origins: str = ""
