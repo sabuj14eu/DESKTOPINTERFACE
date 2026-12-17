@@ -5,6 +5,27 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.39.1 — 2026-12-17
+
+One acceptance check corrected. 2.39.0 is on the box and running (Shyam's paste, 17 Dec 11:16 UTC: 0 restarts, no error in the
+log, Telegram ON with Strategy 5 v2 as a sender, ONH / ONL answering live); its acceptance run reported 4444 checks, 1 FAIL.
+Nothing the Terminal shows, records or sends is changed by this release.
+
+### Fixed bugs
+- **The acceptance check "Elliott wave-3 setup reads TRIGGERED" failed on GOLD 4h, and the check was wrong, not the Terminal.**
+  The rule since the setup was built: the setup triggers on the first bar that closes beyond the wave-1 end while the count is
+  alive, and a count is alive only from the bar that made it. On the box a bar had closed beyond the wave-1 end after point 2
+  but before the count was made, and price came back; the Terminal read "NO SETUP YET", as the rule says. The check asked for
+  TRIGGERED after any close since point 2. It now checks both directions, each against the bars it is about. Witnessed with a
+  read-only block on the box (17 Dec 11:30 UTC) before anything was changed; the same case is now a unit test.
+
+### Changes
+- None on screen. The corrected check runs in the update's acceptance step and in this repository's dry run of it.
+
+### Outstanding issues
+- A reader may find it strange that a count whose wave-1 end was already closed through still "needs a close beyond" it. That is
+  the Elliott rule as versioned and recorded; it is not changed in place. A different rule would be a new version, on Shyam's word.
+
 ## 2.39.0 — 2026-12-17
 
 Two things Shyam asked for on 17 Dec, with a reviewer's words in hand: "touching an order block is NOT a SELL signal. We need
