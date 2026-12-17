@@ -1,5 +1,6 @@
-"""SIX STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1, smc-ob-v1 (Smart Money, added 2026-12-07)
-and us-index-open-v1 (US100 / US30 / US500 only, added 2026-12-16).
+"""SEVEN STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1, smc-ob-v1 (Smart Money, added 2026-12-07),
+us-index-open-v1 (US100 / US30 / US500 only, added 2026-12-16) and smc-ob-v2 (the same order block, entered only after a rejection
+and a confirmation, added 2026-12-17 BESIDE smc-ob-v1, which is unchanged).
 
 Shyam pasted four rule sets on 2026-11-28 ("some one tell this 4 system better so would make name and try to make this")
 and approved building them. They are written here from his text; where the terminal could not follow the text exactly,
@@ -518,6 +519,122 @@ def us_index_open(b: list[dict], step: int, ctx: dict, why: dict | None = None) 
         say(reason)
     return out
 
+# ------------------------------------------------------------------ 5b. smc-ob-v2 (the same order block; a touch alone is never an entry)
+# Asked by Shyam, 17 Dec 2026, after a review: "touching an order block is NOT a SELL signal. We need rejection and confirmation."
+# smc-ob-v1 is NOT edited: it stays in the journal for comparison. v2 reads the SAME blocks (the same code path up to the block) and then
+# waits. The two candle shapes are the v18 indicator's own "Reject + Confirm", so this study invents no new candle definition:
+SMC2_WICK = 0.35          # rejection candle: closes away from the block and its wick on the block's side is at least this part of its range
+SMC2_CONFIRM_BARS = 2     # confirmation: within this many bars after the rejection candle, a bar CLOSES beyond that candle's far end
+SMC2_RR1 = 1.6            # TP1 = this many times the risk ("minimum R:R of 1:1.6")
+SMC2_RR2 = 2.5            # TP2 when the leg's 127.2% extension does not lie beyond TP1 (break-retest-v1's number)
+
+
+def smc_order_block_v2(b: list[dict], step: int, ctx: dict, why: dict | None = None) -> list[dict]:
+    """An entry AT THE CLOSE of the confirmation candle, at the order block of a BOS that goes with the structure.
+
+    The block is smc-ob-v1's (same swings, same break, same block; v1's own 1R filter is not applied — v2 has its own target).
+    From the bar after the break, for at most SMC_HORIZON bars:
+      1. price trades into the block (SELL: a high at or above the block's low; BUY: a low at or below its high);
+      2. a REJECTION candle forms in the block: SELL — it closes below its open and its upper wick is at least SMC2_WICK of its
+         range; BUY is the mirror;
+      3. within SMC2_CONFIRM_BARS bars a bar CLOSES beyond the rejection candle's far end (SELL: below its low) — the confirmation;
+      4. only then is there an entry, at that close. A bar that closes beyond the block's far edge first ends the setup.
+    SL = the invalidation level (the block's far edge, or the extreme price since the touch when that is farther) -/+ SMC_SL_ATR ATR.
+    TP1 = SMC2_RR1 x the risk. TP2 = v1's 127.2% extension when it lies beyond TP1, else SMC2_RR2 x the risk.
+    `why`, when given, receives one sentence per block — entered, or why not (never touched, touched without a rejection candle,
+    a rejection that was not confirmed, the block broken): every setup is accounted for, not only the entries."""
+    if len(b) < MIN_BARS:
+        return []
+    a = atr(b)
+    out = []
+    day = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M")       # noqa: E731
+    for cand in structure(b, pivots(b, L_EXTERNAL), "external")[0]:
+        j = cand["break_i"]
+        d0 = day(b[j]["t"])[:10]                            # a block can be touched days after its break: a time on another day carries its date
+        hm = lambda t, d0=d0: day(t)[11:] if day(t)[:10] == d0 else day(t)[5:]               # noqa: E731
+        st = max(0, j - SMC_LOOK)
+        w = b[st:j + 1]
+        ev = structure(w, pivots(w, L_EXTERNAL), "external")[0]
+        if len(ev) < 2 or ev[-1]["break_i"] != len(w) - 1 or ev[-1]["dir"] != cand["dir"] or ev[-2]["dir"] != ev[-1]["dir"]:
+            continue                                        # not a break in these bars, or the break before it went the other way
+        e = ev[-1]
+        origin, k = _smc_block(w, e)
+        if k is None or not a[j] or any(_smc_block(w, x)[1] == k and x["dir"] == e["dir"] for x in ev[:-1]):
+            continue                                        # no block, or the block of an earlier break
+        long = e["dir"] == "bull"
+        s = 1 if long else -1
+        lo, hi, lvl = w[k]["l"], w[k]["h"], e["level"]
+        word = "BUY" if long else "SELL"
+        last = min(j + SMC_HORIZON, len(b) - 1)
+        touched = rej = None
+        seen_rej = target_first = False
+        result = None
+        for i in range(j + 1, last + 1):
+            x = b[i]
+            if (x["c"] < lo) if long else (x["c"] > hi):
+                result = f"no entry — a bar closed beyond the block at {hm(x['t'])}" + (" (it had been touched)" if touched is not None else "")
+                break
+            in_block = (x["l"] <= hi) if long else (x["h"] >= lo)
+            if touched is None:
+                if not in_block:
+                    continue
+                touched = i
+            if (x["h"] >= lvl) if long else (x["l"] <= lvl):
+                target_first = True                         # price reached the broken level (v1's TP1) with no confirmed entry yet
+            if rej is not None and i - rej <= SMC2_CONFIRM_BARS and ((x["c"] > b[rej]["h"]) if long else (x["c"] < b[rej]["l"])):
+                ai = a[i]
+                ext = min(q["l"] for q in b[touched:i + 1]) if long else max(q["h"] for q in b[touched:i + 1])
+                inv = min(lo, ext) if long else max(hi, ext)
+                c = x["c"]
+                if not ai:
+                    result = f"confirmed at {hm(x['t'])}, but the ATR of that bar could not be read — no entry"
+                    break
+                sl = inv - s * SMC_SL_ATR * ai
+                risk = (c - sl) * s
+                if long:
+                    top = max(q["h"] for q in w[origin:])
+                    ext2 = w[origin]["l"] + SMC_TP2_EXT * (top - w[origin]["l"])
+                else:
+                    bot = min(q["l"] for q in w[origin:])
+                    ext2 = w[origin]["h"] - SMC_TP2_EXT * (w[origin]["h"] - bot)
+                tp1 = c + s * SMC2_RR1 * risk
+                far = (ext2 - tp1) * s > 0
+                tp2 = ext2 if far else c + s * SMC2_RR2 * risk
+                p = _plan("LONG" if long else "SHORT", f"SMART MONEY v2 {word} — order block of the BOS {'above' if long else 'below'} {lvl:.6g}: rejection candle, then confirmation",
+                          x, c, c, sl, tp1, tp2, SMC_HORIZON,
+                          {"break": "BOS", "level": lvl, "block_low": lo, "block_high": hi, "block_time": w[k]["t"], "zone_made": b[j]["t"], "touch_time": b[touched]["t"],
+                           "rejection_time": b[rej]["t"], "rejection_low": b[rej]["l"], "rejection_high": b[rej]["h"], "invalidation": inv, "atr": ai, "risk": risk,
+                           "tp2_is": "127.2% of the leg" if far else f"{SMC2_RR2:g}R", "room_to_level_r": round((lvl - c) * s / risk, 2) if risk > 0 else None,
+                           "after": "rejection + confirmation"},
+                          j >= SMC_LOOK, mode="at_close")
+                if risk > 0 and _ok(p):
+                    out.append(p)
+                    result = f"ENTRY {word} at the close of {hm(x['t'])}: touched {hm(b[touched]['t'])}, rejection candle {hm(b[rej]['t'])}, confirmed"
+                else:
+                    result = f"confirmed at {hm(x['t'])}, but the levels were not in order — no entry"
+                break
+            rng = x["h"] - x["l"]
+            if in_block and rng > 0 and ((x["c"] > x["o"] and min(x["o"], x["c"]) - x["l"] >= SMC2_WICK * rng) if long
+                                         else (x["c"] < x["o"] and x["h"] - max(x["o"], x["c"]) >= SMC2_WICK * rng)):
+                rej, seen_rej = i, True
+        if result is None:
+            if touched is None:
+                result = "price has not come back to the block"
+            elif not seen_rej:
+                result = f"touched at {hm(b[touched]['t'])}, no rejection candle — a touch alone is never an entry"
+            elif last - rej < SMC2_CONFIRM_BARS and last == len(b) - 1:
+                result = f"rejection candle at {hm(b[rej]['t'])}, waiting for the confirmation"
+            else:
+                result = f"rejection candle at {hm(b[rej]['t'])}, not confirmed within {SMC2_CONFIRM_BARS} bars"
+            if target_first:
+                result += "; price reached the broken level without a confirmed entry (missed)"
+            result = ("so far: " if last < j + SMC_HORIZON else f"no entry in {SMC_HORIZON} bars — ") + result
+        if why is not None:
+            why[day(b[j]["t"])] = f"{word} block {lo:.6g}–{hi:.6g}: {result}"
+    out.sort(key=lambda p: p["made_bar"])                   # blocks are read in the order of their breaks; a later block can confirm first
+    return out
+
+
 # ------------------------------------------------------------------ registry, chart payload, journal modules
 STUDIES = {
     "trend-pullback": {"version": "trend-pullback-v1", "fn": trend_pullback, "tfs": ("1h", "4h"), "ctx": ("1d",), "title": "Trend pullback 61.8%",
@@ -561,6 +678,20 @@ STUDIES = {
                                     "news rule could not be tested on them) — the Telegram message names the day's high-impact US events instead; there is NO score out of 100 (this system's "
                                     "hand-weighted scores have measured anti-predictive) — the parts are recorded with each call so the journal can show which matter; the three indices move "
                                     "together, so their agreement is NOT independent evidence and three calls are one risk, not three; position size is not the terminal's to set"},
+    # Asked by Shyam, 17 Dec 2026: "A touch alone must never trigger a SELL signal in v2." A NEW versioned study beside smc-ob-v1 (which is not edited).
+    "smc-ob-confirm": {"version": "smc-ob-v2", "fn": smc_order_block_v2, "tfs": ("15m", "1h"), "ctx": (), "title": "Smart Money order block v2 (rejection + confirmation)",
+                       "explains": True, "days_label": "each order block of a BOS in the loaded bars, and what happened at it (a touch alone is never an entry)",
+                       "none_word": "no confirmed entry in the loaded bars",
+                       "rule": f"the order block is smc-ob-v1's (same swings, same BOS, same block). From the bar after the break, for at most {SMC_HORIZON} bars: (1) price trades into the block; "
+                               f"(2) a rejection candle forms in it — for a SELL it closes below its open with an upper wick of at least {SMC2_WICK:.0%} of its range (BUY is the mirror); "
+                               f"(3) within {SMC2_CONFIRM_BARS} bars a bar CLOSES beyond the rejection candle's far end (SELL: below its low); (4) only then an entry, at that close. A bar that closes "
+                               f"beyond the block's far edge first ends the setup. SL = the invalidation level (the block's far edge, or the extreme since the touch when that is farther) "
+                               f"-/+ {SMC_SL_ATR} ATR; TP1 = {SMC2_RR1:g} x the risk; TP2 = {SMC_TP2_EXT:.1%} of the leg when that lies beyond TP1, else {SMC2_RR2:g} x the risk; horizon {SMC_HORIZON} bars from the entry",
+                       "deviations": "the terminal's own rule, fixed before any result was seen and NOT PROVEN; the rejection and confirmation candles are the v18 indicator's own 'Reject + Confirm' shapes "
+                                     f"(wick {SMC2_WICK:.0%}, {SMC2_CONFIRM_BARS} bars); smc-ob-v1's own 1R filter is not applied; an entry after a confirmation is at a WORSE price than v1's limit, so the same "
+                                     "block costs more risk — only the journal can say whether that buys a better result; TP1 is a calculated level and may lie beyond the broken swing "
+                                     "(recorded as room_to_level_r); blocks that gave no entry are listed with their reason from the stored bars, and only an entry is written to the Forecast Journal; "
+                                     "spread and commission are not in the result (the terminal stores no past spread); position size is not the terminal's to set"},
 }
 for _sid, _s in STUDIES.items():
     _s["module"] = _sid
@@ -623,6 +754,8 @@ def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int 
     found = s["fn"](b, step, ctx, why) if why is not None else s["fn"](b, step, ctx)
     if why is not None:
         base["days"] = [{"day": d, "result": r} for d, r in sorted(why.items())[-5:]]
+        if s.get("days_label"):
+            base["days_label"] = s["days_label"]
     for x in found[-keep:]:
         names: list[str] = []
         if tf in TF_SECONDS:
@@ -634,7 +767,7 @@ def analyse(sid: str, symbol: str, tf: str, b: list[dict], ctx: dict, keep: int 
                                                                     "expires_time": x["made_bar"] + x["horizon_bars"] * step})
     none = _why_none(sid, b, step)
     if why:                                                  # the last sessions in words: what happened and what was missing
-        none = "no call in the loaded bars — " + " · ".join(f"{d[5:]}: {r}" for d, r in sorted(why.items())[-3:])
+        none = s.get("none_word", "no call in the loaded bars") + " — " + " · ".join(f"{d[5:]}: {r}" for d, r in sorted(why.items())[-3:])
     return {**base, "state": "OK" if rows else "NONE", "note": "" if rows else none, "plans": rows}
 
 

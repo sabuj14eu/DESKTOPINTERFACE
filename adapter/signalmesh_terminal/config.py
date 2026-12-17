@@ -113,6 +113,9 @@ class Settings(BaseSettings):
     telegram_journal_symbol_timeframes: str = "smc-ob:GOLD:15m,smc-ob:SILVER:15m"
     # us-index-open-v1 (US100 / US30 / US500, strategies.py) sends a line for each LIVE call. Shyam, 16 Dec 2026. false = recorded and drawn, not sent.
     telegram_index_open: bool = True
+    # smc-ob-v2 (the Smart Money order block entered only after a rejection and a confirmation, strategies.py) sends a line for each LIVE entry,
+    # on the same timeframes and instruments as smc-ob-v1 above. Shyam, 17 Dec 2026. false = recorded and drawn, not sent.
+    telegram_smc_confirm: bool = True
     # The Stress Monitor box (stress.py, platform 5.268). ON by Shyam's word of 9 Dec 2026 ("turn it on"). false = no box and SignalMesh is not asked.
     stress: bool = True
 

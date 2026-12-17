@@ -105,7 +105,8 @@ for (const sym of ['GOLD', 'SILVER'].filter((x) => symOpts.some((o) => o.trim() 
   await shot(pg, `22-${sym.toLowerCase()}-15m-chart-read-labels`, `${sym} M15: chart read — swing labels and candle patterns on the chart, table folded`);
   await pg.getByTestId('fc-report-toggle').click().catch(() => {});
 }
-await studies([], true, 'Forecast Journal'); await pg.reload({ waitUntil: 'domcontentloaded' }); await ready(pg); await pg.getByTestId('journal').waitFor(); await pg.waitForTimeout(1500);
+// 17 Dec 2026: right after a restart on the box this panel once took longer than the default 30 s and the whole step was marked failed; the same wait as the other panels of this file
+await studies([], true, 'Forecast Journal'); await pg.reload({ waitUntil: 'domcontentloaded' }); await ready(pg); await pg.getByTestId('journal').waitFor({ timeout: 90000 }); await pg.waitForTimeout(1500);
 await shot(pg, '16-forecast-journal-with-records', 'Forecast Journal once the daily-forecast study is recording');
 await pg.getByTestId('version-badge').click(); await pg.getByTestId('about').waitFor(); await pg.waitForTimeout(700);
 await shot(pg, '08-version-and-release-history', 'build details and release history');

@@ -38,6 +38,9 @@ US INDEX OPEN (Shyam, 16 Dec 2026): us-index-open-v1 sends on its own switch, SM
 two lines of its own: the New York range it broke with how many of the three indices agree, and the day's high-impact US
 events from SignalMesh's calendar (NOT AVAILABLE when the calendar is not fresh — never "no news").
 
+SMART MONEY v2 (Shyam, 17 Dec 2026): smc-ob-v2 sends on its own switch, SMT_TELEGRAM_SMC_CONFIRM (default on), on the timeframes and
+instruments smc-ob-v1 sends on. Its first line ends "after rejection + confirmation": a touch of the block alone never sends.
+
 ONE MESSAGE PER FIRE: the key is sender + population / module + signal id + symbol + timeframe, never the id alone
 (one Pine id is the same on every symbol that fires on that bar).
 
@@ -70,7 +73,8 @@ TRIES = 3
 RETRY_S = 5.0
 TIMEOUT_S = 10.0
 MAX_AGE_S = 1800.0        # no line later than this after the bar's close, whatever the timeframe
-JOURNAL_NAMES = {"zigzag-pullback": "ZigZag", "smc-ob": "Smart Money", "us-index-open": "US Index Open"}      # the sender's name on the line; any other module prints its own id
+SMC_CONFIRM = "smc-ob-confirm"                # smc-ob-v2's journal module (strategies.STUDIES)
+JOURNAL_NAMES = {"zigzag-pullback": "ZigZag", "smc-ob": "Smart Money", "smc-ob-confirm": "Smart Money v2", "us-index-open": "US Index Open"}      # the sender's name on the line; any other module prints its own id
 
 
 def max_age(tf: str) -> float:
@@ -168,7 +172,7 @@ def journal_text(f: dict, now: float, ctx: dict | None = None, extra: list[str] 
     order = (" LIMIT" if f.get("entry_mode") == "zone" else "")
     name = JOURNAL_NAMES.get(str(f.get("module")), str(f.get("module")))
     after = (f.get("detail") or {}).get("after")
-    at = " at the order block" if f.get("module") == "smc-ob" else ""
+    at = " at the order block" if f.get("module") in ("smc-ob", SMC_CONFIRM) else ""
     close = f["made_bar"] + TF_SECONDS[tf]
     return "\n".join([
         f"<b>{_e(sym)}</b> {_e(tf)} · {_e(name)} · {_e(side)}{order}{at}" + (f" after {_e(after)}" if after else ""),
@@ -430,9 +434,18 @@ def from_settings(s) -> Notifier:
     mods = tuple(m.strip() for m in str(s.telegram_journal_modules).split(",") if m.strip())
     if getattr(s, "telegram_index_open", False) and "us-index-open" not in mods:
         mods += ("us-index-open",)              # Shyam, 16 Dec 2026: the US index study sends its own message; its own switch, so a list written in .env need not change
+    tfs = parse_timeframes(getattr(s, "telegram_journal_timeframes", ""))
+    sym_tfs = parse_symbol_timeframes(getattr(s, "telegram_journal_symbol_timeframes", ""))
+    if getattr(s, "telegram_smc_confirm", False) and SMC_CONFIRM not in mods:
+        # Shyam, 17 Dec 2026: smc-ob-v2 sends too. Its own switch (a list written in .env need not change), and it FOLLOWS smc-ob-v1's
+        # timeframes and instruments unless the settings name it themselves — so v2 can never send more widely than v1 by accident.
+        mods += (SMC_CONFIRM,)
+        if SMC_CONFIRM not in tfs and "smc-ob" in tfs:
+            tfs[SMC_CONFIRM] = tfs["smc-ob"]
+        if not any(m == SMC_CONFIRM for m, _ in sym_tfs):
+            sym_tfs.update({(SMC_CONFIRM, sym): v for (m, sym), v in list(sym_tfs.items()) if m == "smc-ob"})
     return Notifier(s.telegram_bot_token, s.telegram_chat_id, v18_population=str(s.telegram_v18_population).strip() or "v18.12",
-                    v18_kinds=kinds, journal_modules=mods, journal_timeframes=parse_timeframes(getattr(s, "telegram_journal_timeframes", "")),
-                    journal_symbol_timeframes=parse_symbol_timeframes(getattr(s, "telegram_journal_symbol_timeframes", "")))
+                    v18_kinds=kinds, journal_modules=mods, journal_timeframes=tfs, journal_symbol_timeframes=sym_tfs)
 
 
 if __name__ == "__main__":      # python -m signalmesh_terminal.telegram  → one TEST line; prints Telegram's verdict, never a secret

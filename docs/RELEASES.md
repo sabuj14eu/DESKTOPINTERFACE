@@ -5,6 +5,54 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.39.0 — 2026-12-17
+
+Two things Shyam asked for on 17 Dec, with a reviewer's words in hand: "touching an order block is NOT a SELL signal. We need
+rejection and confirmation", and "ONH/ONL: ?we have?" — then: "if you build send telegram massage and show on chart otherwise
+i will not see". Both are DISPLAY ONLY: no order path, an input to no rule. `smc-ob-v1` is not edited — a new rule is a new version.
+
+### Changes
+- **Strategy 5 v2, `smc-ob-v2` (module `smc-ob-confirm`): the same order block, entered only after a rejection and a
+  confirmation.** A touch alone is never an entry. In order: (1) price trades into the block; (2) a rejection candle forms in
+  it — it closes away from the block and its wick on the block's side is at least 35% of its range; (3) within 2 bars a bar
+  CLOSES beyond that candle's far end. Only then is there an entry, at that close. A bar that closes beyond the block's far
+  edge first ends the setup. SL = the invalidation level (the block's far edge, or the extreme since the touch when that is
+  farther) plus 0.5 ATR. TP1 = 1.6 times the risk. TP2 = 127.2% of the leg when that lies beyond TP1, else 2.5 times the risk.
+- **Every block is accounted for, not only the entries.** The report lists, for each order block read in the stored bars:
+  entered, or why not — price never came back, touched with no rejection candle, a rejection that was not confirmed, the
+  block broken, and "(missed)" when price reached the broken level with no confirmed entry.
+- **Recorded beside v1** in the Forecast Journal (15m and 1h), so the two can be compared on the same blocks.
+- **Telegram:** v2 sends on the same timeframes as v1 (1h; GOLD and SILVER also 15m), with its own switch
+  (`SMT_TELEGRAM_SMC_CONFIRM`, on). The message says "after rejection + confirmation". The freshness rule is unchanged: only
+  a plan recorded for the first time, LIVE, whose bar closed at most one bar (at most 30 minutes) ago.
+- **ONH / ONL (`overnight-v1`): the overnight high and low, on the chart and in the report.** The session is 16:00 New York
+  (US cash close) to 09:30 New York (US cash open) of the next weekday, summer and winter time followed; every time is shown
+  in UTC. From closed 15m bars only. The high is a solid line and the low a dashed one, each with its name and price. While
+  the session runs the range reads NOT COMPLETE and both labels say "so far". Afterwards a wick beyond a level reads SWEPT
+  and a close beyond it reads BROKEN, with the bar's time (a level wicked first and closed through later reads BROKEN). Its
+  label is never dropped when other studies' labels are in the way: it slides along its own line. No 15m bars for the session: NOT AVAILABLE, never a level from
+  other bars. The Asian high / low keep their own name and are not touched.
+- No new polling. On a 15m chart ONH / ONL is calculated from the chart's own bars. On another timeframe it reads the 15m
+  bars at most once per instrument per 15 minutes, through the same cache the 15m chart uses, and only while a chart is open.
+
+### Fixed bugs
+- **The update's "screenshots / chart checks" step failed once on the box** (17 Dec, 2.38.1): the Forecast Journal panel took
+  longer than 30 s right after the restart; the same step run alone then passed. That one wait now has the 90 s the other
+  panels of the same file have. Nothing was wrong with the Terminal itself.
+
+### Outstanding issues
+- **`smc-ob-v2` is NOT PROVEN.** Its numbers (35% wick, 2 bars, 1.6R, 2.5R) are this window's reading of Shyam's rule, fixed
+  before any result. Nothing may be tuned in place; a change is `-v3`. Judge nothing before 20 finished plans, about 100 to decide.
+- v2 enters later than v1's limit, at a worse price. Fewer entries is not better entries: only the journal can say.
+- Rejected and missed setups are listed from the stored bars each time; only entries are written to the journal.
+- The journal shows win rate and average R per plan. Profit factor and maximum drawdown are not shown yet, and no spread or
+  commission is taken off: the Terminal has no cost figure. Both need Shyam's word (which cost to assume).
+- ONH / ONL sends no Telegram message and is recorded nowhere: it is a level. US holidays are not known to it.
+- Both new studies are OFF until ticked once in the indicator list (Pattern studies).
+- Not built from the reviewer's list, because they are not the Terminal's: excluding a stale DXY from entry scoring (the
+  Terminal's strategies read no DXY; that scoring is v18's and the platform desk's), the calendar's missing actuals (the
+  platform's feed; the report already says they are not sent), and the bridge's tick time (the bridge sends none; the report says so).
+
 ## 2.38.1 — 2026-12-17
 
 A finished idea no longer reads like a signal. Shyam, 17 Dec, with a Smart Money card on screen that said "▼ SELL" in large

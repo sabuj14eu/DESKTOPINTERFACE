@@ -3,8 +3,9 @@
 a 61.8% pullback onto a broken level) and one seeded market window for the two rule sets too long to draw by hand.
 Not a market: the point is that a study which cannot fire here cannot fire anywhere."""
 import math
+from datetime import datetime, timezone
 
-from signalmesh_terminal import strategies, studies as st, swingsetups, zigzag
+from signalmesh_terminal import overnight, strategies, studies as st, swingsetups, zigzag
 
 import market
 
@@ -129,6 +130,8 @@ def payload(symbol, tf, bars, ctx=None):
     out["swing"] = swingsetups.analyse(symbol, tf, bars)
     out["zigzag"] = zigzag.analyse(symbol, tf, bars)
     out["strategies"] = {sid: strategies.analyse(sid, symbol, tf, [dict(x) for x in bars], ctx or {}) for sid in strategies.STUDIES}
+    # overnight-v1 reads closed 15m bars; "now" is the close of the series' last bar, so the same series always gives the same levels
+    out["overnight"] = overnight.levels(bars if tf == "15m" else None, datetime.fromtimestamp(bars[-1]["t"] + st.TF_SEC.get(tf, 900), timezone.utc))
     out["decimals"] = 2
     return out
 
@@ -139,17 +142,19 @@ def scenarios():
     az, az_ctx = asia_sweep()
     mw, mw_ctx = market_window()
     ix, ix_ctx = us_index_open_ctx()
+    s2, s2_ctx = market_window(seed=1, end=571, n=500)         # 500 bars, as the chart loads: the confirmed entry two bars back is open and recordable
     return {
-        "us_index_open": ("15m", ix, ix_ctx, ["st-s-index"]),
+        "us_index_open": ("15m", ix, ix_ctx, ["st-s-index", "st-onh"]),
         "wolfe_bull_live": ("15m", wolfe_live(True), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag", "st-s-smc"]),
         "wolfe_bear_live": ("15m", wolfe_live(False), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag"]),
         "wolfe_gone": ("15m", wolfe_fast_reversal(), None, ["st-wolfe"]),
         "wolfe_finished": ("15m", wolfe_wedge(True), None, ["st-wolfe", "st-avwap", "st-vp"]),
         "wolfe_developing": ("15m", wolfe_four_points(), None, ["st-wolfe", "st-avwap", "st-vp"]),
-        "zigzag_leg": ("15m", zigzag_leg(), None, ["st-zigzag", "st-elliott", "st-fib", "st-avwap", "st-vp"]),
+        "zigzag_leg": ("15m", zigzag_leg(), None, ["st-zigzag", "st-elliott", "st-fib", "st-avwap", "st-vp", "st-onh"]),
         "fib_plan_open": ("15m", fib_plan_open(), None, ["st-fib"]),
         "fib_plan_passed": ("15m", fib_plan_passed(), None, ["st-fib"]),
         "trend_pullback": ("1h", tp, tp_ctx, ["st-s-trend", "st-zigzag", "st-avwap", "st-vp"]),
-        "asia_sweep": ("15m", az, az_ctx, ["st-s-asia", "st-avwap", "st-vp"]),
-        "market_1h": ("1h", mw, mw_ctx, ["st-s-asia", "st-s-break", "st-s-range", "st-s-smc", "st-swing", "st-zigzag", "st-avwap", "st-vp"]),
+        "asia_sweep": ("15m", az, az_ctx, ["st-s-asia", "st-avwap", "st-vp", "st-onh"]),
+        "market_1h": ("1h", mw, mw_ctx, ["st-s-asia", "st-s-break", "st-s-range", "st-s-smc", "st-s-smc2", "st-swing", "st-zigzag", "st-avwap", "st-vp"]),
+        "smc_confirm_open": ("1h", s2, s2_ctx, ["st-s-smc2"]),
     }
