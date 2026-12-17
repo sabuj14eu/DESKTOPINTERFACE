@@ -505,7 +505,25 @@ def _studies_core(sym: str, tf: str) -> tuple[dict, list[dict], dict]:
     out["swing"] = _cached(f"swing:{key}", lambda: swingsetups.analyse(sym, tf, bars), ttl=600)
     out["zigzag"] = _cached(f"zigzag:{key}", lambda: zigzag.analyse(sym, tf, bars), ttl=600)       # zigzag-v2, its own key
     out["strategies"] = _cached(f"strategies:{key}", lambda: _strategies(sym, tf, bars), ttl=600)   # the strategies, each its own version
+    out["overnight"] = _overnight(sym, tf, bars)           # overnight-v1 (ONH / ONL): its own study and its own key
     return raw, bars, out
+
+
+def _overnight(sym: str, tf: str, bars: list[dict]) -> dict:
+    """ONH / ONL from closed 15m bars. Kept for one 15-minute slot: the levels can only change when a 15m bar closes, so the chart's
+    own refresh never makes this ask SignalMesh more than once per instrument per quarter of an hour (and not at all on a 15m chart,
+    whose bars are already here)."""
+    import time as _t
+    from . import overnight
+
+    def make():
+        try:
+            m15 = bars if tf == "15m" else (pattern_studies.bars_from(_cached(f"candles:{sym}:15m:500", lambda: provider().candles(sym, "15m", 500)))
+                                            if "15m" in _stored_tfs(sym) else None)
+        except ProviderError:
+            m15 = None
+        return overnight.levels(m15)
+    return _cached(f"overnight:{sym}:{int(_t.time()) // 900}:{bars[-1]['t'] if bars and tf == '15m' else 0}", make, ttl=900)
 
 
 @router.get("/studies")

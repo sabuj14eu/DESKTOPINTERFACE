@@ -75,7 +75,7 @@ def test_the_default_settings_send_nothing(fixture_app):
     from signalmesh_terminal import routes
     st = routes.notifier().status()
     assert st["state"] == "NOT CONFIGURED" and st["token_set"] is False and st["chat_set"] is False
-    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback", "smc-ob", "us-index-open"] and st["journal_timeframes"] == {"smc-ob": ["1h"]}
+    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback", "smc-ob", "us-index-open", "smc-ob-confirm"] and st["journal_timeframes"] == {"smc-ob": ["1h"], "smc-ob-confirm": ["1h"]}
 
 
 def test_system_route_reports_the_telegram_state_and_no_secret(client, monkeypatch):
@@ -414,3 +414,43 @@ def test_a_typo_in_the_instrument_setting_adds_nothing():
     assert tg.parse_symbol_timeframes("smc-ob:GOLD:15m, smc-ob:silver:15m+1h") == {("smc-ob", "GOLD"): ("15m",), ("smc-ob", "SILVER"): ("15m", "1h")}
     assert tg.parse_symbol_timeframes("smc-ob:GOLD:15mins,smc-ob:GOLD,GOLD:15m:,::,") == {}
     assert tg.parse_symbol_timeframes("") == {} and tg.parse_symbol_timeframes(None) == {}
+
+
+# ---------------------------------------------------------------- smc-ob-v2 (Shyam, 17 Dec 2026: "send telegram message … otherwise i will not see")
+def smc2_entry(tf="1h", side="SHORT", sym="BTC"):
+    f = zz(side, tf=tf, module="smc-ob-confirm")
+    px = f["made_price"]
+    return {**f, "symbol": sym, "method_version": "smc-ob-v2", "entry_mode": "at_close", "entry_low": px, "entry_high": px,
+            "pattern": "SMART MONEY v2 SELL — order block of the BOS below 98000: rejection candle, then confirmation",
+            "detail": {"break": "BOS", "level": 98000.0, "after": "rejection + confirmation"}}
+
+
+def test_smart_money_v2_follows_v1s_timeframes_and_says_rejection_and_confirmation():
+    from signalmesh_terminal.config import Settings
+    n = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT))
+    assert "smc-ob-confirm" in n.journal_modules and n.journal_timeframes["smc-ob-confirm"] == n.journal_timeframes["smc-ob"] == ("1h",)
+    assert n.journal_symbol_timeframes[("smc-ob-confirm", "GOLD")] == n.journal_symbol_timeframes[("smc-ob", "GOLD")] == ("15m",)
+    wire = Wire()
+    m = notifier(wire, journal_modules=n.journal_modules, journal_timeframes=n.journal_timeframes, journal_symbol_timeframes=n.journal_symbol_timeframes)
+    assert m.journal_forecast(smc2_entry("1h"), "a", "LIVE") == "QUEUED"
+    assert m.journal_forecast(smc2_entry("15m"), "b", "LIVE") == "NOT_SELECTED"                 # recorded and drawn on 15m, sent on 1h — as v1
+    assert m.journal_forecast(smc2_entry("15m", sym="GOLD"), "c", "LIVE") == "QUEUED"           # gold and silver also on 15m — as v1
+    assert m.journal_forecast(smc2_entry("1h"), "d", "BACKFILL") == "NOT_LIVE"
+    assert m.journal_forecast(smc_plan("1h"), "e", "LIVE") == "QUEUED"                          # v1 still sends its own line: two studies, two senders
+    send(m)
+    head = wire.sent[0].split("\n")
+    assert head[0] == "<b>BTC</b> 1h · Smart Money v2 · SELL at the order block after rejection + confirmation"
+    assert head[1].startswith("Price ") and " · Entry " in head[1] and "Zone" not in head[1] and "LIMIT" not in head[0]
+    assert head[2].startswith("SL ") and " · TP1 " in head[2] and " · TP2 " in head[2]
+    assert any("Smart Money · BUY LIMIT at the order block" in t for t in wire.sent)
+
+
+def test_smart_money_v2_has_its_own_switch_and_a_setting_that_names_it_wins():
+    from signalmesh_terminal.config import Settings
+    off = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_smc_confirm=False))
+    assert "smc-ob-confirm" not in off.journal_modules and "smc-ob-confirm" not in off.journal_timeframes
+    own = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_journal_timeframes="smc-ob:1h,smc-ob-confirm:15m+1h",
+                                    telegram_journal_symbol_timeframes="smc-ob:GOLD:15m"))
+    assert own.journal_timeframes["smc-ob-confirm"] == ("15m", "1h") and ("smc-ob-confirm", "GOLD") in own.journal_symbol_timeframes
+    listed = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_journal_modules="zigzag-pullback"))
+    assert listed.journal_modules[-1] == "smc-ob-confirm" and "smc-ob" not in listed.journal_modules      # a list written before v2 existed need not change

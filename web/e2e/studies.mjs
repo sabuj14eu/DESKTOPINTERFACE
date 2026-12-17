@@ -37,7 +37,7 @@ const tagTone = await p.$$eval('.watch .gaptag', (els) => els.map((e) => e.class
 ok(JSON.stringify(tagTone) === JSON.stringify(['good', 'dim', 'dim']), `only a confirmed open gap is coloured ${JSON.stringify(tagTone)}`);
 ok(pillPast.length >= 3 && JSON.stringify(pillPast) === JSON.stringify(pillBefore), `the gap tags do not move the Plan column (px from the panel edge, without ${JSON.stringify(pillBefore)} · with ${JSON.stringify(pillPast)})`);
 await p.click('[data-testid=chart-indicators]');
-const ids = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range', 'st-s-smc'];
+const ids = ['st-fib', 'st-avwap', 'st-wolfe', 'st-elliott', 'st-vp', 'st-swing', 'st-zigzag', 'st-s-trend', 'st-s-asia', 'st-s-break', 'st-s-range', 'st-s-smc', 'st-s-smc2', 'st-onh'];
 // the three level colours are explained in the method window, not in the list (the list stays short)
 await p.click('[data-testid=st-method-menu]'); await p.waitForSelector('[data-testid=st-method-panel]');
 const legend = await p.$$eval('[data-testid=plan-legend] b', (els) => els.map((e) => [e.textContent.replace('┅', '').trim(), getComputedStyle(e).color]));
@@ -76,13 +76,24 @@ const hyp = texts.filter((x) => x.text.includes('hypothetical'));
 ok(hyp.length >= 3 && hyp.every((x) => ['241,245,249', '248,113,113', '74,222,128'].includes(rgb(x.color))), `plan labels are readable, in the level's colour (${hyp.length} labels: ${[...new Set(hyp.map((x) => rgb(x.color)))].join(' · ')})`);
 ok(hyp.filter((x) => /\bSL\b|invalid/.test(x.text)).every((x) => rgb(x.color) === '248,113,113') && hyp.filter((x) => /\bTP[12]\b|target/.test(x.text)).every((x) => rgb(x.color) === '74,222,128'), 'SL labels are red and TP labels are green');
 // tags: the study's short name in dark text, on a box in the colour shown beside the study's name in the menu
-const short = { 'Fib ext': 'st-fib', Wolfe: 'st-wolfe', Elliott: 'st-elliott', 'Swing setups': 'st-swing', ZigZag: 'st-zigzag', 'S1 Trend pullback': 'st-s-trend', 'S2 Asia sweep': 'st-s-asia', 'S3 Break-retest': 'st-s-break', 'S4 Range revert': 'st-s-range', 'S5 Smart Money': 'st-s-smc' };
+const short = { 'Fib ext': 'st-fib', Wolfe: 'st-wolfe', Elliott: 'st-elliott', 'Swing setups': 'st-swing', ZigZag: 'st-zigzag', 'S1 Trend pullback': 'st-s-trend', 'S2 Asia sweep': 'st-s-asia', 'S3 Break-retest': 'st-s-break', 'S4 Range revert': 'st-s-range', 'S5 Smart Money': 'st-s-smc', 'S5 v2 Smart Money': 'st-s-smc2' };
 const menuColor = Object.fromEntries(menu.filter((m) => m[0]).map((m) => [m[0].replace('ind-', ''), rgb(m[1])]));
 const tags = paint.map((x, i) => ({ ...x, i })).filter((x) => x.k === 'text' && short[x.text]);
 const seen = [...new Set(tags.map((x) => x.text))];
 // which studies have something to tag depends on the fixture's bars, and those move with the clock: at least one tag, never a fixed number
 ok(seen.length >= 1, `study tags are painted before the labels (${seen.join(', ')})`);
 ok(tags.every((t) => rgb(t.color) === '11,18,32' && rgb(paint[t.i - 1].color) === menuColor[short[t.text]]), 'each tag is the study\'s name on the study\'s own colour (the one in the menu)');
+// ONH / ONL — the overnight high is a SOLID line and the low a DASHED one, both in the study's own colour, each with its name and price
+{
+  const sym = await p.evaluate(() => window.__smtChart.symbol());
+  const tfNow = ((await p.getByTestId('st-report').innerText()).match(new RegExp(sym + ' (\\w+) ·')) || [])[1];
+  const ov = (await p.evaluate(async ([s, t]) => (await fetch(`api/terminal/studies?symbol=${s}&tf=${t}`)).json(), [sym, tfNow])).overnight || {};
+  const mine = strokes.filter((x) => rgb(x.color) === '167,139,250');
+  const names = texts.filter((x) => /^ON[HL] · /.test(x.text)).map((x) => x.text.slice(0, 3));
+  ok(ov.state === 'OK' ? counts['st-onh'] === 2 && mine.some((x) => x.dash === '6,4') && mine.some((x) => !x.dash) && names.includes('ONH') && names.includes('ONL') && menuColor['st-onh'] === '167,139,250'
+    : counts['st-onh'] === 0 && names.length === 0 && (await p.getByTestId('st-onh-state').innerText()).includes('NOT AVAILABLE'),
+  `ONH / ONL on ${sym} ${tfNow}: ${ov.state} — ${ov.state === 'OK' ? `solid high and dashed low drawn (${JSON.stringify(ov.levels.map((l) => [l.name, l.level, l.status]))})` : ov.note}`);
+}
 // GAP UP / GAP DOWN — its own switch in the same menu; what is drawn is exactly what the adapter's gap history holds ("finished plans too" is ticked in this run)
 await p.click('[data-testid=chart-indicators]'); await p.check('[data-testid=ind-gap-day]'); await p.keyboard.press('Escape');
 await p.waitForSelector('[data-testid=gap-report]'); await p.waitForFunction(() => !document.querySelector('[data-testid=gap-report]').textContent.includes('loading'), null, { timeout: 30000 });

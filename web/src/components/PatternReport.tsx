@@ -1,4 +1,4 @@
-import { PATTERN_NOTE, PLAN_LEGEND, PLAN_LEVELS, STRATEGY_OF, WOLFE_GONE, fibPlanShown, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
+import { OVERNIGHT_ID, PATTERN_NOTE, PLAN_LEGEND, PLAN_LEVELS, STRATEGY_OF, WOLFE_GONE, fibPlanShown, type ElliottCount, type PatternData, type PatternId, type Pt } from '../patterns';
 import { fmtTs, px } from '../util';
 import SimpleTradeCard, { TOO_OLD, UNPROVEN, lifeOfStatus, sideOf, staleLife, unprovenFromJournal, type PriceNow } from './SimpleTradeCard';
 
@@ -92,6 +92,17 @@ export default function PatternReport({ data, on, symbol, tf, now }: { data: Pat
     <section data-testid="st-report">
       {d.freshness && d.freshness.state !== 'LIVE' && <div className="scen bearish" data-testid="st-stale"><b className="bad">DATA {d.freshness.state}</b> — the newest closed bar ended {fmtTs(d.through_close_utc)}{d.freshness.age_min != null ? ` (${Math.round(d.freshness.age_min)} min old, limit ${d.freshness.limit_min ?? '—'})` : ''}. Everything below is calculated from that bar: it is the last known picture, not a live market. No new setup is made or recorded until a new bar closes.</div>}
       <div className="dim">pattern studies · {symbol} {tf} · {d.bars_used} closed bars through {fmtTs(d.through_close_utc)} · Wolfe, Elliott and the Fibonacci plan are recorded in the Forecast Journal; anchored VWAP, the volume profile and the Fibonacci levels are context only</div>
+      {on(OVERNIGHT_ID) && d.overnight && (() => { const o = d.overnight; return <div data-testid="st-onh-report">
+        <h5>ONH / ONL — OVERNIGHT HIGH AND LOW <span className="dim">· {o.version} · session 16:00 to 09:30 New York · every time below is UTC</span></h5>
+        {o.state !== 'OK' ? <div className="warn" data-testid="st-onh-state">NOT AVAILABLE — {o.note}</div> : <>
+          <div data-testid="st-onh-session">Session {fmtTs(o.start_utc)} → {fmtTs(o.end_utc)} · <b className={o.complete ? 'good' : 'warn'}>{o.complete ? 'RANGE COMPLETE' : 'RANGE NOT COMPLETE — both levels are "so far"'}</b> · {o.bars} closed 15m bars, first {fmtTs(o.first_bar_utc)}, last closed {fmtTs(o.last_bar_close_utc)}</div>
+          <table className="grid sr" data-testid="st-onh-table"><thead><tr><th>Level</th><th>Price</th><th>Made</th><th>Swept?</th></tr></thead><tbody>
+            {o.levels.map((l) => <tr key={l.name} className="mono"><td><b>{l.name}</b> · overnight {l.name === 'ONH' ? 'high' : 'low'}</td><td>{px(l.level, dec)}</td><td>{fmtTs(l.time_utc)}</td>
+              <td className={l.status === 'unswept' ? '' : l.status === 'forming' ? 'dim' : 'warn'}>{l.status === 'forming' ? 'not judged — the range is not complete' : l.status === 'unswept' ? 'NOT SWEPT' : `${l.status === 'swept' ? 'SWEPT by a wick' : 'BROKEN by a close'} — bar closed ${fmtTs(l.status_at_utc)}`}</td></tr>)}
+          </tbody></table>
+          <div className="dim">{o.note} · a level, not a signal: recorded nowhere, an input to nothing · US holidays are not known · the Asian high / low are a different study and keep their own name</div>
+        </>}
+      </div>; })()}
       {on('st-fib') && fib && <div data-testid="st-fib-report">
         <h5>FIBONACCI EXTENSION <span className="dim">· last three confirmed swings</span></h5>
         {fib.state !== 'OK' ? <div className="dim" data-testid="st-fib-state">NONE — {fib.note}</div> : <>
@@ -195,7 +206,7 @@ export default function PatternReport({ data, on, symbol, tf, now }: { data: Pat
       {(Object.entries(STRATEGY_OF) as [PatternId, string][]).filter(([pid]) => on(pid)).map(([pid, sid]) => { const sd = d.strategies?.[sid]; return sd ? <div key={pid} data-testid={`${pid}-report`}>
         <h5>{sd.title.toUpperCase()} <span className="dim">· {sd.method_version} · {sd.rule}</span></h5>
         <div className="dim">differs from the text: {sd.deviations} · {sd.indicators}</div>
-        {sd.days?.length ? <div className="dim" data-testid={`${pid}-days`}>each New York session, from the stored bars only: {sd.days.map((x) => <div key={x.day} className="mono">{x.day.slice(5)} · {x.result}</div>)}</div> : null}
+        {sd.days?.length ? <div className="dim" data-testid={`${pid}-days`}>{sd.days_label ?? 'each New York session, from the stored bars only'}: {sd.days.map((x) => <div key={x.day} className="mono">{x.day.slice(5)} · {x.result}</div>)}</div> : null}
         {sd.state !== 'OK' ? <div className="dim" data-testid={`${pid}-state`}>{sd.state} — {sd.note}</div> : <>
           {(() => { const x = newest(sd.plans); return x ? <><NoOpen over={x.done} d={d} id={`stc-${pid}`} /><SimpleTradeCard testid={`stc-${pid}`} title={`${sd.title} · made ${ts(x.made_bar)}`} side={sideOf(x.side)} entry={[x.zone_low, x.zone_high]} stop={x.sl} targets={[x.tp1, x.tp2]} dec={dec} now={now}
             life={staleLife(fresh, lifeOfStatus(x.status, x.done))} unproven={x.recordable === false ? `${UNPROVEN} This one is not recorded, so it will never be tested.` : unproven(d, sd.module)} /></> : null; })()}

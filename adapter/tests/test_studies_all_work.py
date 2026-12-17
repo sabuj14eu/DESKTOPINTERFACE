@@ -1,4 +1,4 @@
-"""DO ALL TWELVE CHART STUDIES WORK? (eleven until Strategy 5, smc-ob-v1, was added on 2026-12-07) — one repeatable check (Shyam, 2026-12-01: "check all of them really work").
+"""DO ALL FIFTEEN CHART STUDIES WORK? (eleven until Strategy 5, smc-ob-v1, was added on 2026-12-07; fifteen with the US index open study, smc-ob-v2 and ONH / ONL) — one repeatable check (Shyam, 2026-12-01: "check all of them really work").
 
 For every study: the adapter computes it without error on every series the fixture stores and on awkward series (time
 gaps, no tick volume, a flat market, the minimum number of bars); on a series drawn to trigger it, it produces the
@@ -24,8 +24,8 @@ from test_studies import gapped, walk
 
 WEB_FIXTURE = Path(__file__).resolve().parents[2] / "web" / "src" / "__tests__" / "fixtures" / "study_payloads.json"
 STRATEGY_OF = {"st-s-trend": "trend-pullback", "st-s-asia": "asia-sweep", "st-s-break": "break-retest", "st-s-range": "range-revert", "st-s-smc": "smc-ob",
-               "st-s-index": "us-index-open"}
-ALL_STUDIES = ["st-fib", "st-avwap", "st-wolfe", "st-elliott", "st-vp", "st-swing", "st-zigzag", *STRATEGY_OF]
+               "st-s-index": "us-index-open", "st-s-smc2": "smc-ob-confirm"}
+ALL_STUDIES = ["st-fib", "st-avwap", "st-wolfe", "st-elliott", "st-vp", "st-swing", "st-zigzag", *STRATEGY_OF, "st-onh"]
 
 # THE KEYS THE CHART READS, per object, exactly as buildPatternShapes spells them (web/src/patterns.ts).
 PT = {"name", "kind", "price", "time"}
@@ -118,6 +118,11 @@ def check_keys(d):
         for x in s["plans"]:
             _has(x, "strategy.plan")
             _num(x["zone_low"], x["zone_high"], x["sl"], x["tp1"], x["tp2"], x["expires_time"])
+    ov = d["overnight"]
+    assert {"version", "state", "note", "rule", "start", "end", "start_utc", "end_utc", "complete", "bars", "levels", "times_are"} <= set(ov)
+    for x in ov["levels"]:
+        assert {"name", "level", "time", "time_utc", "status", "status_at", "status_at_utc"} <= set(x)
+        _num(x["level"], x["time"])
     assert isinstance(d["decimals"], int)
 
 
@@ -135,6 +140,8 @@ def drawable(d):
     }
     for pid, sid in STRATEGY_OF.items():
         out[pid] = d["strategies"][sid]["state"] == "OK" and bool(d["strategies"][sid]["plans"])
+    ov = d.get("overnight") or {}
+    out["st-onh"] = ov.get("state") == "OK" and [x["name"] for x in ov["levels"]] == ["ONH", "ONL"]
     return out
 
 
@@ -202,6 +209,17 @@ def test_the_drawn_series_hold_an_open_plan_for_every_study_that_draws_levels(pa
         assert any(not x["done"] for x in payloads["market_1h"][0]["strategies"][sid]["plans"]), sid
     smc = [x for x in payloads["wolfe_bull_live"][0]["strategies"]["smc-ob"]["plans"] if not x["done"]]
     assert smc and smc[-1]["word"] == "SELL LIMIT" and smc[-1]["status"] == "WAITING FOR THE ENTRY"
+    # v2 is never "waiting for the entry": it has no plan until the confirmation candle closes, and the plan is that close
+    v2 = [x for x in payloads["smc_confirm_open"][0]["strategies"]["smc-ob-confirm"]["plans"] if not x["done"]]
+    assert v2 and v2[-1]["word"] == "BUY at close" and v2[-1]["status"] == "ENTERED · open" and v2[-1]["recordable"] and v2[-1]["entry_mode"] == "at_close"
+    assert v2[-1]["sl"] < v2[-1]["made_price"] < v2[-1]["tp1"] < v2[-1]["tp2"]
+    assert abs((v2[-1]["tp1"] - v2[-1]["made_price"]) / (v2[-1]["made_price"] - v2[-1]["sl"]) - 1.6) < 1e-6          # TP1 is 1.6 times the risk, exactly
+    days = payloads["smc_confirm_open"][0]["strategies"]["smc-ob-confirm"]["days"]
+    assert days and all(d["result"].split(": ", 1)[0].split(" block ")[0] in ("BUY", "SELL") for d in days)       # every block read is accounted for in words
+    ov = payloads["us_index_open"][0]["overnight"]
+    assert ov["complete"] and {x["name"]: x["status"] for x in ov["levels"]} == {"ONH": "broken", "ONL": "swept"}
+    assert not payloads["asia_sweep"][0]["overnight"]["complete"] and all(x["status"] == "forming" for x in payloads["asia_sweep"][0]["overnight"]["levels"])
+    assert payloads["market_1h"][0]["overnight"]["state"] == "NOT AVAILABLE"                                         # no 15m bars given: never a level from 1h bars
 
 
 def test_the_asian_sweep_plan_is_the_one_drawn_by_hand():

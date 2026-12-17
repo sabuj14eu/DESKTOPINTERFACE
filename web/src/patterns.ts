@@ -9,7 +9,7 @@
 // Swing setups (swing-setups-v1) come in the same payload under `swing` and are journalled too.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
 
-export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range' | 'st-s-smc' | 'st-s-index';
+export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range' | 'st-s-smc' | 'st-s-index' | 'st-s-smc2' | 'st-onh';
 export interface PatternStudy { id: PatternId; name: string; short: string; color: string; what: string }
 export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-fib', name: 'Fibonacci extension — targets from the last swing, with an entry / SL / TP plan', short: 'Fib ext', color: '#fbbf24', what: 'levels C + ratio × (B − A) from the last three confirmed swing pivots, with which are reached; and a plan made when C is confirmed: BUY / SELL STOP entry at B, SL at C, TP1 at the 1.0 extension, TP2 at 1.618; recorded in the Forecast Journal (fib-plan-v1) — unproven' },
@@ -25,10 +25,14 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-s-range', name: 'Strategy 4 — Range mean reversion (VWAP ±2 SD, RSI, 4h ADX)', short: 'S4 Range revert', color: '#f97316', what: 'quiet 4h market, rejection of the weekly anchored VWAP ±2 SD band with RSI extreme: entry at close, SL, TP1 the VWAP, TP2 the opposite 1 SD; recorded (range-revert-v1, 1h)' },
   { id: 'st-s-smc', name: 'Strategy 5 — Smart Money order block (BOS pullback)', short: 'S5 Smart Money', color: '#c084fc', what: 'a bar closes beyond a swing WITH the structure (a BOS; a CHoCH makes no plan): LIMIT at the order block, SL 0.5 ATR beyond it, TP1 the broken level, TP2 127.2% of the leg; the terminal\'s own rule, NOT PROVEN; recorded (smc-ob-v1, 15m / 1h), Telegram on 1h only' },
   { id: 'st-s-index', name: 'Strategy 6 — US index open (US100 / US30 / US500 only)', short: 'S6 US index', color: '#f43f5e', what: 'the 09:30-10:00 New York range: a 15m bar CLOSES outside it with the 1h trend, a later bar retests the edge and holds, and a second index agrees: entry at that close, SL beyond the far side of the range, TP1 1R, TP2 the previous day or 2R; at most one call per index per day; the terminal\'s own rule, NOT PROVEN; recorded (us-index-open-v1, 15m), Telegram on each live call' },
+  { id: 'st-s-smc2', name: 'Strategy 5 v2 — Smart Money order block, entered only after rejection + confirmation', short: 'S5 v2 Smart Money', color: '#e879f9', what: 'the same order block as Strategy 5, but a TOUCH ALONE IS NEVER AN ENTRY: price trades into the block, a rejection candle forms in it (wick of 35% of its range, closing away from the block), and within 2 bars a bar CLOSES beyond that candle — only then an entry, at that close. SL beyond the invalidation level, TP1 = 1.6 times the risk. The terminal\'s own rule, NOT PROVEN; recorded beside Strategy 5 (smc-ob-v2, 15m / 1h) so the journal can compare them; Telegram as Strategy 5' },
+  { id: 'st-onh', name: 'ONH / ONL — overnight high and low (16:00 to 09:30 New York, shown in UTC)', short: 'ONH / ONL', color: '#a78bfa', what: 'the highest high and the lowest low of the closed 15m bars between the US cash close (16:00 New York) and the US cash open (09:30 New York), summer / winter time followed, every time shown in UTC. While the session runs the range is NOT COMPLETE ("so far"); afterwards a wick beyond a level sweeps it and a close beyond it breaks it. A level, not a signal: recorded nowhere, an input to nothing. Not the Asian high / low, which keep their own name' },
 ];
 /** Strategy 6 has its own heading in the indicator menu (16 Dec 2026: it sat at the end of a list longer than the window and was not found). */
 export const US_INDEX_ID: PatternId = 'st-s-index';
-export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert', 'st-s-smc': 'smc-ob', 'st-s-index': 'us-index-open' };
+export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert', 'st-s-smc': 'smc-ob', 'st-s-index': 'us-index-open', 'st-s-smc2': 'smc-ob-confirm' };
+/** ONH / ONL (overnight-v1) is a pair of levels, not a strategy: it has no plan, no record and no Telegram line. */
+export const OVERNIGHT_ID: PatternId = 'st-onh';
 // PLAN LINES — the line's COLOUR says the LEVEL and is the same in every study (Shyam, 2026-12-01: "the same colour
 // combination"): entry white, stop loss red, take profit green. WHICH STUDY drew the line is said by the small tag its label
 // starts with — the study's short name on the study's own colour, the colour beside its name in the menu and the legend.
@@ -94,17 +98,23 @@ export interface StratPlan { side: 'LONG' | 'SHORT'; word: string; name: string;
   sl: number; tp1: number; tp2: number; horizon_bars: number; recordable: boolean; status: string; done: boolean; expires_time: number }
 export interface StratData { id: string; title: string; method_version: string; module: string; rule: string; deviations: string; indicators: string; recorded_here: boolean; recorded_on: string[];
   state: string; note: string; plans: StratPlan[];
-  /** only a study that explains itself (us-index-open): one sentence per session — what happened, or what was missing */
-  days?: { day: string; result: string }[] }
+  /** only a study that explains itself: one sentence per session (us-index-open) or per order block (smc-ob-v2) — what happened, or what was missing */
+  days?: { day: string; result: string }[];
+  /** what the sentences are about, in the study's own words; absent = New York sessions (us-index-open) */
+  days_label?: string }
+/** overnight-v1: ONH / ONL of the running or last overnight session, from closed 15m bars. Times are unix seconds (UTC); *_utc are the same as text. */
+export interface OvernightLevel { name: 'ONH' | 'ONL'; level: number; time: number; time_utc: string; status: 'forming' | 'unswept' | 'swept' | 'broken'; status_at: number | null; status_at_utc: string | null }
+export interface OvernightData { version: string; state: string; note: string; rule: string; times_are: string; session_clock: string; start: number; end: number; start_utc: string; end_utc: string; as_of: string;
+  complete: boolean; bars: number; first_bar_utc?: string; last_bar_close_utc?: string; levels: OvernightLevel[] }
 export interface PatternData {
   symbol: string; tf: string; state: string; note: string; kind: string; method_version: string; methodology: Record<string, string>; level_label: string; recorded: Record<string, boolean>; recorded_note: string; journal?: { module: string; method_version?: string; timeframe: string; origin: string; recorded: number; open: number; finished: number; tp1: number; tp2: number; tp1_rate_pct: number | null; tp2_rate_pct: number | null; r_avg: number | null; r_n: number; sample: string }[]; journal_timeframes?: string[]; freshness?: { state: string; age_min: number | null; limit_min: number | null; note: string; newest_bar: string };
   source: string; bars_used: number; calculated_at: string; through_close_utc: string | null; atr: number | null; last_close?: number; decimals: number;
-  fib: FibData | null; avwap: AvwapData | null; wolfe: WolfeData | null; elliott: ElliottData | null; vp: VpData | null; swing?: SwingData | null; zigzag?: ZigZagData | null; strategies?: Record<string, StratData> | null;
+  fib: FibData | null; avwap: AvwapData | null; wolfe: WolfeData | null; elliott: ElliottData | null; vp: VpData | null; swing?: SwingData | null; zigzag?: ZigZagData | null; strategies?: Record<string, StratData> | null; overnight?: OvernightData | null;
 }
 
 // ---- what gets painted
 export type PShape =
-  | { k: 'seg'; study: string; t0: number; p0: number; t1: number | null; p1: number; color: string; width?: number; dash?: number[]; label?: string; faded?: boolean; tag?: string; tagColor?: string; level?: PlanLevel | 'target' | 'invalid' }   // t1 null = to the right edge; tag = the study's name on its own colour, before the label
+  | { k: 'seg'; study: string; t0: number; p0: number; t1: number | null; p1: number; color: string; width?: number; dash?: number[]; label?: string; faded?: boolean; keep?: 'above' | 'below'; tag?: string; tagColor?: string; level?: PlanLevel | 'target' | 'invalid' }   // t1 null = to the right edge; tag = the study's name on its own colour, before the label
   | { k: 'path'; study: string; pts: { t: number; p: number }[]; color: string; width?: number; dash?: number[]; label?: string; faded?: boolean }
   | { k: 'mark'; study: string; t: number; p: number; text: string; color: string; above: boolean; faded?: boolean }
   | { k: 'hbar'; study: string; lo: number; hi: number; frac: number; color: string; alpha: number };
@@ -112,7 +122,7 @@ const C = { fib: '251,191,36', grey: '148,163,184', red: '248,113,113', green: '
 const AV_COL: Record<string, string> = { 'swing-high': C.red, 'swing-low': C.green, day: C.blue };
 const f = (v: number, d: number) => v.toFixed(d);
 export type PatternCounts = Record<PatternId, number>;
-export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0, 'st-s-trend': 0, 'st-s-asia': 0, 'st-s-break': 0, 'st-s-range': 0, 'st-s-smc': 0, 'st-s-index': 0 };
+export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0, 'st-s-trend': 0, 'st-s-asia': 0, 'st-s-break': 0, 'st-s-range': 0, 'st-s-smc': 0, 'st-s-index': 0, 'st-s-smc2': 0, 'st-onh': 0 };
 
 // VALID ONLY (Shyam, 6 Dec 2026: "all indicator should show until valid, if not valid then disappear"): with
 // `finished: false` a plan that is over (target, stop, expired, invalidated, entry already passed) draws NOTHING on the chart —
@@ -249,8 +259,20 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
         plan(pid, name, open.made_bar, open.expires_time, v, `${name} ${f(v, dp)} · hypothetical`);
     }
   }
+  // ONH / ONL: two levels from the start of the overnight session to the right edge — the high solid, the low dashed, the price in the label.
+  // "so far" while the session runs; a swept or broken level fades and says so. A level, never a signal.
+  const ov = d.overnight;
+  if (on(OVERNIGHT_ID) && ov && ov.state === 'OK') for (const l of ov.levels) {
+    const gone = l.status === 'swept' || l.status === 'broken';
+    add({ k: 'seg', study: OVERNIGHT_ID, t0: ov.start, p0: l.level, t1: null, p1: l.level, color: OVERNIGHT_COLOR, width: 1.6, dash: l.name === 'ONL' ? [6, 4] : undefined, faded: gone, keep: l.name === 'ONL' ? 'below' : 'above',
+      label: overnightLabel(l, ov.complete, dp) });
+  }
   return { shapes, counts };
 }
+const OVERNIGHT_COLOR = '167,139,250';
+/** "ONH · 42.78" and what is true of it now: so far (the session still runs), swept by a wick, or broken by a close. */
+export const overnightLabel = (l: OvernightLevel, complete: boolean, dp: number) =>
+  `${l.name} · ${f(l.level, dp)}${!complete ? ' · so far' : l.status === 'swept' ? ' · SWEPT (wick)' : l.status === 'broken' ? ' · broken (close)' : ''}`;
 
 /** Paints the pattern studies over the candles. Coordinates are resolved at draw time, so zoom and scroll follow. */
 export class PatternPrimitive implements ISeriesPrimitive<Time> {
@@ -284,11 +306,16 @@ export class PatternPrimitive implements ISeriesPrimitive<Time> {
       const y = (v: number) => p.series.priceToCoordinate(v);
       const placed: [number, number, number, number][] = [];
       // a label; with `tag`, it starts with the study's name on the study's own colour (dark text), then the label in the line's colour
-      const text = (label: string, x: number, yy: number, color: string, faded?: boolean, force?: boolean, tag?: string, tagColor?: string) => {
+      // `keep`: the label of a level line that must never be dropped (ONH / ONL). It starts where its line starts, above or below it. Where
+      // that place is taken it slides RIGHT along its own line — a horizontal level is the same price everywhere on it — to the first free
+      // place; with none free it is drawn where it was.
+      const text = (label: string, x: number, yy: number, color: string, faded?: boolean, force?: boolean, tag?: string, tagColor?: string, keep?: boolean) => {
         ctx.font = '10px ui-monospace, Menlo, monospace';
         const tw = tag ? ctx.measureText(tag).width + 8 : 0;
-        const w = ctx.measureText(label).width + 8 + tw; const bx = Math.max(2, Math.min(W - w - 2, x)); const by = Math.max(2, Math.min(H - 14, yy - 7));
-        if (!force && placed.some(([a, b, c, d]) => bx < a + c && bx + w > a && by < b + d && by + 13 > b)) return;
+        const w = ctx.measureText(label).width + 8 + tw; let bx = Math.max(2, Math.min(W - w - 2, x)); const by = Math.max(2, Math.min(H - 14, yy - 7));
+        const taken = (at: number) => placed.some(([a, b, c, d]) => at < a + c && at + w > a && by < b + d && by + 13 > b);
+        if (keep && taken(bx)) for (let k = 1; k <= 12; k++) { const at = bx + k * (w + 6); if (at > W - w - 2) break; if (!taken(at)) { bx = at; break; } }
+        if (!force && !keep && taken(bx)) return;
         placed.push([bx, by, w, 13]);
         ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(11,18,32,.85)'; ctx.fillRect(bx, by, w, 13);
@@ -311,7 +338,9 @@ export class PatternPrimitive implements ISeriesPrimitive<Time> {
           if (xa == null || xb == null || ya == null || yb == null) continue;
           if (Math.max(xa, xb) < 0 || Math.min(xa, xb) > W) continue;
           ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xb, yb); ctx.stroke();
-          if (s.label) { ctx.font = '10px ui-monospace, Menlo, monospace'; const lw = ctx.measureText(s.label).width + (s.tag ? ctx.measureText(s.tag).width + 8 : 0); text(s.label, Math.min(xb, W) - lw - 14 - (s.t1 == null ? W * 0.27 : 0), yb - 8, s.color, s.faded, false, s.tag, s.tagColor); }
+          if (s.label) { ctx.font = '10px ui-monospace, Menlo, monospace'; const lw = ctx.measureText(s.label).width + (s.tag ? ctx.measureText(s.tag).width + 8 : 0);
+            if (s.keep) text(s.label, Math.max(0, Math.min(xa, xb)) + 4, yb + (s.keep === 'below' ? 10 : -8), s.color, s.faded, false, s.tag, s.tagColor, true);
+            else text(s.label, Math.min(xb, W) - lw - 14 - (s.t1 == null ? W * 0.27 : 0), yb - 8, s.color, s.faded, false, s.tag, s.tagColor); }
         } else if (s.k === 'path') {
           let started = false, lx = 0, ly = 0;
           ctx.beginPath();

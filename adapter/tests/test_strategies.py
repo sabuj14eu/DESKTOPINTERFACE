@@ -40,7 +40,7 @@ def test_levels_and_rules(mk):
         for tf in s["tfs"]:
             for x in s["fn"](m[tf][-1500:], {"15m": 900, "1h": 3600, "4h": 14400}[tf], ctx):
                 assert S._ok(x), (sid, x)
-                if sid == "range-revert":
+                if sid in ("range-revert", "smc-ob-confirm"):
                     assert x["entry_mode"] == "at_close" and x["zone_low"] == x["made_price"]
                 else:
                     assert x["entry_mode"] == "zone"
@@ -127,3 +127,81 @@ def test_smart_money_plan_payload_and_too_few_bars(mk):
     assert S.smc_order_block(m["1h"][:40], 3600, {}) == []
     assert S.analyse("smc-ob", "GOLD", "1h", m["1h"][:40], {})["state"] == "NOT_AVAILABLE"
 
+
+
+# ---------------------------------------------------------------- smc-ob-v2 (the same block; a touch alone is never an entry) — Shyam, 17 Dec 2026
+def _why(bars, step):
+    why = {}
+    return S.smc_order_block_v2(bars, step, {}, why), why
+
+
+@pytest.mark.parametrize("tf,step", [("15m", 900), ("1h", 3600)])
+def test_v2_enters_only_after_a_touch_a_rejection_candle_and_a_confirming_close(mk, tf, step):
+    bars = mk[3][tf][-1500:]
+    plans, why = _why(bars, step)
+    assert len(plans) >= 3 and {x["side"] for x in plans} == {"LONG", "SHORT"}
+    assert S.smc_order_block_v2(bars, step, {}) == plans, "the sentences are words only: asking for them changes no plan"
+    at = {b["t"]: i for i, b in enumerate(bars)}
+    for x in plans:
+        d, long = x["detail"], x["side"] == "LONG"
+        j, t, r, c = at[d["zone_made"]], at[d["touch_time"]], at[d["rejection_time"]], at[x["made_bar"]]
+        lo, hi = d["block_low"], d["block_high"]
+        assert j < t <= r < c <= j + S.SMC_HORIZON and 1 <= c - r <= S.SMC2_CONFIRM_BARS                    # break, touch, rejection, confirmation — in that order
+        assert all(not ((b["l"] <= hi) if long else (b["h"] >= lo)) for b in bars[j + 1:t]), "the touch bar is the FIRST bar in the block"
+        rj, cf = bars[r], bars[c]
+        rng = rj["h"] - rj["l"]
+        assert (rj["l"] <= hi) if long else (rj["h"] >= lo), "the rejection candle trades in the block"
+        if long:
+            assert rj["c"] > rj["o"] and min(rj["o"], rj["c"]) - rj["l"] >= S.SMC2_WICK * rng and cf["c"] > rj["h"]
+        else:
+            assert rj["c"] < rj["o"] and rj["h"] - max(rj["o"], rj["c"]) >= S.SMC2_WICK * rng and cf["c"] < rj["l"]
+        assert all(not ((b["c"] < lo) if long else (b["c"] > hi)) for b in bars[j + 1:c + 1]), "no bar closed beyond the block before the entry"
+        # the entry is the confirmation candle's close; the stop is beyond the invalidation level; TP1 is 1.6 times the risk
+        assert x["entry_mode"] == "at_close" and x["word"] == ("BUY at close" if long else "SELL at close") and x["zone_low"] == x["zone_high"] == x["made_price"] == cf["c"]
+        ext = min(b["l"] for b in bars[t:c + 1]) if long else max(b["h"] for b in bars[t:c + 1])
+        inv = min(lo, ext) if long else max(hi, ext)
+        s = 1 if long else -1
+        assert d["invalidation"] == inv and x["sl"] == pytest.approx(inv - s * S.SMC_SL_ATR * d["atr"]) and (x["sl"] < inv if long else x["sl"] > inv)
+        risk = (cf["c"] - x["sl"]) * s
+        assert risk > 0 and d["risk"] == pytest.approx(risk) and x["tp1"] == pytest.approx(cf["c"] + s * S.SMC2_RR1 * risk)
+        assert (x["tp2"] - x["tp1"]) * s > 0 and (d["tp2_is"] == "127.2% of the leg" or x["tp2"] == pytest.approx(cf["c"] + s * S.SMC2_RR2 * risk))
+        assert x["recordable"] == (j >= S.SMC_LOOK) and x["horizon_bars"] == S.SMC_HORIZON and d["after"] == "rejection + confirmation"
+        # the same bars, cut out of the series, give the same entry: nothing before the 300 bars of the break is read
+        alone = [y for y in S.smc_order_block_v2(bars[max(0, j - S.SMC_LOOK):c + 1], step, {}) if y["made_bar"] == x["made_bar"]]
+        assert len(alone) == 1 and S._forecast(alone[0]) == S._forecast(x)
+    # every block is accounted for, and one that was only touched gave NO entry
+    said = " | ".join(why.values())
+    assert len(why) > len(plans) and sum("ENTRY" in v for v in why.values()) == len(plans)
+    assert "a touch alone is never an entry" in said or "not confirmed within" in said, "the series must hold a touched block without an entry for this to mean anything"
+    made = {x["detail"]["zone_made"] for x in plans}
+    from datetime import datetime, timezone
+    key = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M")      # noqa: E731
+    for k, v in why.items():
+        assert v.startswith(("BUY block ", "SELL block ")) and (("ENTRY" in v) == (k in {key(t) for t in made}))
+
+
+def test_v2_reads_the_same_blocks_as_v1_and_v1_is_untouched(mk):
+    from datetime import datetime, timezone
+    bars = mk[3]["1h"][-1500:]
+    v1 = S.smc_order_block(bars, 3600, {})
+    _, why = _why(bars, 3600)
+    assert S.STUDIES["smc-ob"]["version"] == "smc-ob-v1" and S.STUDIES["smc-ob"]["fn"] is S.smc_order_block and "explains" not in S.STUDIES["smc-ob"]
+    assert S.STUDIES["smc-ob-confirm"]["version"] == "smc-ob-v2" and S.STUDIES["smc-ob-confirm"]["tfs"] == S.STUDIES["smc-ob"]["tfs"]
+    assert v1 and all(x["entry_mode"] == "zone" and x["word"].endswith("LIMIT") for x in v1)
+    for x in v1:                                             # every block v1 made a plan at is a block v2 also judged
+        k = datetime.fromtimestamp(x["made_bar"], timezone.utc).strftime("%Y-%m-%d %H:%M")
+        assert k in why and f"block {x['zone_low']:.6g}–{x['zone_high']:.6g}:" in why[k]
+
+
+def test_v2_payload_says_what_happened_at_each_block(mk):
+    m = mk[3]
+    out = S.analyse("smc-ob-confirm", "GOLD", "1h", m["1h"][-500:], {})
+    assert out["method_version"] == "smc-ob-v2" and out["module"] == "smc-ob-confirm" and out["recorded_on"] == ["15m", "1h"] and out["recorded_here"] is True
+    assert "rejection candle" in out["rule"] and "only then an entry" in out["rule"] and "NOT PROVEN" in out["deviations"] and "worse price" in out["deviations"].lower()
+    assert out["days"] and len(out["days"]) <= 5 and "a touch alone is never an entry" in out["days_label"]
+    assert all(set(d) == {"day", "result"} and d["result"].startswith(("BUY block", "SELL block")) for d in out["days"])
+    assert all(p["word"] in ("BUY at close", "SELL at close") and p["status"] for p in out["plans"])
+    if out["state"] == "NONE":
+        assert out["note"].startswith("no confirmed entry in the loaded bars — ")
+    assert "days_label" not in S.analyse("smc-ob", "GOLD", "1h", m["1h"][-500:], {})                     # v1's payload gains nothing
+    assert S.smc_order_block_v2(m["1h"][:40], 3600, {}) == []
