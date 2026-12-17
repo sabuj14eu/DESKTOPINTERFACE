@@ -38,6 +38,20 @@ check('toolbar shows the environment', (await pg.getByTestId('environment').inne
   check('its hover text starts with SignalMesh\'s full display and the date', /^(NORMAL|ELEVATED|CRITICAL|UNKNOWN) \(\d+ of \d+ indicators measured\) · as of \d{4}-\d{2}-\d{2}/.test(tip || ''), (tip || '').slice(0, 80));
   check('the stress box is inside the top bar, not in the chart', await sb.evaluate((e) => !e.closest('.chart-sub') && !e.closest('.chart-body')));
   check('the stress box is still (daily data, not an alarm) and its tooltip says display only', await sb.evaluate((e) => getComputedStyle(e).animationName === 'none' && /not a signal/.test(e.getAttribute('title') || ''))); }
+// radar-strip-v1 (17 Dec 2026): SignalMesh's Asset Radar (early-move-v1) as a third row of the toolbar — the attention assets in SignalMesh's order; a click opens the chart
+{ const rs = pg.getByTestId('radar-strip'); await rs.waitFor({ timeout: 15000 });
+  const rad = await api('/api/terminal/early-move'); const chips = pg.getByTestId('radar-chip'); const texts = (await chips.allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
+  check('the Asset Radar row is in the top bar and lists what SignalMesh lists, in its order', await rs.evaluate((e) => !!e.closest('.topbar')) && rad.state === 'ANSWERED' && texts.length === Math.min(rad.rows.length, 12) && texts.every((t, i) => t.startsWith(rad.rows[i].symbol + ' ')), texts.join(' | '));
+  check('each radar asset prints SignalMesh\'s state word, and an arrow only with a measured direction', texts.every((t, i) => new RegExp(`^[A-Z0-9]+${rad.rows[i].direction ? ' [▲▼]' : ''} · ${rad.rows[i].state}( [+-]?\\d+\\.\\d{2}%)?$`).test(t)), texts[0]);
+  const rh = (await rs.boundingBox()).height;
+  check('the radar row is one line and says display only on hover', rh <= 26 && /not a signal/.test(await chips.first().getAttribute('title') || ''), `${rh}px`);
+  const before = await pg.locator('select[aria-label=Symbol]').inputValue();
+  const open = pg.locator('[data-testid=radar-chip]:not([disabled])'); let want = null;
+  for (let i = 0; i < await open.count(); i++) { const s = await open.nth(i).getAttribute('data-symbol'); if (s !== before) { want = s; break; } }
+  if (want) { await pg.locator(`[data-testid=radar-chip][data-symbol="${want}"]`).click(); await pg.waitForFunction((s) => document.querySelector('.pricebox')?.getAttribute('data-symbol') === s, want, { timeout: 15000 });
+    check('a click on a radar asset opens its chart', (await pg.locator('select[aria-label=Symbol]').inputValue()) === want, want);
+    await pg.locator('select[aria-label=Symbol]').selectOption(before); await pg.waitForFunction((s) => document.querySelector('.pricebox')?.getAttribute('data-symbol') === s, before, { timeout: 15000 }); await ready(pg); }
+  else check('a click on a radar asset opens its chart', false, 'no radar asset other than the open one is in the instrument list of this feed'); }
 check('toolbar shows build number and git commit of the server build', (await pg.getByTestId('build-commit').innerText()).includes(hb.commit), await pg.getByTestId('build-commit').innerText());
 check('fixture data is named in the toolbar when it is fixtures', hb.data !== 'TEST FIXTURES' || (await pg.getByTestId('data-kind').innerText()) === 'TEST FIXTURES');
 check('the page in the browser is the same build as the server', !(await pg.getByTestId('version-badge').innerText()).includes('RELOAD'));
@@ -118,6 +132,7 @@ await pg.getByTestId('toggle-full').click(); await pg.waitForTimeout(300);
 const wf = await W();
 check('every panel hidden in full-screen', !(await box('panel-left')) && !(await box('panel-right')) && !(await box('panel-bottom')));
 check('chart fills the window', wf.chart >= wf.win - 4 && wf.h >= wf.winH * 0.82, `${wf.chart}x${wf.h} of ${wf.win}x${wf.winH}`);
+check('in the full-screen chart the Asset Radar sits inside the tools row and takes no height of its own', await pg.getByTestId('radar-strip').evaluate((e) => e.getAttribute('data-form') === 'inline' && !!e.closest('.bar-row.tools')) && (await pg.getByTestId('radar-chip').count()) > 0);
 check('chart still has its data and newest bar in view', await pg.evaluate(() => { const h = window.__smtChart; const y = h.lastBarY(); return h.bars() > 0 && y != null && y > 0 && y < h.paneHeight(); }));
 await shot(pg, '03-full-screen-chart');
 await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);

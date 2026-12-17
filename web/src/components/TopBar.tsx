@@ -2,6 +2,7 @@ import type { AccountView, Accounts, Coverage, DecisionView, Health, LiveBars, M
 import { fmtAge, fmtHM, px, sourceTone, sourceWord, tfLabel, toneOf } from '../util';
 import type { Workspace } from '../workspace';
 import AccountSelector from './AccountSelector';
+import RadarStrip from './RadarStrip';
 import StressBox from './StressBox';
 import VersionBadge from './VersionBadge';
 
@@ -66,6 +67,7 @@ export default function TopBar({ health, healthErr, symbols, symbol, onSymbol, t
         {!mobile && <>
           <span className={`pill ${toneOf(dataState === 'CONNECTED' ? 'LIVE' : 'DOWN')}`} title={up?.error || health?.provider.url || ''}>DATA {dataState}</span>
           <span className="pill warn" title={`${health?.execution.phase ?? ''} — no order can be sent from this terminal`}>EXEC {health?.execution.can_place ? 'ARMED' : 'DISABLED'}</span>
+          {ws.full && <RadarStrip symbol={symbol} symbols={symbols} onSymbol={onSymbol} inline />}
           <span style={{ flex: 1 }} />
           <span className="tool-group" role="group" aria-label="Workspace">
             {/* the three outlook tabs live in the Toolbox; with the Toolbox hidden nobody could find them. This opens it on Market Outlook. */}
@@ -78,6 +80,8 @@ export default function TopBar({ health, healthErr, symbols, symbol, onSymbol, t
           </span>
         </>}
       </div>
+      {/* radar-strip-v1: its own row; in the full-screen chart it sits inside the tools row instead (above), so the chart keeps its height */}
+      {!ws.full && <RadarStrip symbol={symbol} symbols={symbols} onSymbol={onSymbol} />}
     </div>
   );
 }

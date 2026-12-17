@@ -176,6 +176,13 @@ export interface StressRow {
 }
 export interface StressData { rule: string; state: 'ANSWERED' | 'NO_ANSWER' | 'OFF'; why: string; asked_at: string | null; ask_every_s: number; authority: string; platform_rule: string | null; platform_computed_at: string | null; platform_coverage: string | null; assets: StressRow[] }
 
+/** radar-strip-v1 (adapter radar.py): SignalMesh's Asset Radar (early-move-v1, platform 5.289). Every value is the platform's. */
+export type RadarState = 'EARLY WATCH' | 'PREPARING' | 'BREAKOUT WATCH' | 'MOVING';
+export interface RadarEvidence { key: string; label: string; on: boolean | null; text: string }
+export interface RadarRow { symbol: string; state: RadarState; direction: 'UP' | 'DOWN' | null; direction_note: string; n_on: number | null; summary: string; change_pct: number | null; price: number | null; group: string | null; bar_ts: string | null; since: string | null; evidence: RadarEvidence[] }
+export interface RadarFeedRow { ts: string | null; symbol: string; from: string | null; to: string | null; price: number | null; n_on: number | null; direction: string | null; summary: string | null; telegram: boolean | null; capped: boolean | null }
+export interface RadarData { rule: string; state: 'ANSWERED' | 'NO_ANSWER' | 'OFF'; why: string; asked_at: string | null; ask_every_s: number; authority: string; platform_rule: string | null; radar_state: string | null; platform_as_of: string | null; platform_age_s: number | null; rows: RadarRow[]; feed: RadarFeedRow[]; measured: number | null; not_measured: number | null; left_out: number }
+
 /** macro-box-v1 (adapter macro_readings.py): SignalMesh's macro readings (macro-readings-v1, platform 5.271), untouched. */
 export interface MacroBias { state: 'LIVE' | 'STALE' | 'NEVER_POSTED' | 'NO_ROW' | string; trend: string | null; stamp: string | null; age_h: number | null; limit_h: number | null; why: string; clock?: string }
 export interface MacroOfficial { series: string; name: string; unit: string; source: string; state: 'MEASURED' | 'STALE' | 'NO_DATA' | string; value: number | null; as_of: string | null; previous: number | null; previous_as_of: string | null; change: number | null; age_days: number | null; limit_days: number | null; freshness: string | null; meaning: string; why: string }

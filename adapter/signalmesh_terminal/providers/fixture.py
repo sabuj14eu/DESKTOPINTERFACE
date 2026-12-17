@@ -361,6 +361,13 @@ class FixtureProvider:
                                 "missing_keys": c["missing_keys"] if c else [], "completeness": c["completeness"] if c else None})
         return d
 
+    def market_early_move(self) -> dict:
+        """early_move.json is one answer in the platform's own shape (made with early-move-v1's board()). Fixture: not a market."""
+        self.radar_calls = getattr(self, "radar_calls", 0) + 1
+        if not (self.root / "early_move.json").exists():
+            raise ProviderError("fixture has no /api/v1/market/early-move", state="ERROR", status=404)
+        return self._load("early_move")
+
     def accounts(self, path: str):
         if not (self.root / "accounts.json").exists():
             raise ProviderError(f"fixture has no {path}", state="ERROR", status=404)
