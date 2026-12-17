@@ -3,12 +3,15 @@
  *  a. only SignalMesh's attention list is shown   b. a radar that is not LIVE lists nothing
  *  c. no answer is not "nothing to watch"         d. MOVING says the move is underway.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RadarData, RadarRow } from '../api/types';
-import { RADAR_NO_ANSWER, RadarStripView } from '../components/RadarStrip';
+import { RADAR_FEED_STEP_MS, RADAR_NO_ANSWER, RadarStripView } from '../components/RadarStrip';
+// @ts-expect-error — a Node built-in; the web tsconfig carries no Node types and the test only reads one file with it
+import { readFileSync } from 'node:fs';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+const css: string = readFileSync('src/styles.css', 'utf8');     // vitest runs in web/ (scripts/check.sh, CI)
 
 const row = (over: Partial<RadarRow>): RadarRow => ({ symbol: 'SILVER', state: 'BREAKOUT WATCH', direction: 'DOWN', direction_note: 'structure only', n_on: 3,
   summary: 'volatility compression · liquidity nearby · market structure', change_pct: -0.82, price: 30.412, group: 'METALS', bar_ts: '2026-12-17T14:30:00+00:00', since: '2026-12-17T14:00:00+00:00',
@@ -63,6 +66,62 @@ describe('the Asset Radar row', () => {
     expect(container.firstChild).toBeNull();
     rerender(<RadarStripView data={null} error="" symbol="GOLD" symbols={[]} onSymbol={vi.fn()} />);
     expect(container.firstChild).toBeNull();
+  });
+});
+
+// The release after the row first ran on the box — Shyam, 17 Dec, looking at it: "this slider text very hard to read" · "all show red color".
+describe('the Asset Radar row can be read', () => {
+  const change = (hm: string, symbol: string, from: string, to: string, direction: string | null = null, summary = '') =>
+    ({ ts: `2026-12-17T${hm}:00+00:00`, symbol, from, to, price: 1, n_on: 2, direction, summary, telegram: false, capped: false });
+  const feed = [change('19:49', 'NVDA', 'MOVING', 'QUIET'), change('19:48', 'BNB', 'EARLY WATCH', 'PREPARING', null, 'volatility compression'), change('19:45', 'ANT', 'PREPARING', 'MOVING', 'UP')];
+  const shown = () => (screen.getByTestId('radar-feed').textContent || '').replace(/\s+/g, ' ');
+
+  it('the changes stand still: one whole change at a time, the next after the step, and nothing slides', () => {
+    vi.useFakeTimers();
+    view(data([row({})], { feed }));
+    expect(shown()).toBe('change 1/3 19:49 NVDA MOVING → QUIET');
+    act(() => { vi.advanceTimersByTime(RADAR_FEED_STEP_MS - 1); }); expect(shown()).toContain('change 1/3');     // it does not move before the step
+    act(() => { vi.advanceTimersByTime(1); }); expect(shown()).toBe('change 2/3 19:48 BNB EARLY WATCH → PREPARING');
+    act(() => { vi.advanceTimersByTime(RADAR_FEED_STEP_MS); }); expect(shown()).toBe('change 3/3 19:45 ANT PREPARING → MOVING ▲');
+    act(() => { vi.advanceTimersByTime(RADAR_FEED_STEP_MS); }); expect(shown()).toContain('change 1/3');         // and round again
+    expect(screen.getByTestId('radar-feed').querySelector('.radar-feed-run')).toBeNull();
+    expect(css).not.toMatch(/radar-slide|radar-feed-run/); expect(css.split('\n').filter((l: string) => /^\.radar|\.bar-row\.radar/.test(l)).join('\n')).not.toMatch(/animation|@keyframes|transform/);
+  });
+  it('a change waits while the mouse is on it, and every change with its evidence is in the hover text', () => {
+    vi.useFakeTimers();
+    view(data([row({})], { feed }));
+    fireEvent.mouseEnter(screen.getByTestId('radar-feed'));
+    act(() => { vi.advanceTimersByTime(RADAR_FEED_STEP_MS * 3); }); expect(shown()).toContain('change 1/3');
+    fireEvent.mouseLeave(screen.getByTestId('radar-feed'));
+    act(() => { vi.advanceTimersByTime(RADAR_FEED_STEP_MS); }); expect(shown()).toContain('change 2/3');
+    const tt = screen.getByTestId('radar-feed').getAttribute('title') || '';
+    expect(tt).toContain('19:49 NVDA MOVING → QUIET'); expect(tt).toContain('19:48 BNB EARLY WATCH → PREPARING (volatility compression)'); expect(tt).toContain('19:45 ANT PREPARING → MOVING');
+  });
+  it('a new change is shown first, at once; with "reduce motion" the row does not step', () => {
+    vi.useFakeTimers();
+    const { rerender } = view(data([row({})], { feed }));
+    act(() => { vi.advanceTimersByTime(RADAR_FEED_STEP_MS); }); expect(shown()).toContain('change 2/3');
+    rerender(<RadarStripView data={data([row({})], { feed: [change('19:52', 'USDCAD', 'QUIET', 'PREPARING', 'UP'), ...feed] })} error="" symbol="GOLD" symbols={['SILVER']} onSymbol={vi.fn()} />);
+    expect(shown()).toBe('change 1/4 19:52 USDCAD QUIET → PREPARING ▲');
+    cleanup(); vi.stubGlobal('matchMedia', (q: string) => ({ matches: /reduce/.test(q), addEventListener() {}, removeEventListener() {} }));
+    view(data([row({})], { feed }));
+    act(() => { vi.advanceTimersByTime(RADAR_FEED_STEP_MS * 4); }); expect(shown()).toContain('change 1/3');
+    vi.unstubAllGlobals();
+  });
+  it('a colour says one thing: the frame is the stage, green and red are the direction and the sign of the number', () => {
+    view(data([row({ symbol: 'DOT', state: 'MOVING', direction: 'UP', change_pct: 10.24 }), row({ symbol: 'XRP', state: 'MOVING', direction: 'DOWN', change_pct: -3.9 }),
+      row({ symbol: 'BNB', state: 'PREPARING', direction: null, change_pct: 0 }), row({}), row({ symbol: 'EURGBP', state: 'EARLY WATCH', direction: 'UP', change_pct: null })], { feed }));
+    const c = chips();
+    expect(c.map((x) => x.className.replace(/^radar-chip /, ''))).toEqual(['moving', 'moving', 'preparing', 'breakout', 'early']);
+    expect(c[0].querySelector('.radar-up')?.textContent).toBe(' ▲'); expect(c[0].querySelectorAll('.radar-up')[1]?.textContent).toBe(' +10.24%');
+    expect(c[1].querySelector('.radar-down')?.textContent).toBe(' ▼'); expect(c[1].querySelectorAll('.radar-down')[1]?.textContent).toBe(' -3.90%');
+    expect(c[2].querySelector('.radar-up, .radar-down')).toBeNull(); expect(c[2].querySelector('.radar-flat')?.textContent).toBe(' 0.00%');   // no measured direction: no colour of one
+    expect(c[4].textContent).toBe('EURGBP ▲ · EARLY WATCH');
+    const rule = (sel: string) => css.split('\n').find((l: string) => l.includes(sel)) || '';
+    expect(rule('.radar-chip.moving')).not.toMatch(/#fb7185|244,63,94/);                // MOVING is not red: red is a direction
+    const colour = (cls: string) => new RegExp(`\\.radar-chip\\.${cls} \\{ color: (#[0-9a-f]{6})`).exec(css)?.[1];
+    expect(new Set(['early', 'preparing', 'breakout', 'moving'].map(colour)).size).toBe(4);
+    expect(rule('.radar-up {')).toContain('#34d399'); expect(rule('.radar-down {')).toContain('#fb7185');
   });
 });
 

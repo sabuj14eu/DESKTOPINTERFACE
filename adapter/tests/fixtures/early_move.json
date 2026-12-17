@@ -4,67 +4,6 @@
  "as_of": "2026-12-17T14:45:00+00:00",
  "assets": [
   {
-   "symbol": "DOT",
-   "group": "CRYPTO",
-   "state": "MOVING",
-   "rank": 4,
-   "reason": "",
-   "bars": 5760,
-   "bar_ts": "2026-12-17T14:30:00+00:00",
-   "moving": true,
-   "move_dir": "UP",
-   "move_why": "3.4 ATR in 8 bars (p97 of its own baseline)",
-   "volatility": "HIGH",
-   "direction": "UP",
-   "direction_note": "measured: the sign of the move",
-   "evidence": [
-    {
-     "key": "compression",
-     "label": "Volatility compression",
-     "on": false,
-     "text": "fixture reading"
-    },
-    {
-     "key": "proximity",
-     "label": "Liquidity nearby",
-     "on": false,
-     "text": "fixture reading"
-    },
-    {
-     "key": "buildup",
-     "label": "Liquidity buildup",
-     "on": false,
-     "text": "fixture reading"
-    },
-    {
-     "key": "momentum",
-     "label": "Momentum preparation",
-     "on": false,
-     "text": "fixture reading",
-     "lean": null
-    },
-    {
-     "key": "structure",
-     "label": "Market structure",
-     "on": false,
-     "text": "fixture reading",
-     "lean": null
-    },
-    {
-     "key": "cross",
-     "label": "Cross-asset activity",
-     "on": false,
-     "text": "this asset is itself moving"
-    }
-   ],
-   "n_on": 0,
-   "price": 8.412,
-   "change_pct": 10.24,
-   "atr": 0.016824000000000002,
-   "summary": "already moving up · 3.4 ATR in 8 bars (p97 of its own baseline)",
-   "since": "2026-12-17T14:00:00+00:00"
-  },
-  {
    "symbol": "SILVER",
    "group": "METALS",
    "state": "BREAKOUT WATCH",
@@ -245,6 +184,67 @@
    "change_pct": 0.11,
    "atr": 5.3108,
    "summary": "volatility compression · liquidity buildup · momentum preparation",
+   "since": "2026-12-17T14:00:00+00:00"
+  },
+  {
+   "symbol": "DOT",
+   "group": "CRYPTO",
+   "state": "MOVING",
+   "rank": 4,
+   "reason": "",
+   "bars": 5760,
+   "bar_ts": "2026-12-17T14:30:00+00:00",
+   "moving": true,
+   "move_dir": "UP",
+   "move_why": "3.4 ATR in 8 bars (p97 of its own baseline)",
+   "volatility": "HIGH",
+   "direction": "UP",
+   "direction_note": "measured: the sign of the move",
+   "evidence": [
+    {
+     "key": "compression",
+     "label": "Volatility compression",
+     "on": false,
+     "text": "fixture reading"
+    },
+    {
+     "key": "proximity",
+     "label": "Liquidity nearby",
+     "on": false,
+     "text": "fixture reading"
+    },
+    {
+     "key": "buildup",
+     "label": "Liquidity buildup",
+     "on": false,
+     "text": "fixture reading"
+    },
+    {
+     "key": "momentum",
+     "label": "Momentum preparation",
+     "on": false,
+     "text": "fixture reading",
+     "lean": null
+    },
+    {
+     "key": "structure",
+     "label": "Market structure",
+     "on": false,
+     "text": "fixture reading",
+     "lean": null
+    },
+    {
+     "key": "cross",
+     "label": "Cross-asset activity",
+     "on": false,
+     "text": "this asset is itself moving"
+    }
+   ],
+   "n_on": 0,
+   "price": 8.412,
+   "change_pct": 10.24,
+   "atr": 0.016824000000000002,
+   "summary": "already moving up · 3.4 ATR in 8 bars (p97 of its own baseline)",
    "since": "2026-12-17T14:00:00+00:00"
   },
   {
@@ -439,10 +439,10 @@
   }
  ],
  "attention": [
-  "DOT",
   "SILVER",
   "ETH",
-  "GOLD"
+  "GOLD",
+  "DOT"
  ],
  "measured": 7,
  "authority": "attention only — not a signal, not an order, read by no engine; early-move-v1 thresholds are hand-set constants and are not validated",

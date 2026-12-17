@@ -68,20 +68,26 @@ table.grid tr.row:hover td { background: rgba(255,255,255,.04); cursor: pointer;
 .stress-box.normal { color: #4ade80; background: rgba(34,197,94,.10); } .stress-box.elevated { color: #fbbf24; background: rgba(245,158,11,.12); } .stress-box.critical { color: #fb7185; background: rgba(244,63,94,.14); }
 .stress-box.unknown { color: #94a3b8; background: rgba(131,146,168,.10); border-style: dashed; } .stress-box.noanswer { color: #94a3b8; background: transparent; border-style: dotted; font-weight: 700; }
 .stress-box .stress-date { color: var(--muted, #8392a8); }
-/* radar-strip-v1: SignalMesh's Asset Radar, a third row of the toolbar. One line, never wraps (the chart keeps its height); the chips scroll sideways when they do not fit. */
-.bar-row.radar { padding: 2px 10px; border-top: 1px solid var(--line); background: #0a1120; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; font-size: 10.5px; line-height: 16px; white-space: nowrap; }
+/* radar-strip-v1: SignalMesh's Asset Radar, a third row of the toolbar. One line, never wraps (the chart keeps its height); the chips scroll sideways when they do not fit.
+   Since 17 Dec 2026 (Shyam: "very hard to read" · "all show red color") nothing slides. A colour says one thing — the FRAME is the stage (blue early · yellow preparing · orange breakout watch · grey already moving),
+   green/red is the DIRECTION only (arrow) and the sign of the number. The last change stands at the right end of the row, whole; the assets scroll in their own box beside it. */
+.bar-row.radar { padding: 1px 10px; border-top: 1px solid var(--line); background: #0a1120; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; font-size: 11.5px; line-height: 18px; white-space: nowrap; }
 .bar-row.radar::-webkit-scrollbar { display: none; }
-.radar-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; line-height: 16px; white-space: nowrap; }
-.radar-head { color: var(--muted, #8392a8); flex: none; cursor: help; } .radar-head b { color: var(--accent); letter-spacing: .04em; } .radar-head.noanswer { font-style: italic; }
-.radar-chip { flex: none; padding: 0 7px; border-radius: 4px; border: 1px solid currentColor; font-size: 10.5px; line-height: 16px; background: transparent; cursor: pointer; white-space: nowrap; }
-.radar-chip.early { color: #7dd3fc; background: rgba(56,189,248,.10); } .radar-chip.preparing { color: #fde047; background: rgba(234,179,8,.10); }
-.radar-chip.breakout { color: #fbbf24; background: rgba(245,158,11,.14); } .radar-chip.moving { color: #fb7185; background: rgba(244,63,94,.14); }
-.radar-chip.on { outline: 1px solid #fff; outline-offset: 1px; } .radar-chip:disabled { opacity: .55; cursor: help; border-style: dashed; }
-.radar-feed { flex: 1 1 120px; min-width: 120px; overflow: hidden; color: var(--muted, #8392a8); cursor: help; }
-.radar-feed-run { display: inline-block; padding-left: 100%; animation: radar-slide 60s linear infinite; }
-.radar-feed:hover .radar-feed-run { animation-play-state: paused; }
-@keyframes radar-slide { from { transform: translateX(0); } to { transform: translateX(-100%); } }
-@media (prefers-reduced-motion: reduce) { .radar-feed-run { animation: none; padding-left: 0; } }
+.radar-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 18px; white-space: nowrap; }
+/* the assets scroll sideways in their own box, so the last change beside them is never covered and never cut */
+.radar-chips { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 160px; overflow-x: auto; scrollbar-width: none; padding: 1px 14px 1px 1px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+.radar-chips::-webkit-scrollbar { display: none; } .radar-inline .radar-chips { display: contents; }
+.radar-head { color: #a9b6c9; flex: none; cursor: help; } .radar-head b { color: var(--accent); letter-spacing: .04em; } .radar-head.noanswer { font-style: italic; }
+.radar-chip { flex: none; padding: 0 7px; border-radius: 4px; border: 1px solid currentColor; font-size: 11.5px; line-height: 18px; background: transparent; cursor: pointer; white-space: nowrap; }
+.radar-chip b { color: #f1f5f9; }
+.radar-chip.early { color: #7dd3fc; background: rgba(56,189,248,.12); } .radar-chip.preparing { color: #fde047; background: rgba(234,179,8,.10); }
+.radar-chip.breakout { color: #fb923c; background: rgba(249,115,22,.14); } .radar-chip.moving { color: #a9b6c9; background: rgba(148,163,184,.10); border-color: #55657d; }
+.radar-up { color: #34d399; } .radar-down { color: #fb7185; } .radar-flat { color: #a9b6c9; }
+.radar-chip.on { outline: 1px solid #fff; outline-offset: 1px; } .radar-chip:disabled { opacity: .6; cursor: help; border-style: dashed; }
+.radar-feed { flex: none; min-width: 30em; padding: 0 0 0 10px; border-left: 1px solid #2a3a55; color: #a9b6c9; cursor: help; }
+.radar-feed b { color: #f1f5f9; } .radar-feed-n { color: #6f7f96; } .radar-feed-ts { font-family: var(--mono, ui-monospace, monospace); color: #8392a8; }
+.radar-feed .radar-word.early { color: #7dd3fc; } .radar-feed .radar-word.preparing { color: #fde047; } .radar-feed .radar-word.breakout { color: #fb923c; } .radar-feed .radar-word.moving { color: #f1f5f9; }
+.radar-feed.quiet, .radar-feed.quiet b { color: #8392a8; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; }
 .legend span::before { content: ''; display: inline-block; width: 14px; border-top: 2px solid currentColor; margin-right: 5px; vertical-align: middle; }
 .legend .dashed::before { border-top-style: dashed; } .legend .arrow::before, .legend .dim::before { display: none; }

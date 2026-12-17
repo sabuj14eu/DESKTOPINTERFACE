@@ -15,7 +15,7 @@ def answer():
 def test_only_what_signalmesh_lists_as_attention_is_shown_untouched_and_in_its_order():
     raw = answer(); v = radar.view(raw, "2026-12-17T14:46:00+00:00")
     assert v["state"] == "ANSWERED" and v["radar_state"] == "LIVE" and v["platform_rule"] == "early-move-v1"
-    assert [r["symbol"] for r in v["rows"]] == raw["attention"] == ["DOT", "SILVER", "ETH", "GOLD"]         # rule a, SignalMesh's order
+    assert [r["symbol"] for r in v["rows"]] == raw["attention"] == ["SILVER", "ETH", "GOLD", "DOT"]         # rule a, SignalMesh's order
     by = {a["symbol"]: a for a in raw["assets"]}
     for r in v["rows"]:
         a = by[r["symbol"]]
@@ -47,14 +47,14 @@ def test_a_word_this_terminal_does_not_know_is_left_out_and_counted():
     next(a for a in raw["assets"] if a["symbol"] == "SILVER")["state"] = "ABOUT TO EXPLODE"
     next(a for a in raw["assets"] if a["symbol"] == "ETH")["direction"] = "SIDEWAYS"
     v = radar.view(raw, "t")
-    assert [r["symbol"] for r in v["rows"]] == ["DOT", "ETH", "GOLD"] and v["left_out"] == 1
+    assert [r["symbol"] for r in v["rows"]] == ["ETH", "GOLD", "DOT"] and v["left_out"] == 1
     assert next(r for r in v["rows"] if r["symbol"] == "ETH")["direction"] is None                           # an unknown direction is no direction
 
 
 def test_the_row_is_on_and_asks_once_a_minute_for_everything(client):
     from signalmesh_terminal import routes
     v = client.get("/api/terminal/early-move").json()
-    assert v["state"] == "ANSWERED" and v["ask_every_s"] == 60 and [r["symbol"] for r in v["rows"]][:2] == ["DOT", "SILVER"]
+    assert v["state"] == "ANSWERED" and v["ask_every_s"] == 60 and [r["symbol"] for r in v["rows"]][:2] == ["SILVER", "ETH"]
     for _ in range(5):
         client.get("/api/terminal/early-move")
     assert routes.provider().radar_calls == 1
