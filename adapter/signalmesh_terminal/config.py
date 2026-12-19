@@ -116,6 +116,9 @@ class Settings(BaseSettings):
     # smc-ob-v2 (the Smart Money order block entered only after a rejection and a confirmation, strategies.py) sends a line for each LIVE entry,
     # on the same timeframes and instruments as smc-ob-v1 above. Shyam, 17 Dec 2026. false = recorded and drawn, not sent.
     telegram_smc_confirm: bool = True
+    # sweep-ifvg-v1 (Strategy 7: a liquidity sweep, then a close through the leg's FVG; US100 / US30 / US500, 1m and 5m, strategies.py) sends a
+    # line for each LIVE call. Shyam, 19 Dec 2026 ("Telegram message like us-index-open"). false = recorded and drawn, not sent.
+    telegram_sweep_ifvg: bool = True
     # The Stress Monitor box (stress.py, platform 5.268). ON by Shyam's word of 9 Dec 2026 ("turn it on"). false = no box and SignalMesh is not asked.
     stress: bool = True
     # The Asset Radar row in the toolbar (radar.py, platform 5.289: early-move-v1). Shyam, 17 Dec 2026: "show on toolbar area".

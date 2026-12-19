@@ -579,11 +579,14 @@ def _strategies(sym: str, tf: str, bars: list[dict]) -> dict:
             ctx[c] = rec.closed_only(_journal_bars(sym, c), c, _t.time()) if c in tfs else []
         except ProviderError:
             ctx[c] = []
-    if sym in strategies.IDX_SYMBOLS and tf == "15m":       # us-index-open-v1: its own 1h bars and the other two indices' 15m bars — series the recorder reads anyway
-        try:
-            ctx["1h"] = rec.closed_only(_journal_bars(sym, "1h"), "1h", _t.time()) if "1h" in tfs else []
-        except ProviderError:
-            ctx["1h"] = []
+    # us-index-open-v1 (15m) and sweep-ifvg-v1 (1m, 5m): the index's own 1h bars and the other two indices' 15m bars — series the recorder
+    # reads anyway; sweep-ifvg-v1 also reads the index's own 15m bars (ONH / ONL, and whether yesterday's high / low was already taken)
+    if sym in strategies.IDX_SYMBOLS and tf in ("1m", "5m", "15m"):
+        for c in ("1h",) + (("15m",) if tf != "15m" else ()):
+            try:
+                ctx[c] = rec.closed_only(_journal_bars(sym, c), c, _t.time()) if c in tfs else []
+            except ProviderError:
+                ctx[c] = []
         ctx["peers"] = {}
         for other in strategies.IDX_SYMBOLS:
             if other != sym:

@@ -12,7 +12,7 @@ import PatternReport, { PatternMethod } from './PatternReport';
 import { priceNowOf } from './SimpleTradeCard';
 import ChartReadReport, { ChartReadMethod } from './ChartReadReport';
 import { CHART_READ, CHART_READ_ID, CHART_READ_NOTE, buildChartReadShapes, type ChartReadData } from '../chartread';
-import { FINISHED_LABEL, NO_COUNTS, PATTERN_STUDIES, US_INDEX_ID, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
+import { FINISHED_LABEL, NO_COUNTS, PATTERN_STUDIES, US_INDEX_IDS, PatternPrimitive, buildPatternShapes, loadFinished, saveFinished, type PatternData, type PatternId } from '../patterns';
 import V18Panels from './V18Panels';
 import EventMarks, { EventControls, useCalendar } from './EventMarks';
 import { GAP_ID, GAP_NOTE, GAP_STUDY, GapReport, buildGapShapes, type GapHistory } from '../gapStudy';
@@ -617,9 +617,9 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
               ref={(el) => { if (el) el.indeterminate = smcState === 'some'; }}
               onChange={(e) => { onSmc(smcTogether(smc, e.target.checked)); toggleInd(SMC_PLAN_ID, e.target.checked); }} /> <span style={{ color: '#c084fc' }}>━</span> {SMC_TOGETHER_NAME}</label>
             <div className="menu-title" style={{ marginTop: 8 }} data-testid="menu-us-indices">US indices — US100 · US30 · US500</div>
-            {PATTERN_STUDIES.filter((d) => d.id === US_INDEX_ID).map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
+            {PATTERN_STUDIES.filter((d) => US_INDEX_IDS.includes(d.id)).map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <div className="menu-title" style={{ marginTop: 8 }}>Pattern studies</div>
-            {PATTERN_STUDIES.filter((d) => d.id !== US_INDEX_ID).map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
+            {PATTERN_STUDIES.filter((d) => !US_INDEX_IDS.includes(d.id)).map((d) => <label key={d.id} title={d.what}><input type="checkbox" data-testid={`ind-${d.id}`} checked={indicators.includes(d.id)} onChange={(e) => toggleInd(d.id, e.target.checked)} /> <span style={{ color: d.color }}>━</span> {d.name}</label>)}
             <label title={FINISHED_LABEL} style={{ marginTop: 4 }}><input type="checkbox" data-testid="st-finished" checked={stFinished} onChange={(e) => { saveFinished(e.target.checked); setStFinished(e.target.checked); }} /> <span className="dim">finished plans too (faded)</span></label>
             <div className="fc-opts"><button onClick={() => { setStMethod(true); setMenu(false); }} data-testid="st-method-menu" title="how they are calculated, from which closed bars, what is recorded, the colours of a plan's lines, and what 'valid only' means">ⓘ method</button></div>
             <div className="menu-title" style={{ marginTop: 8 }}>Brother Sniper</div>

@@ -1,6 +1,7 @@
-"""SEVEN STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1, smc-ob-v1 (Smart Money, added 2026-12-07),
-us-index-open-v1 (US100 / US30 / US500 only, added 2026-12-16) and smc-ob-v2 (the same order block, entered only after a rejection
-and a confirmation, added 2026-12-17 BESIDE smc-ob-v1, which is unchanged).
+"""EIGHT STRATEGIES — trend-pullback-v1, asia-sweep-v1, break-retest-v1, range-revert-v1, smc-ob-v1 (Smart Money, added 2026-12-07),
+us-index-open-v1 (US100 / US30 / US500 only, added 2026-12-16), smc-ob-v2 (the same order block, entered only after a rejection
+and a confirmation, added 2026-12-17 BESIDE smc-ob-v1, which is unchanged) and sweep-ifvg-v1 (a liquidity sweep, then a close through
+the fair value gap of the leg into it; US100 / US30 / US500 only, 1m and 5m, added 2026-12-19 BESIDE the others, which are unchanged).
 
 Shyam pasted four rule sets on 2026-11-28 ("some one tell this 4 system better so would make name and try to make this")
 and approved building them. They are written here from his text; where the terminal could not follow the text exactly,
@@ -26,7 +27,8 @@ from zoneinfo import ZoneInfo
 
 from . import zigzag as zz
 from .journal import TF_SECONDS, ForecastRefused, score, validate
-from .smc import L_EXTERNAL, pivots, structure
+from . import overnight
+from .smc import L_EXTERNAL, L_INTERNAL, pivots, structure
 from .studies import LEVEL_LABEL, MIN_BARS, TF_SEC
 
 WARMUP = 150
@@ -635,6 +637,236 @@ def smc_order_block_v2(b: list[dict], step: int, ctx: dict, why: dict | None = N
     return out
 
 
+# ------------------------------------------------------------------ 7. sweep-ifvg-v1 (asked by Shyam, 19 Dec 2026)
+# "Strategy 7 — Sweep + iFVG (US indices)": his own text, from two screenshots (NQ1!, 18 Dec 2026, 30s and 1m) and a video this
+# session could not watch. ONE rule set, every number below fixed BEFORE any result was seen. A NEW study beside the others:
+# asia-sweep-v1, us-index-open-v1 and the Smart Money studies are not edited and are not read here. Display and journal only.
+SWP_WINDOW_S = 5400         # the sweep bar and the bar that makes the call both open at or after 09:30 and close by 11:00 New York
+SWP_LOOK = 300              # the swing and equal levels are read from exactly these many bars before the sweep bar and no others, so the
+                            # recorder's sliding window can never change a call; recordable only when they are all loaded
+SWP_MIN_ATR = 0.1           # a sweep trades beyond the level by at least this many ATR(14) and closes back
+SWP_VALID_BARS = 10         # the sweep stays valid for this many bars
+SWP_FVG_BACK = 20           # the FVG to invert was completed within this many bars before the sweep bar
+SWP_FVG_ATR = 0.2           # … and is at least this many ATR wide (the Smart Money study's own number)
+SWP_EQ_ATR = 0.1            # two or more external swings within this many ATR are EQUAL highs / lows (the same)
+SWP_BODY = 0.5              # the inversion bar's body is at least this part of its range
+SWP_SL_ATR = 0.1            # stop = the far edge of the iFVG, this many ATR beyond (NOT beyond the sweep extreme)
+SWP_MIN_RR1 = 1.3           # no call when TP1 is nearer than this many R
+SWP_TP2_R = 2.0             # TP2 when no opposite level lies beyond TP1
+SWP_MAX_CALLS = 2           # calls per index per New York day, on each timeframe; one call per sweep
+SWP_TYPES = ("ONH-ONL", "PDH-PDL", "equal", "swing")     # when two levels share one price, the first of these names it
+SWP_WORDS = {("ONH-ONL", "H"): "overnight high (ONH)", ("ONH-ONL", "L"): "overnight low (ONL)", ("PDH-PDL", "H"): "previous day high",
+             ("PDH-PDL", "L"): "previous day low", ("equal", "H"): "equal highs", ("equal", "L"): "equal lows", ("swing", "H"): "swing high", ("swing", "L"): "swing low"}
+
+
+def _swp_named(daily: list[dict], m15: list[dict], t0: int) -> list[dict]:
+    """The levels that have a name, as they stand at 09:30 New York: the previous day's high / low (the newest closed daily bar; used
+    only when the stored 15m bars reach back to its close and none of them traded beyond it since — a level already taken is not
+    resting liquidity, and one that cannot be checked is not guessed) and ONH / ONL (overnight-v1, a complete session whose bars
+    do not begin late). Closed bars before the open only."""
+    out = []
+    d = _closed_before(daily, t0, 86400)
+    before = [k for k in m15 if k["t"] + 900 <= t0]
+    if d and before and before[0]["t"] <= d[-1]["t"] + 86400:
+        since = [k for k in before if k["t"] >= d[-1]["t"] + 86400]
+        if not any(k["h"] > d[-1]["h"] for k in since):
+            out.append({"price": d[-1]["h"], "kind": "H", "type": "PDH-PDL", "scope": None})
+        if not any(k["l"] < d[-1]["l"] for k in since):
+            out.append({"price": d[-1]["l"], "kind": "L", "type": "PDH-PDL", "scope": None})
+    if before:
+        on = overnight.levels(before, datetime.fromtimestamp(t0, timezone.utc))
+        rows = [k for k in before if k["t"] >= on["start"]]
+        if on["state"] == "OK" and on["end"] == t0 and rows and rows[0]["t"] - on["start"] <= overnight.LATE_START_S:
+            for lv in on["levels"]:
+                out.append({"price": lv["level"], "kind": "H" if lv["name"] == "ONH" else "L", "type": "ONH-ONL", "scope": None})
+    return out
+
+
+def sweep_ifvg(b: list[dict], step: int, ctx: dict, why: dict | None = None) -> list[dict]:
+    """A liquidity level is SWEPT (a wick beyond it, a close back), then a bar CLOSES through the fair value gap of the leg that
+    ran into the sweep — that gap is now the inverted FVG (iFVG) and the close is the entry. US100 / US30 / US500, on the bar where
+    the last condition is met, closed bars only. The rule in full is the registry's `rule`; the constants are SWP_*.
+    `why`, when given, is filled with one sentence per New York session. It is a reading of the same pass and changes no call."""
+    m15, h1, daily, peers = ctx.get("15m") or [], ctx.get("1h") or [], ctx.get("1d") or [], ctx.get("peers") or {}
+    if step not in (60, 300) or len(b) < MIN_BARS:
+        return []
+    a, n = atr(b), len(b)
+    hm = lambda t: datetime.fromtimestamp(t + step, timezone.utc).strftime("%H:%M UTC")     # noqa: E731 — a bar is named by its close
+    # confirmed swings, once. `gone` = the first later bar that trades beyond the swing: a fact that more bars never change.
+    piv, seen = [], set()
+    for scope, L in (("external", L_EXTERNAL), ("internal", L_INTERNAL)):
+        for p in pivots(b, L):
+            if (p["i"], p["kind"]) in seen:
+                continue                                    # an external swing is not listed again as an internal one
+            seen.add((p["i"], p["kind"]))
+            gone = next((k for k in range(p["i"] + 1, n) if (b[k]["h"] > p["price"] if p["kind"] == "H" else b[k]["l"] < p["price"])), None)
+            piv.append({**p, "scope": scope, "L": L, "gone": gone})
+
+    def known(s: int, kind: str, scope: str | None = None) -> list[dict]:
+        """Swings of one kind as bar s sees them: wholly inside the SWP_LOOK bars before s and confirmed before s."""
+        st = max(0, s - SWP_LOOK)
+        return [p for p in piv if p["kind"] == kind and (scope is None or p["scope"] == scope) and p["i"] - p["L"] >= st and p["ci"] <= s - 1]
+
+    def levels(s: int, kind: str, named: list[dict]) -> list[dict]:
+        """The resting levels of one side at bar s. External swings are grouped as the Smart Money study groups them (two or more
+        within SWP_EQ_ATR are EQUAL highs / lows, one level at the group's extreme); a level rests while no bar after the swing
+        that set it has traded beyond it. Then the untouched internal swings, and the named levels still standing."""
+        ext = sorted(known(s, kind, "external"), key=lambda p: p["i"])
+        out, used, tol = [], set(), SWP_EQ_ATR * a[s]
+        for m, p in enumerate(ext):
+            if m in used:
+                continue
+            group = [p]
+            for q in range(m + 1, len(ext)):
+                if q not in used and abs(ext[q]["price"] - p["price"]) <= tol:
+                    group.append(ext[q])
+                    used.add(q)
+            top = max(group, key=lambda g: (g["price"] if kind == "H" else -g["price"], g["i"]))
+            if not any((b[j]["h"] > top["price"] if kind == "H" else b[j]["l"] < top["price"]) for j in range(top["i"] + 1, s)):
+                out.append({"price": top["price"], "kind": kind, "type": "equal" if len(group) > 1 else "swing", "scope": "external"})
+        out += [{"price": p["price"], "kind": kind, "type": "swing", "scope": "internal"} for p in known(s, kind, "internal") if p["gone"] is None or p["gone"] >= s]
+        return out + [x for x in named if x["kind"] == kind and x["alive"]]
+
+    by_day: dict = {}
+    for i, k in enumerate(b):
+        by_day.setdefault(datetime.fromtimestamp(k["t"], NY).date(), []).append(i)
+    out = []
+    for day in sorted(by_day):
+        if day.weekday() > 4:
+            continue
+        t0 = _ny_open(day)
+        idx = [i for i in by_day[day] if b[i]["t"] >= t0 and b[i]["t"] + step <= t0 + SWP_WINDOW_S]
+        if not idx:
+            continue
+        named = [{**x, "alive": True} for x in _swp_named(daily, m15, t0)]
+        notes: list[str] = []
+        calls, live = 0, {}                                 # live: side (+1 BUY, -1 SELL) -> the sweep being followed
+        for i in idx:
+            k = b[i]
+            if calls >= SWP_MAX_CALLS:
+                live.clear()                                # the day's calls are made: a sweep still being followed can make no third
+                break
+            if not a[i]:
+                continue
+            # ---- 1. a sweep that is being followed: broken, timed out, or inverted on this bar
+            for sgn in (1, -1):
+                S = live.get(sgn)
+                if S is None:
+                    continue
+                word = "BUY" if sgn > 0 else "SELL"
+                if i - S["s"] > SWP_VALID_BARS or k["t"] - b[S["s"]]["t"] != (i - S["s"]) * step:
+                    notes.append(f"{S['told']}: no bar closed through an FVG within {SWP_VALID_BARS} bars")
+                    del live[sgn]
+                    continue
+                if (S["level"] - k["c"]) * sgn > 0:
+                    notes.append(f"{S['told']}: then a bar closed beyond the level at {hm(k['t'])} — a break, no setup")
+                    del live[sgn]
+                    continue
+                S["extreme"] = min(S["extreme"], k["l"]) if sgn > 0 else max(S["extreme"], k["h"])
+                through = [f for f in S["fvg"] if (k["c"] - f["far"]) * sgn > 0]
+                rng = k["h"] - k["l"]
+                body = abs(k["c"] - k["o"]) / rng if rng > 0 else 0.0
+                if not through or body < SWP_BODY or (k["c"] - k["o"]) * sgn <= 0:
+                    # a bar that trades through a gap's far edge without the closing body has used the gap up
+                    S["fvg"] = [f for f in S["fvg"] if ((k["l"] if sgn < 0 else k["h"]) - f["far"]) * sgn < 0]
+                    if not S["fvg"]:
+                        notes.append(f"{S['told']}: the FVG of the leg was traded through without a closing body of {SWP_BODY:.0%} — no entry")
+                        del live[sgn]
+                    continue
+                del live[sgn]                               # the last condition is met on this bar: one call per sweep, or none
+                f = min(through, key=lambda f: abs(k["c"] - f["far"]))      # several closed through: the one nearest to price
+                c, s = k["c"], S["s"]
+                sl = (f["lo"] if sgn > 0 else f["hi"]) - sgn * SWP_SL_ATR * a[i]
+                risk = (c - sl) * sgn
+                # targets: the resting levels of the other side as the sweep bar saw them, less any that a bar has traded beyond since
+                far_side = max(x["h"] for x in b[s:i + 1]) if sgn > 0 else min(x["l"] for x in b[s:i + 1])
+                opp = sorted({x["price"]: x for x in S["opp"] if (x["price"] - far_side) * sgn >= 0 and (x["price"] - c) * sgn > 0}.values(),
+                             key=lambda x: (x["price"] - c) * sgn)
+                mid = (S["origin"] + S["extreme"]) / 2 if S["origin"] is not None else None
+                cands = ([(opp[0]["price"], SWP_WORDS[(opp[0]["type"], opp[0]["kind"])])] if opp else []) + \
+                        ([(mid, "50% of the dealing range")] if mid is not None and (mid - c) * sgn > 0 else [])
+                if risk <= 0 or not cands:
+                    notes.append(f"{S['told']}; inverted at {hm(k['t'])}, but no target lay ahead of the entry (no resting level, and price was past 50% of the range)")
+                    continue
+                tp1, tp1_is = min(cands, key=lambda x: (x[0] - c) * sgn)
+                rr1 = (tp1 - c) * sgn / risk
+                if rr1 < SWP_MIN_RR1:
+                    notes.append(f"{S['told']}; inverted at {hm(k['t'])}, but TP1 ({tp1_is}) was {rr1:.2f}R away — under {SWP_MIN_RR1:g}R, no call")
+                    continue
+                beyond = [x for x in opp if (x["price"] - tp1) * sgn > 0]
+                two_r = c + sgn * SWP_TP2_R * risk
+                tp2, tp2_is = (beyond[0]["price"], SWP_WORDS[(beyond[0]["type"], beyond[0]["kind"])]) if beyond else \
+                    (two_r, f"{SWP_TP2_R:g}R") if (two_r - tp1) * sgn > 0 else (tp1, "TP1 (it already lies beyond 2R; no level beyond it)")
+                close_t = k["t"] + step
+                hh = _closed_before(h1, close_t, 3600)[-IDX_H1_BARS:]
+                trend = "UNKNOWN" if len(hh) < IDX_H1_BARS else (_idx_trend(hh) or "NOT CLEAR")
+                t15 = close_t // 900 * 900 - 900            # the newest 15m bar that has closed by this bar's close
+                seen_p = {p: _idx_peer(_closed_before(pb, close_t, 900), t0, t15, sgn) for p, pb in sorted(peers.items())}
+                x = _plan("LONG" if sgn > 0 else "SHORT",
+                          f"SWEEP + iFVG {word} — swept the {S['words']} {S['level']:.6g}, closed back, then closed through the FVG {f['lo']:.6g}–{f['hi']:.6g}",
+                          k, c, c, sl, tp1, tp2, max(1, int((t0 + IDX_SESSION_S - close_t) // step)),
+                          {"level_type": S["type"], "level_scope": S["scope"], "levels_swept": S["types"], "swept_level": S["level"], "sweep_bar": b[s]["t"],
+                           "sweep_extreme": S["extreme"], "sweep_depth_atr": S["depth"], "bars_sweep_to_inversion": i - s, "ifvg_low": f["lo"], "ifvg_high": f["hi"],
+                           "fvg_bar": f["t"], "fvg_size_atr": f["size"], "inversion_body": round(body, 3), "rr1": round(rr1, 2), "rr2": round((tp2 - c) * sgn / risk, 2),
+                           "risk": risk, "atr": a[i], "tp1_is": tp1_is, "tp2_is": tp2_is, "range_from": S["origin"], "range_to": S["extreme"],
+                           "trend_1h": trend, "trend_vs_call": "AGREE" if trend == ("UP" if sgn > 0 else "DOWN") else "AGAINST" if trend in ("UP", "DOWN") else trend,
+                           "peers": seen_p}, s >= SWP_LOOK, mode="at_close")
+                if _ok(x):
+                    out.append(x)
+                    calls += 1
+                    notes.append(f"CALL {word} at {hm(k['t'])}: {S['told']}, closed through the FVG {i - s} bar{'s' if i - s != 1 else ''} later")
+                else:
+                    notes.append(f"{S['told']}; inverted at {hm(k['t'])}, but the levels were not in order")
+            # ---- 2. is this bar a sweep? (a wick beyond a resting level by SWP_MIN_ATR, a close back on the level's own side)
+            if calls < SWP_MAX_CALLS:                       # (a bar that made the day's last call starts no new sweep)
+                found = {}
+                for sgn, kind in ((-1, "H"), (1, "L")):         # a swept HIGH looks for a SELL, a swept LOW for a BUY
+                    ext = k["h"] if kind == "H" else k["l"]
+                    hit = [x for x in levels(i, kind, named) if (x["price"] - ext) * sgn >= SWP_MIN_ATR * a[i] and (k["c"] - x["price"]) * sgn > 0]
+                    if hit:
+                        found[sgn] = sorted(hit, key=lambda x: ((x["price"] - ext) * sgn, SWP_TYPES.index(x["type"])))
+                if len(found) == 2:
+                    notes.append(f"the bar closing {hm(k['t'])} swept a high and a low: no direction")
+                for sgn, hit in (found.items() if len(found) == 1 else ()):
+                    lv, kind = hit[0], hit[0]["kind"]
+                    ext = k["h"] if kind == "H" else k["l"]
+                    gaps = []
+                    for fi in range(max(2, i - SWP_FVG_BACK), i):
+                        x0, x2 = b[fi - 2], b[fi]
+                        lo, hi = (x0["h"], x2["l"]) if sgn < 0 else (x2["h"], x0["l"])     # SELL inverts a BULLISH gap, BUY a BEARISH one
+                        if x2["t"] - x0["t"] != 2 * step or not a[fi] or hi - lo < SWP_FVG_ATR * a[fi]:
+                            continue
+                        far = lo if sgn < 0 else hi
+                        if any(((y["l"] if sgn < 0 else y["h"]) - far) * sgn >= 0 for y in b[fi + 1:i + 1]):
+                            continue                            # already mitigated before the sweep bar closed
+                        gaps.append({"lo": lo, "hi": hi, "far": far, "t": x2["t"], "size": round((hi - lo) / a[fi], 3)})
+                    # the dealing range runs from the swing on the far side of the leg (the newest confirmed swing there, or a more
+                    # extreme bar since it) to the sweep extreme
+                    okind = "L" if kind == "H" else "H"
+                    far_swings = known(i, okind, "external") or known(i, okind)
+                    start = max(far_swings, key=lambda q: q["i"]) if far_swings else None
+                    origin = None if start is None else (min(y["l"] for y in b[start["i"]:i + 1]) if okind == "L" else max(y["h"] for y in b[start["i"]:i + 1]))
+                    words = SWP_WORDS[(lv["type"], kind)]
+                    told = f"swept the {words} {lv['price']:.6g} at {hm(k['t'])}"
+                    if not gaps:
+                        notes.append(f"{told}, but the leg into it left no unmitigated FVG of {SWP_FVG_ATR:g} ATR in {SWP_FVG_BACK} bars")
+                        live.pop(sgn, None)
+                        continue
+                    live[sgn] = {"s": i, "level": lv["price"], "type": lv["type"], "scope": lv["scope"], "words": words, "told": told,
+                                 "types": sorted({x["type"] for x in hit}, key=SWP_TYPES.index), "depth": round((lv["price"] - ext) * sgn / a[i], 3),
+                                 "extreme": ext, "fvg": gaps, "origin": origin, "opp": levels(i, okind, named)}
+            for x in named:                                 # a named level that any bar has traded beyond is no longer resting
+                if x["alive"] and (k["h"] > x["price"] if x["kind"] == "H" else k["l"] < x["price"]):
+                    x["alive"] = False
+        if why is not None:
+            still = b[-1]["t"] + step < t0 + SWP_WINDOW_S     # the loaded bars end before 11:00 New York: the window is still open
+            for S in live.values():
+                notes.append(f"{S['told']}: " + ("waiting for a bar to close through the FVG" if still else "no bar closed through an FVG by 11:00 New York"))
+            text = " · ".join(notes[-3:]) if notes else "no bar swept a resting level between 09:30 and 11:00 New York"
+            why[day.isoformat()] = ("so far: " if still else "") + text
+    return out
+
+
 # ------------------------------------------------------------------ registry, chart payload, journal modules
 STUDIES = {
     "trend-pullback": {"version": "trend-pullback-v1", "fn": trend_pullback, "tfs": ("1h", "4h"), "ctx": ("1d",), "title": "Trend pullback 61.8%",
@@ -692,6 +924,34 @@ STUDIES = {
                                      "block costs more risk — only the journal can say whether that buys a better result; TP1 is a calculated level and may lie beyond the broken swing "
                                      "(recorded as room_to_level_r); blocks that gave no entry are listed with their reason from the stored bars, and only an entry is written to the Forecast Journal; "
                                      "spread and commission are not in the result (the terminal stores no past spread); position size is not the terminal's to set"},
+    # Asked by Shyam, 19 Dec 2026: "Strategy 7 — Sweep + iFVG (US indices)". A NEW versioned study beside the others; none of them is edited.
+    "sweep-ifvg": {"version": "sweep-ifvg-v1", "fn": sweep_ifvg, "tfs": ("1m", "5m"), "ctx": ("15m", "1h", "1d"), "title": "Sweep + iFVG (US indices, New York 09:30-11:00)",
+                   "symbols": IDX_SYMBOLS, "peers_optional": "15m", "explains": True,
+                   "none_word": "no call in the loaded bars",
+                   "rule": "US100, US30 and US500 only, closed 1m and 5m bars, New York clock (US summer / winter time followed bar by bar). The sweep bar and the bar that makes the call "
+                           f"both open at or after 09:30 and close by 11:00 New York; the plan expires at 16:00 New York; at most {SWP_MAX_CALLS} calls per index per day on each timeframe, one per sweep. "
+                           f"(a) RESTING LEVELS, read from the {SWP_LOOK} bars before the sweep bar: confirmed swing highs / lows that no later bar has traded beyond (smc-v1 pivots, external "
+                           f"strength {L_EXTERNAL} and internal {L_INTERNAL}); two or more external swings within {SWP_EQ_ATR:g} ATR(14) are EQUAL highs / lows; the previous day's high / low; the overnight "
+                           "high / low (ONH / ONL, 16:00-09:30 New York, overnight-v1). "
+                           f"(b) SWEEP: a bar trades beyond a level by at least {SWP_MIN_ATR:g} ATR and CLOSES back on the level's own side — a wick sweeps, a close breaks: a close beyond is a BREAK "
+                           f"and makes no setup. A swept HIGH looks for a SELL, a swept LOW for a BUY. The sweep stays valid for {SWP_VALID_BARS} bars; a later close beyond the level ends it. "
+                           f"(c) THE FVG: for a SELL a BULLISH fair value gap (low[i] above high[i-2], at least {SWP_FVG_ATR:g} ATR wide) completed within {SWP_FVG_BACK} bars before the sweep bar and "
+                           "not yet mitigated; for a BUY the mirror, a BEARISH gap. "
+                           f"(d) INVERSION, the trigger: a bar CLOSES beyond the far edge of that gap (SELL: below its low; BUY: above its high) with a body of at least {SWP_BODY:.0%} of its "
+                           "range; of several, the gap nearest to price. That gap is now the iFVG. "
+                           f"(e) ENTRY = that close. SL = the far edge of the iFVG -/+ {SWP_SL_ATR:g} ATR (SELL: above its high; BUY: below its low) — beyond the iFVG, NOT beyond the sweep extreme. "
+                           "(f) TP1 = the nearer of the nearest resting level on the other side and 50% of the dealing range (the swing on the far side of the leg to the sweep extreme). "
+                           f"TP2 = the next resting level beyond TP1, else {SWP_TP2_R:g}R. NO CALL when TP1 is under {SWP_MIN_RR1:g}R from the entry",
+                   "deviations": "the terminal's own rule set from Shyam's two screenshots (NQ1!, 18 Dec 2026, 30s and 1m) and a video the session could not watch; every number fixed BEFORE any result "
+                                 "was seen and NOT PROVEN; MT5 / the stored data has no 30s bars: it runs on the stored 1m and 5m bars, and a timeframe SignalMesh does not store for an index "
+                                 "gives no call there — no bar is ever built from another timeframe (which of the two is stored on the box was NOT WITNESSED when this was built); "
+                                 "score-v1 scores the whole position (no partial close, no stop to breakeven); the screenshots were chosen winners from an account that promotes a code "
+                                 "(selection bias); the SWEEP bar must lie in the 09:30-11:00 window too (the text names only the bar that makes the call); a level counts once — the first bar "
+                                 "that trades beyond it decides (sweep, or gone); a newer sweep on the same side replaces the one being followed; the previous day's high / low is used only "
+                                 "when the stored 15m bars show no bar beyond it since that day closed, ONH / ONL only from a complete overnight session; TP2 is TP1 itself when TP1 already lies "
+                                 "beyond 2R and no level lies beyond it; there is NO score out of 100 — the parts are recorded with each call (level type, sweep depth, bars to the inversion, FVG "
+                                 "size, body, RR, 1h trend, the other two indices) so the journal can show which matter; the 1h trend and the other indices are RECORDED, never a condition; "
+                                 "the three indices move together and the 1m and 5m calls of one move are the same idea: several calls are ONE risk; position size is not the terminal's to set"},
 }
 for _sid, _s in STUDIES.items():
     _s["module"] = _sid
@@ -722,6 +982,8 @@ def _forecast(x: dict) -> dict:
 def _why_none(sid: str, b: list[dict], step: int) -> str:
     """NONE says why when the reason is the series, not the market: a rule that cannot fire on these bars at all must not
     read like 'nothing happened'. The rules themselves are untouched — this only words what they already do."""
+    if sid == "sweep-ifvg":
+        return "no call in the loaded bars: the rule needs a resting level swept between 09:30 and 11:00 New York, then a close through the FVG of the leg into it, with TP1 at 1.3R or more — most days have none"
     if sid == "us-index-open":
         return "no call in the loaded bars: the rule needs a closing breakout of the 09:30-10:00 New York range with the 1h trend, a held retest and a second index agreeing — most days have none"
     if sid == "asia-sweep" and step > 3600:
@@ -783,6 +1045,14 @@ class StrategyModule:
         if len(bars) < MIN_BARS or (only and str(symbol).upper() not in only):
             return []
         ctx = {}
+        if s.get("peers_optional"):                         # recorded with a call, never a condition: a series that cannot be read is UNKNOWN there
+            ctx["peers"] = {}
+            for p in only:
+                if p != str(symbol).upper():
+                    try:
+                        ctx["peers"][p] = (get(p, s["peers_optional"]) if get else []) or []
+                    except Exception:  # noqa: BLE001
+                        ctx["peers"][p] = []
         if s.get("peers"):
             ctx["peers"] = {}
             for p in only:

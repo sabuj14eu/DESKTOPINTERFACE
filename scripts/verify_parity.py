@@ -150,6 +150,14 @@ def check(label: str, engine, terminal, tol: float = 0.0):
         AREAS[_AREA[0]][1] += 1
 
 
+def moving(label, a, b, t):
+    """A broker figure that may tick between two engine reads: the terminal's must lie between them."""
+    if a is None or b is None or t is None:
+        return check(label, a, t)
+    lo, hi = min(a, b), max(a, b)
+    check(label + (f" (engine moved {a}->{b})" if a != b else ""), True, lo - 1e-9 <= t <= hi + 1e-9) if lo - 1e-9 <= t <= hi + 1e-9 else check(label, a, t)
+
+
 def ts_epoch(iso: str) -> int:
     return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp())
 
@@ -414,13 +422,40 @@ print(f"  OK   {len(es)} signals compared field by field (differences, if any, l
 print("\n== trades ==")
 et = {t["id"]: t for t in sm("/api/v1/trades", limit=200)}
 tt = {t["id"]: t for t in term("/api/terminal/trades", status="all")["rows"]}
+_TRADE_KEYS = ("symbol", "direction", "lots", "entry", "exit", "sl", "tp", "status", "profit")
+_tmoved = [(i, k, t.get(k), tt[i].get(k)) for i, t in et.items() if tt.get(i) for k in _TRADE_KEYS if t.get(k) != tt[i].get(k)]
+et2 = et
+if set(et) != set(tt) or _tmoved:
+    # A trade MOVES too: an open trade's profit floats with the price, a trade opens or closes, and the terminal reuses
+    # one upstream answer for its cache lifetime — so the two reads can straddle a change. Seen on the box, 17 Dec 2026
+    # (the update to V2.40.1): "trade 521.profit: engine=83.47 terminal=87.04", the one FAIL of 4441 checks; this section
+    # was the only list compared without the rule the signals above have. The rule here: wait out the cache, then read
+    # the engine, the terminal, and the engine AGAIN, and judge that second set. Every field must equal the engine's —
+    # except the PROFIT of a trade that is OPEN in all three reads, which is a broker figure that may tick between two
+    # reads: the terminal's must lie between the engine's two (the rule of `moving`, as for the account's floating
+    # profit). A closed trade's profit does not float and is compared exactly. A difference that survives is a FAIL.
+    # The first pair is printed, so the log keeps what was seen.
+    import time
+    ttl = float((term("/api/terminal/health").get("adapter", {}).get("cache", {}) or {}).get("ttl_s") or 15)
+    _first = "; ".join(f"trade {i}.{k} engine={a!r} terminal={b!r}" for i, k, a, b in _tmoved[:4]) + (" …" if len(_tmoved) > 4 else "")
+    if set(et) != set(tt):
+        _first = (f"ids only in the engine's: {sorted(set(et) - set(tt))[:3]} · only in the terminal's: {sorted(set(tt) - set(et))[:3]}" + ("; " + _first if _first else ""))
+    print(f"  NOTE the trades differed on the first read ({_first}) — after the terminal's {ttl:g}s cache: the engine, the terminal, the engine again")
+    time.sleep(ttl + 2)
+    et = {t["id"]: t for t in sm("/api/v1/trades", limit=200)}
+    tt = {t["id"]: t for t in term("/api/terminal/trades", status="all")["rows"]}
+    et2 = {t["id"]: t for t in sm("/api/v1/trades", limit=200)}
 check("trade ids identical", sorted(et), sorted(tt))
 for i, t in et.items():
     u = tt.get(i)
     if u:
-        for k in ("symbol", "direction", "lots", "entry", "exit", "sl", "tp", "status", "profit"):
+        for k in _TRADE_KEYS:
             if t.get(k) != u.get(k):
-                check(f"trade {i}.{k}", t.get(k), u.get(k))
+                _t2 = et2.get(i) or {}
+                if k == "profit" and et2 is not et and t.get("status") == u.get("status") == _t2.get("status") == "open" and all(isinstance(x, (int, float)) for x in (t.get(k), _t2.get(k), u.get(k))):
+                    moving(f"trade {i}.profit (open: it floats)", t.get(k), _t2.get(k), u.get(k))
+                else:
+                    check(f"trade {i}.{k}", t.get(k), u.get(k))
         # who sent the trade: the platform's own words (its ticket join), or nothing — the terminal never names a sender by itself
         _es = {k: t["sender"].get(k) for k in ("sensor_system", "route", "engine", "rule") if k in t["sender"]} if isinstance(t.get("sender"), dict) else None
         if _es != u.get("sender"):
@@ -470,14 +505,6 @@ try:
 except RuntimeError as exc:
     erows = None
     print(f"  NOTE engine has no per-account route at {ACC_PATH} ({str(exc)[:60]}) — the terminal must show the portfolio total, labelled")
-
-
-def moving(label, a, b, t):
-    """A broker figure that may tick between two engine reads: the terminal's must lie between them."""
-    if a is None or b is None or t is None:
-        return check(label, a, t)
-    lo, hi = min(a, b), max(a, b)
-    check(label + (f" (engine moved {a}->{b})" if a != b else ""), True, lo - 1e-9 <= t <= hi + 1e-9) if lo - 1e-9 <= t <= hi + 1e-9 else check(label, a, t)
 
 
 shown = ta["accounts"] + ta["disconnected"]
@@ -826,7 +853,7 @@ _rk = term("/api/terminal/forecast/ranking")
 check("the ranking lists every instrument in the market watch, once", sorted(term("/api/terminal/instruments")["watch"]), sorted(r["symbol"] for r in _rk["rows"]))
 check("an instrument without enough history is NOT AVAILABLE, never ranked on a guess", True, all((r["rank"] is None) == (r["used_pct"] is None) for r in _rk["rows"]))
 print(f"  NOTE asset ranking: {sum(1 for r in _rk['rows'] if r['rank'])} ranked, {sum(1 for r in _rk['rows'] if not r['rank'])} not available · {_rk['go_trade']}")
-check("only the daily-forecast, Wolfe, Elliott, swing-setup, zigzag-pullback, fib-plan, the seven strategies, the two v18 modules and the corrected v18.13 modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "smc-ob", "smc-ob-confirm", "us-index-open", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"})
+check("only the daily-forecast, Wolfe, Elliott, swing-setup, zigzag-pullback, fib-plan, the eight strategies, the two v18 modules and the corrected v18.13 modules record", True, set((term("/api/terminal/journal").get("recorder") or {}).get("modules") or []) <= {"daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "smc-ob", "smc-ob-confirm", "us-index-open", "sweep-ifvg", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo"})
 
 # 10. pattern studies — Fibonacci extension, anchored VWAP, Wolfe, Elliott, volume profile: display only; Wolfe and Elliott are journalled.
 #     Every price they are built on is looked up in the ENGINE's own closed candles, and the sums are redone here.
@@ -932,7 +959,7 @@ for _s in [x for x in (SYMBOLS or ["GOLD", "SILVER"]) if x in ("GOLD", "SILVER")
               f"volume profile {_vp['state']}{' POC ' + format(_vp['poc'], '.' + str(_p['decimals']) + 'f') if _vp['state'] == 'OK' else ''}")
 _jr = term("/api/terminal/journal", limit=1000)
 _pat = [r for r in _jr["rows"] if r["module"] in ("wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "smc-ob", "smc-ob-confirm")]
-check("anchored VWAP, the volume profile and the Fibonacci LEVELS record nothing: only Wolfe, Elliott, swing-setup, zigzag-pullback, fib-plan and strategy rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "smc-ob", "smc-ob-confirm", "us-index-open", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in _jr["rows"]))
+check("anchored VWAP, the volume profile and the Fibonacci LEVELS record nothing: only Wolfe, Elliott, swing-setup, zigzag-pullback, fib-plan and strategy rows beside the daily forecast", True, all(r["module"] in ("daily-forecast", "wolfe-wave", "elliott-wave", "swing-setup", "zigzag-pullback", "fib-plan", "trend-pullback", "asia-sweep", "break-retest", "range-revert", "smc-ob", "smc-ob-confirm", "us-index-open", "sweep-ifvg", "v18-pullback", "v18-smart-scalp", "v1813-pullback", "v1813-smart-scalp", "fixture-demo") for r in _jr["rows"]))
 check("no developing Wolfe, wave-4 or unclear Elliott count is in the journal", True, all(r["status"] == "confirmed" and "DEVELOPING" not in r["pattern"] and "WAVE 4" not in r["pattern"] and "alt" not in r["pattern"].lower() for r in _pat))
 check("every Wolfe / Elliott journal row has its levels in order and a result in R only from recorded events", True,
       all(((r["sl"] < r["entry_low"] <= r["entry_high"] < r["tp1"] <= r["tp2"]) if r["direction"] == "LONG" else (r["sl"] > r["entry_high"] >= r["entry_low"] > r["tp1"] >= r["tp2"]))

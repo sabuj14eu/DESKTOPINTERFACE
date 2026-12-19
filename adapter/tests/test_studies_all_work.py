@@ -1,4 +1,4 @@
-"""DO ALL FIFTEEN CHART STUDIES WORK? (eleven until Strategy 5, smc-ob-v1, was added on 2026-12-07; fifteen with the US index open study, smc-ob-v2 and ONH / ONL) — one repeatable check (Shyam, 2026-12-01: "check all of them really work").
+"""DO ALL SIXTEEN CHART STUDIES WORK? (eleven until Strategy 5, smc-ob-v1, was added on 2026-12-07; fifteen with the US index open study, smc-ob-v2 and ONH / ONL; sixteen with Strategy 7, sweep-ifvg-v1) — one repeatable check (Shyam, 2026-12-01: "check all of them really work").
 
 For every study: the adapter computes it without error on every series the fixture stores and on awkward series (time
 gaps, no tick volume, a flat market, the minimum number of bars); on a series drawn to trigger it, it produces the
@@ -24,7 +24,7 @@ from test_studies import gapped, walk
 
 WEB_FIXTURE = Path(__file__).resolve().parents[2] / "web" / "src" / "__tests__" / "fixtures" / "study_payloads.json"
 STRATEGY_OF = {"st-s-trend": "trend-pullback", "st-s-asia": "asia-sweep", "st-s-break": "break-retest", "st-s-range": "range-revert", "st-s-smc": "smc-ob",
-               "st-s-index": "us-index-open", "st-s-smc2": "smc-ob-confirm"}
+               "st-s-index": "us-index-open", "st-s-smc2": "smc-ob-confirm", "st-s-sweep": "sweep-ifvg"}
 ALL_STUDIES = ["st-fib", "st-avwap", "st-wolfe", "st-elliott", "st-vp", "st-swing", "st-zigzag", *STRATEGY_OF, "st-onh"]
 
 # THE KEYS THE CHART READS, per object, exactly as buildPatternShapes spells them (web/src/patterns.ts).

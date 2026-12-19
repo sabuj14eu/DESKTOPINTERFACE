@@ -40,8 +40,21 @@ def desk(symbol: str): return wrap(lambda: p.desk(symbol))
 def outlook(symbol: str): return wrap(lambda: p.market_outlook(symbol))
 @app.get("/api/v1/signals")
 def signals(limit: int = 200): return (fresh() + p.signals(limit))[:limit]
+# DRYRUN_TRADE_TICKS=N (off by default): one OPEN trade (id 9001) is added and its profit moves on each of the first N
+# answers, the way an open trade's floating profit moves between two reads on the box (seen 17 Dec 2026: "trade 521.profit:
+# engine=83.47 terminal=87.04"). -1 = it never stops moving. DRYRUN_TRADE_CLOSED=1 moves a CLOSED trade's profit instead,
+# which nothing excuses: the acceptance run must FAIL on it.
+_TICKS = int(os.environ.get("DRYRUN_TRADE_TICKS", "0")); _CLOSED = os.environ.get("DRYRUN_TRADE_CLOSED") == "1"; _trade_calls = [0]
 @app.get("/api/v1/trades")
-def trades(limit: int = 200, status: str = ""): return wrap(lambda: p.trades(limit, status))
+def trades(limit: int = 200, status: str = ""):
+    rows = wrap(lambda: p.trades(limit, status))
+    if not _TICKS or not rows:
+        return rows
+    _trade_calls[0] += 1
+    step = 0.01 * (_trade_calls[0] if (_TICKS < 0 or _trade_calls[0] <= _TICKS) else 0)
+    if _CLOSED:
+        return [dict(rows[0], profit=round(float(rows[0].get("profit") or 0) + step, 2))] + list(rows[1:])
+    return [dict(rows[0], id=9001, status="open", exit=None, profit=round(12.5 + step, 2))] + list(rows)
 @app.get("/api/v1/stats")
 def stats(): return p.stats()
 @app.get("/api/v1/portfolio")
