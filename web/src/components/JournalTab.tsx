@@ -13,7 +13,7 @@ export interface JournalRow {
 }
 export interface JournalStat {
   module: string; method_version: string; symbol: string; timeframe: string; origin: string; recorded: number; open: number; never_entered: number; finished: number;
-  tp1: number; tp2: number; sl_before_tp1: number; expired_entered: number; tp1_rate_pct: number | null; tp2_rate_pct: number | null; r_avg: number | null; r_n: number; sample: string; judgeable: boolean;
+  tp1: number; tp2: number; sl_before_tp1: number; expired_entered: number; tp1_rate_pct: number | null; tp2_rate_pct: number | null; r_avg: number | null; r_n: number; r_total: number; sample: string; judgeable: boolean;
 }
 export interface JournalView {
   as_of: string; state: string; note?: string; wall: string; level_label: string; rules: string[]; journal_version: string; score_version: string;
@@ -25,6 +25,28 @@ export interface JournalView {
 
 const num = (v: number) => (Math.abs(v) >= 1000 ? v.toFixed(2) : Math.abs(v) >= 10 ? v.toFixed(3) : v.toFixed(5));
 const rate = (pct: number | null, hits: number, n: number) => (pct == null ? 'UNKNOWN' : `${pct}%  (${hits} of ${n})`);
+// EACH STUDY AT A GLANCE (Shyam, 19 Dec 2026: "see performance each time for indicator, just need summary"): the rows of
+// /journal's own `stats` added up per study and method version, every symbol and timeframe TOGETHER. This is the one
+// place a rate is pooled across symbols, on his word, and the table says so; LIVE and BACKFILL stay separate rows and
+// every row carries its n. Counts are summed, rates are recomputed from the sums (never an average of percentages).
+export interface StudySum { module: string; method_version: string; origin: string; symbols: number; recorded: number; open: number; never_entered: number; finished: number; tp1: number; tp2: number; sl_before_tp1: number; r_n: number; r_total: number }
+export function studySummary(stats: JournalStat[]): StudySum[] {
+  const by = new Map<string, StudySum & { seen: Set<string> }>();
+  for (const g of stats) {
+    const k = `${g.module}|${g.method_version}|${g.origin}`;
+    const t = by.get(k) ?? { module: g.module, method_version: g.method_version, origin: g.origin, symbols: 0, recorded: 0, open: 0, never_entered: 0, finished: 0, tp1: 0, tp2: 0, sl_before_tp1: 0, r_n: 0, r_total: 0, seen: new Set<string>() };
+    t.seen.add(g.symbol); t.symbols = t.seen.size;
+    t.recorded += g.recorded; t.open += g.open; t.never_entered += g.never_entered; t.finished += g.finished;
+    t.tp1 += g.tp1; t.tp2 += g.tp2; t.sl_before_tp1 += g.sl_before_tp1; t.r_n += g.r_n; t.r_total += g.r_total ?? 0;
+    by.set(k, t);
+  }
+  return [...by.values()].map(({ seen: _seen, ...t }) => t)
+    .sort((x, y) => Number(x.origin !== 'LIVE') - Number(y.origin !== 'LIVE') || x.module.localeCompare(y.module) || x.method_version.localeCompare(y.method_version));
+}
+export const sampleWord = (n: number, luck: number, judge: number) =>
+  (n === 0 ? 'NO FINISHED FORECASTS' : n < luck ? `LUCK — n=${n}, under ${luck}` : n < judge ? `SMALL SAMPLE — n=${n}, about ${judge} to judge` : `JUDGEABLE — n=${n}`);
+const share = (hits: number, n: number) => (n ? `${Math.round((100 * hits) / n)}%  (${hits} of ${n})` : 'UNKNOWN');
+const signed = (v: number, d: number) => `${v > 0 ? '+' : ''}${v.toFixed(d)}R`;
 const tone = (r: JournalRow) => (r.result.startsWith('TP') ? 'good' : r.result.startsWith('SL') ? 'bad' : r.finished ? 'dim' : 'warn');
 
 export default function JournalTab({ pollMs }: { pollMs: number }) {
@@ -45,6 +67,19 @@ export default function JournalTab({ pollMs }: { pollMs: number }) {
         </div>}
         {r?.last_pass?.errors?.length ? <div className="note bad">recorder: {r.last_pass.errors.slice(0, 3).join(' · ')}</div> : null}
         {s && s.forecasts === 0 && <div className="note" data-testid="journal-empty">0 forecasts. No forecasting study is recording yet — the record starts with the first study and cannot be filled in by hand. Hit rates and confidence read UNKNOWN until there is a record.</div>}
+
+        <div className="dim" style={{ margin: '6px 0 3px' }}><b>Each study at a glance</b> — every symbol and timeframe of one study <b>together</b>: a first look, not a verdict. Symbols that move together are not separate samples, so n here says less than it looks; judge by the table below. LIVE and BACKFILL are never mixed. Under {data.sample_rule.luck_below} finished is <b>LUCK</b>; about {data.sample_rule.judge_from} to judge.</div>
+        <table className="grid" data-testid="journal-summary">
+          <thead><tr><th>Study</th><th>Record</th><th>Symbols</th><th>Finished (n)</th><th>TP1 hit</th><th>TP2 hit</th><th>SL before TP1</th><th title="total R ÷ the finished forecasts that carry an R">Avg R</th><th title="the R of every finished forecast added up; the whole position, no partial close">Total R</th><th>Open</th><th>Never entered</th><th>Sample</th></tr></thead>
+          <tbody>
+            {studySummary(data.stats).map((t) => <tr key={`${t.module}|${t.method_version}|${t.origin}`}>
+              <td>{t.module} <span className="dim" style={{ fontSize: 10 }}>{t.method_version}</span></td><td className={t.origin === 'LIVE' ? '' : 'dim'}>{t.origin}</td><td className="mono">{t.symbols}</td>
+              <td className="mono"><b>{t.finished}</b></td><td className="mono">{share(t.tp1, t.finished)}</td><td className="mono">{share(t.tp2, t.finished)}</td><td className="mono">{t.sl_before_tp1}</td>
+              <td className={'mono ' + (!t.r_n ? 'dim' : t.r_total > 0 ? 'good' : 'bad')}>{t.r_n ? signed(t.r_total / t.r_n, 2) : '—'}</td><td className={'mono ' + (!t.r_n ? 'dim' : t.r_total > 0 ? 'good' : 'bad')}>{t.r_n ? signed(t.r_total, 1) : '—'}</td>
+              <td className="mono">{t.open}</td><td className="mono">{t.never_entered}</td><td className={t.finished >= data.sample_rule.judge_from ? 'good' : 'warn'}>{sampleWord(t.finished, data.sample_rule.luck_below, data.sample_rule.judge_from)}</td></tr>)}
+            {!data.stats.length && <tr><td colSpan={12} className="dim">no forecasts recorded — performance UNKNOWN</td></tr>}
+          </tbody>
+        </table>
 
         <div className="dim" style={{ margin: '6px 0 3px' }}><b>Hit rates</b> — per module, symbol and timeframe, never pooled. Rate = reached the target ÷ entered and finished. Under {data.sample_rule.luck_below} finished is <b>LUCK</b>; about {data.sample_rule.judge_from} to judge.</div>
         <table className="grid" data-testid="journal-stats">

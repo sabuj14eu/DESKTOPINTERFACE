@@ -328,6 +328,11 @@ if (jv.state !== 'READY') {
     const now = await api('/api/terminal/journal?limit=300');
     check('every recorded forecast is listed', Math.abs((await pg.locator('[data-testid=journal-rows] tbody tr.row').count()) - now.rows.length) <= 6, `${now.rows.length} rows`);
     check('hit rates are shown per module / symbol / timeframe with the sample size', (await pg.locator('[data-testid=journal-stats] tbody tr').count()) === now.stats.length && now.stats.every((g) => /LUCK|SMALL SAMPLE|JUDGEABLE|NO FINISHED/.test(g.sample)));
+    const sumRows = pg.locator('[data-testid=journal-summary] tbody tr');
+    const sumKeys = new Set(now.stats.map((g) => `${g.module}|${g.method_version}|${g.origin}`));
+    const sumFinished = (await sumRows.evaluateAll((trs) => trs.map((tr) => Number(tr.children[3].textContent)))).reduce((n, v) => n + v, 0);
+    check('each study at a glance: one row per study / method version / record kind, and no finished forecast lost or counted twice', (await sumRows.count()) === sumKeys.size && Math.abs(sumFinished - now.stats.reduce((n, g) => n + g.finished, 0)) <= 6, `${sumKeys.size} rows, ${sumFinished} finished`);
+    check('the summary says it pools symbols and is not a verdict, above the per-symbol table', await pg.getByTestId('journal').evaluate((el) => { const t = el.innerText; return t.includes('a first look, not a verdict') && t.indexOf('Each study at a glance') < t.indexOf('Hit rates'); }));
     check('Gold and Silver are separate rows, never pooled', new Set(now.stats.map((g) => `${g.module}|${g.method_version}|${g.symbol}|${g.timeframe}|${g.origin}`)).size === now.stats.length);
     check('losing forecasts are in the record', now.rows.some((r) => r.result.includes('SL')) || now.rows.every((r) => !r.finished), now.rows.filter((r) => r.result.includes('SL')).length + ' SL');
     check('fixture forecasts name the fixture module (never shown as a study)', !(await api('/api/terminal/health')).provider.is_fixture || now.rows.every((r) => ['fixture-demo', 'daily-forecast', 'wolfe-wave', 'elliott-wave', 'swing-setup', 'zigzag-pullback', 'fib-plan', 'trend-pullback', 'asia-sweep', 'break-retest', 'range-revert', 'smc-ob', 'smc-ob-confirm', 'us-index-open', 'sweep-ifvg', 'v18-pullback', 'v18-smart-scalp', 'v1813-pullback', 'v1813-smart-scalp'].includes(r.module)));
