@@ -38,6 +38,10 @@ US INDEX OPEN (Shyam, 16 Dec 2026): us-index-open-v1 sends on its own switch, SM
 two lines of its own: the New York range it broke with how many of the three indices agree, and the day's high-impact US
 events from SignalMesh's calendar (NOT AVAILABLE when the calendar is not fresh — never "no news").
 
+SWEEP + iFVG (Shyam, 19 Dec 2026): sweep-ifvg-v1 sends on its own switch, SMT_TELEGRAM_SWEEP_IFVG (default on), on 1m and 5m. Two lines of
+its own: the level it swept with the gap it closed through, and the 1h trend with the other two indices — both RECORDED, never a
+condition. It carries the same US news line as the US index study.
+
 SMART MONEY v2 (Shyam, 17 Dec 2026): smc-ob-v2 sends on its own switch, SMT_TELEGRAM_SMC_CONFIRM (default on), on the timeframes and
 instruments smc-ob-v1 sends on. Its first line ends "after rejection + confirmation": a touch of the block alone never sends.
 
@@ -74,7 +78,7 @@ RETRY_S = 5.0
 TIMEOUT_S = 10.0
 MAX_AGE_S = 1800.0        # no line later than this after the bar's close, whatever the timeframe
 SMC_CONFIRM = "smc-ob-confirm"                # smc-ob-v2's journal module (strategies.STUDIES)
-JOURNAL_NAMES = {"zigzag-pullback": "ZigZag", "smc-ob": "Smart Money", "smc-ob-confirm": "Smart Money v2", "us-index-open": "US Index Open"}      # the sender's name on the line; any other module prints its own id
+JOURNAL_NAMES = {"zigzag-pullback": "ZigZag", "smc-ob": "Smart Money", "smc-ob-confirm": "Smart Money v2", "us-index-open": "US Index Open", "sweep-ifvg": "Sweep + iFVG"}      # the sender's name on the line; any other module prints its own id
 
 
 def max_age(tf: str) -> float:
@@ -179,6 +183,7 @@ def journal_text(f: dict, now: float, ctx: dict | None = None, extra: list[str] 
         _e(f"Price {_px(sym, f.get('made_price'))} · {entry}"),
         _e(f"SL {_px(sym, f.get('sl'))}{_pct(f.get('sl'), ref)} · TP1 {_px(sym, f.get('tp1'))}{_pct(f.get('tp1'), ref)} · TP2 {_px(sym, f.get('tp2'))}{_pct(f.get('tp2'), ref)}"),
         *[_e(x) for x in index_open_lines(f)],
+        *[_e(x) for x in sweep_ifvg_lines(f)],
         *[_e(x) for x in (extra or [])],
         *[_e(x) for x in day_lines(sym, side, ref, f.get("tp1"), ctx)],
         _e(_age_line(close, now)),
@@ -191,6 +196,22 @@ def index_open_lines(f: dict) -> list[str]:
     if f.get("module") != "us-index-open" or d.get("range_low") is None or d.get("range_high") is None:
         return []
     return [f"New York range {_px(f['symbol'], d['range_low'])} – {_px(f['symbol'], d['range_high'])} · {d.get('agree', '?')} of 3 indices agree · 1h trend {d.get('trend_1h', '?')}"]
+
+
+def sweep_ifvg_lines(f: dict) -> list[str]:
+    """sweep-ifvg-v1 only: the level it swept, the gap it closed through, and the two things it records without requiring them
+    (the 1h trend and the other two indices) — all from what the call recorded."""
+    d = f.get("detail") or {}
+    if f.get("module") != "sweep-ifvg" or d.get("swept_level") is None or d.get("ifvg_low") is None or d.get("ifvg_high") is None:
+        return []
+    sym = f["symbol"]
+    short = str(f.get("direction")).upper() == "SHORT"
+    kind = {"swing": "swing", "equal": "equal", "PDH-PDL": "previous day", "ONH-ONL": "overnight"}.get(str(d.get("level_type")), str(d.get("level_type")))
+    what = f"{kind} {'highs' if short else 'lows'}" if d.get("level_type") == "equal" else f"{kind} {'high' if short else 'low'}" + (" (ONH)" if short else " (ONL)") * (d.get("level_type") == "ONH-ONL")
+    peers = ", ".join(f"{p} {v}" for p, v in sorted((d.get("peers") or {}).items())) or "not read"
+    n = d.get("bars_sweep_to_inversion")
+    return [f"Swept the {what} {_px(sym, d['swept_level'])} by {d.get('sweep_depth_atr', '?')} ATR · iFVG {_px(sym, d['ifvg_low'])} – {_px(sym, d['ifvg_high'])} · closed through it {n} bar{'' if n == 1 else 's'} after the sweep",
+            f"1h trend {d.get('trend_1h', '?')} ({d.get('trend_vs_call', '?')}) · other indices: {peers} — recorded, not a condition; the indices are one risk"]
 
 
 def post(token: str, chat_id: str, text: str) -> dict:
@@ -289,7 +310,7 @@ class Notifier:
 
     def _news(self, forecast: dict) -> list[str]:
         """The NEWS line of a US Index Open message. A failure here must never cost the message: the line then says NOT AVAILABLE."""
-        if forecast.get("module") != "us-index-open" or self.news_context is None:
+        if forecast.get("module") not in ("us-index-open", "sweep-ifvg") or self.news_context is None:
             return []
         try:
             return [str(self.news_context())]
@@ -434,6 +455,8 @@ def from_settings(s) -> Notifier:
     mods = tuple(m.strip() for m in str(s.telegram_journal_modules).split(",") if m.strip())
     if getattr(s, "telegram_index_open", False) and "us-index-open" not in mods:
         mods += ("us-index-open",)              # Shyam, 16 Dec 2026: the US index study sends its own message; its own switch, so a list written in .env need not change
+    if getattr(s, "telegram_sweep_ifvg", False) and "sweep-ifvg" not in mods:
+        mods += ("sweep-ifvg",)                 # Shyam, 19 Dec 2026: Strategy 7 sends like the US index study, on its own switch (SMT_TELEGRAM_SWEEP_IFVG)
     tfs = parse_timeframes(getattr(s, "telegram_journal_timeframes", ""))
     sym_tfs = parse_symbol_timeframes(getattr(s, "telegram_journal_symbol_timeframes", ""))
     if getattr(s, "telegram_smc_confirm", False) and SMC_CONFIRM not in mods:

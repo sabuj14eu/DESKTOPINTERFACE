@@ -38,6 +38,8 @@ def test_levels_and_rules(mk):
     ctx = {"1d": m["1d"], "4h": m["4h"]}
     for sid, s in S.STUDIES.items():
         for tf in s["tfs"]:
+            if tf not in m:
+                continue                                    # the seeded market has no 1m / 5m series: sweep-ifvg-v1 has its own file (test_sweep_ifvg.py)
             for x in s["fn"](m[tf][-1500:], {"15m": 900, "1h": 3600, "4h": 14400}[tf], ctx):
                 assert S._ok(x), (sid, x)
                 if sid in ("range-revert", "smc-ob-confirm"):
@@ -64,6 +66,8 @@ def test_journal_modules_record_with_their_context(mk, tmp_path):
     names = set()
     for mod in S.modules():
         for tf in mod.timeframes:
+            if tf not in m:
+                continue                                    # no 1m / 5m series in the seeded market (sweep-ifvg-v1: test_sweep_ifvg.py)
             for f in mod.forecasts("GOLD", tf, m[tf][-500:], get):
                 assert j.record({**f, "symbol": "GOLD", "timeframe": tf, "module": mod.name, "method_version": mod.method_version}, lag_bars=1)[0]
                 names.add(mod.name)

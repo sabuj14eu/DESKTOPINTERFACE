@@ -5,6 +5,69 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.41.0 — 2026-12-19
+
+Strategy 7, "Sweep + iFVG (US indices)", and the acceptance run's one FAIL of 17 Dec. Shyam, 19 Dec: "add Strategy 7 — Sweep + iFVG
+(US indices) — to the SignalMesh Terminal", with the rule written out; and, of the FAIL, "Can you solve this ?". DISPLAY ONLY and
+recorded in the Forecast Journal: no order, an input to nothing. Every level is a HYPOTHETICAL ANALYSIS LEVEL. NOT PROVEN.
+
+### Changes
+- **A NEW study, `sweep-ifvg-v1`, BESIDE the others** (`strategies.py`). `asia-sweep-v1`, `us-index-open-v1`, `smc-ob-v1` and `smc-ob-v2`
+  are not changed and are not read by it. US100, US30 and US500 only, closed 1m and 5m bars, New York clock per bar (summer / winter
+  time followed, never a fixed offset).
+- **The rule**, every number fixed before any result was seen (`SWP_*`):
+  resting levels = confirmed swing highs / lows (external 5, internal 2), equal highs / lows (within 0.1 ATR), the previous day's
+  high / low, ONH / ONL · a SWEEP = a bar trades beyond a level by 0.1 ATR(14) and closes back (a close beyond is a BREAK: no
+  setup); valid for 10 bars · the FVG = the gap of the leg into the sweep (at least 0.2 ATR, completed within 20 bars before the
+  sweep bar, not mitigated) · the TRIGGER = a bar closes beyond that gap's far edge with a body of at least 50% · entry = that
+  close · SL = the far edge of the iFVG plus 0.1 ATR, NOT beyond the sweep extreme · TP1 = the nearer of the nearest resting level
+  on the other side and 50% of the dealing range · TP2 = the next resting level, else 2R · no call under 1.3R · made between
+  09:30 and 11:00 New York, expires 16:00 New York, at most 2 calls per index per day (on each timeframe), one per sweep.
+- **Recorded with each call, no score out of 100:** the type of level swept, the sweep depth in ATR, bars from sweep to inversion,
+  the gap's size in ATR, the inversion bar's body, RR to TP1, the 1h trend (agree / against) and the other two indices' state.
+  The trend and the other indices are RECORDED, never a condition. Confidence is UNKNOWN until 20 have finished.
+- **The report says, for each New York session, what happened** ("swept the swing high … then a bar closed beyond the level — a
+  break, no setup", "TP1 was 0.52R away — under 1.3R, no call", "CALL SELL at …").
+- **In the indicator menu:** "Strategy 7 — Sweep + iFVG (US100 / US30 / US500, NY 09:30-11:00)", off by default, under the
+  "US indices" heading beside Strategy 6. It draws on a 1m or 5m chart of one of the three indices; anywhere else it says so.
+- **Telegram:** one message for each LIVE call, like the US index study, on its own switch `SMT_TELEGRAM_SWEEP_IFVG` (default on).
+  Two lines of its own (the level swept and the gap; the 1h trend and the other indices) and the day's US news line.
+- **The acceptance FAIL of 17 Dec (`trade 521.profit: engine=83.47 terminal=87.04`) was the CHECK, not the Terminal.** The trades
+  list was the one list compared with a single read on each side; an open trade's profit moves between two reads. The check now
+  reads the engine, the Terminal, and the engine again after the Terminal's cache: an OPEN trade's profit passes when the Terminal's
+  figure lies between the two engine reads; every other field, and every CLOSED trade, must still match exactly
+  (`scripts/verify_parity.py`; tried four ways in the dry run, where a closed trade whose profit moves still FAILS).
+- `verify_parity.py` and the workspace check name the new module in their four lists of recorded studies.
+
+### Where the rule differs from the text, or adds to it
+- Shyam's text names the window for the bar that MAKES the call. Here the SWEEP bar must lie in 09:30-11:00 New York too.
+- A level counts once: the first bar that trades beyond it decides (a sweep, or gone). A newer sweep on the same side replaces the
+  one being followed. A close beyond the swept level before the inversion ends the setup.
+- The context it reads is the index's own 15m, 1h and daily bars (15m for ONH / ONL and to know whether yesterday's high / low was
+  already taken). The previous day's level is used only when the stored 15m bars show no bar beyond it since that day closed.
+- TP2 is TP1 itself when TP1 already lies beyond 2R and no level lies beyond it.
+- Two calls a day are counted per timeframe: the 1m and the 5m series are read separately. One move can therefore give a 1m and a
+  5m call; with three indices that move together these are ONE risk, not several.
+
+### Load toward SignalMesh
+- About 6 more candle requests a minute while the recorder runs (the 1m and 5m series of the three indices, once a minute each,
+  where stored). The other series it reads (15m, 1h, daily) are read already. To be told to the platform window.
+
+### Outstanding issues
+- **NOT on the box. NOT seen in a browser:** proven by tests on made-up bars only (18 tests of the rule; the chart test draws its
+  levels from the adapter's own payload). The fixture stores no index, so the acceptance screenshots do not show it.
+- **1m and 5m bars are stored for US100, US30 and US500** (witnessed in Shyam's paste of block T6, box clock 19 Dec 22:52 UTC:
+  each of the three lists 1m, 5m, 15m, 30m, 1h, 4h, 1d). So the study runs on both. A timeframe that is not stored would give no
+  call there; no bar is built from another timeframe. There are no 30s bars at all (the screenshots were 30s and 1m).
+- **Seen in that paste, cause NOT KNOWN:** US500's newest 1m bar was 21:54 UTC on 18 Dec (state STALE) while US100 and US30 had
+  21:59 (CLOSED). A missing 1m bar inside the 09:30-11:00 window ends the sweep being followed (the rule never bridges a hole).
+- The rule is the Terminal's own reading of two chosen screenshots (NQ1!, 18 Dec) from an account that promotes a code, and of a
+  video this session could not watch: selection bias, NOT PROVEN. Nothing was tuned on data.
+- score-v1 scores the whole position: no partial close, no stop to breakeven. Spread and commission are not in the result.
+- US holidays are not known to the Terminal: on a holiday "09:30 New York" is only a clock time.
+- The acceptance fix is NOT witnessed on the box: the next update's own run is the witness.
+- Later, not in this release (his point 8): after about 100 LIVE calls, decide whether an MT5 EA is justified.
+
 ## 2.40.1 — 2026-12-17
 
 The Asset Radar row can be read. Shyam, 17 Dec, looking at 2.40.0 on the box: "this slider text very hard to read" and "sir all

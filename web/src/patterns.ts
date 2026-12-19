@@ -9,7 +9,7 @@
 // Swing setups (swing-setups-v1) come in the same payload under `swing` and are journalled too.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
 
-export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range' | 'st-s-smc' | 'st-s-index' | 'st-s-smc2' | 'st-onh';
+export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range' | 'st-s-smc' | 'st-s-index' | 'st-s-smc2' | 'st-s-sweep' | 'st-onh';
 export interface PatternStudy { id: PatternId; name: string; short: string; color: string; what: string }
 export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-fib', name: 'Fibonacci extension — targets from the last swing, with an entry / SL / TP plan', short: 'Fib ext', color: '#fbbf24', what: 'levels C + ratio × (B − A) from the last three confirmed swing pivots, with which are reached; and a plan made when C is confirmed: BUY / SELL STOP entry at B, SL at C, TP1 at the 1.0 extension, TP2 at 1.618; recorded in the Forecast Journal (fib-plan-v1) — unproven' },
@@ -26,11 +26,14 @@ export const PATTERN_STUDIES: PatternStudy[] = [
   { id: 'st-s-smc', name: 'Strategy 5 — Smart Money order block (BOS pullback)', short: 'S5 Smart Money', color: '#c084fc', what: 'a bar closes beyond a swing WITH the structure (a BOS; a CHoCH makes no plan): LIMIT at the order block, SL 0.5 ATR beyond it, TP1 the broken level, TP2 127.2% of the leg; the terminal\'s own rule, NOT PROVEN; recorded (smc-ob-v1, 15m / 1h), Telegram on 1h only' },
   { id: 'st-s-index', name: 'Strategy 6 — US index open (US100 / US30 / US500 only)', short: 'S6 US index', color: '#f43f5e', what: 'the 09:30-10:00 New York range: a 15m bar CLOSES outside it with the 1h trend, a later bar retests the edge and holds, and a second index agrees: entry at that close, SL beyond the far side of the range, TP1 1R, TP2 the previous day or 2R; at most one call per index per day; the terminal\'s own rule, NOT PROVEN; recorded (us-index-open-v1, 15m), Telegram on each live call' },
   { id: 'st-s-smc2', name: 'Strategy 5 v2 — Smart Money order block, entered only after rejection + confirmation', short: 'S5 v2 Smart Money', color: '#e879f9', what: 'the same order block as Strategy 5, but a TOUCH ALONE IS NEVER AN ENTRY: price trades into the block, a rejection candle forms in it (wick of 35% of its range, closing away from the block), and within 2 bars a bar CLOSES beyond that candle — only then an entry, at that close. SL beyond the invalidation level, TP1 = 1.6 times the risk. The terminal\'s own rule, NOT PROVEN; recorded beside Strategy 5 (smc-ob-v2, 15m / 1h) so the journal can compare them; Telegram as Strategy 5' },
+  { id: 'st-s-sweep', name: 'Strategy 7 — Sweep + iFVG (US100 / US30 / US500, NY 09:30-11:00)', short: 'S7 Sweep + iFVG', color: '#14b8a6', what: 'between 09:30 and 11:00 New York a bar SWEEPS a resting level (a swing or equal high / low, the previous day\'s high / low, ONH / ONL): a wick beyond it, a close back — a close beyond is a break and makes no setup. Then, within 10 bars, a bar CLOSES through the fair value gap of the leg that ran into the sweep (the inverted FVG): entry at that close, SL just beyond the iFVG (not beyond the sweep), TP1 the nearest resting level on the other side or 50% of the range, TP2 the next level or 2R; no call under 1.3R; at most two calls per index per day. The 1h trend and the other two indices are recorded, never a condition. The terminal\'s own rule from two chosen screenshots, NOT PROVEN; recorded (sweep-ifvg-v1, 1m / 5m), Telegram on each live call' },
   { id: 'st-onh', name: 'ONH / ONL — overnight high and low (16:00 to 09:30 New York, shown in UTC)', short: 'ONH / ONL', color: '#a78bfa', what: 'the highest high and the lowest low of the closed 15m bars between the US cash close (16:00 New York) and the US cash open (09:30 New York), summer / winter time followed, every time shown in UTC. While the session runs the range is NOT COMPLETE ("so far"); afterwards a wick beyond a level sweeps it and a close beyond it breaks it. A level, not a signal: recorded nowhere, an input to nothing. Not the Asian high / low, which keep their own name' },
 ];
 /** Strategy 6 has its own heading in the indicator menu (16 Dec 2026: it sat at the end of a list longer than the window and was not found). */
 export const US_INDEX_ID: PatternId = 'st-s-index';
-export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert', 'st-s-smc': 'smc-ob', 'st-s-index': 'us-index-open', 'st-s-smc2': 'smc-ob-confirm' };
+/** Strategy 7 (19 Dec 2026) is for the same three indices and sits under the same heading. */
+export const US_INDEX_IDS: PatternId[] = ['st-s-index', 'st-s-sweep'];
+export const STRATEGY_OF: Record<string, string> = { 'st-s-trend': 'trend-pullback', 'st-s-asia': 'asia-sweep', 'st-s-break': 'break-retest', 'st-s-range': 'range-revert', 'st-s-smc': 'smc-ob', 'st-s-index': 'us-index-open', 'st-s-smc2': 'smc-ob-confirm', 'st-s-sweep': 'sweep-ifvg' };
 /** ONH / ONL (overnight-v1) is a pair of levels, not a strategy: it has no plan, no record and no Telegram line. */
 export const OVERNIGHT_ID: PatternId = 'st-onh';
 // PLAN LINES — the line's COLOUR says the LEVEL and is the same in every study (Shyam, 2026-12-01: "the same colour
@@ -122,7 +125,7 @@ const C = { fib: '251,191,36', grey: '148,163,184', red: '248,113,113', green: '
 const AV_COL: Record<string, string> = { 'swing-high': C.red, 'swing-low': C.green, day: C.blue };
 const f = (v: number, d: number) => v.toFixed(d);
 export type PatternCounts = Record<PatternId, number>;
-export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0, 'st-s-trend': 0, 'st-s-asia': 0, 'st-s-break': 0, 'st-s-range': 0, 'st-s-smc': 0, 'st-s-index': 0, 'st-s-smc2': 0, 'st-onh': 0 };
+export const NO_COUNTS: PatternCounts = { 'st-fib': 0, 'st-avwap': 0, 'st-wolfe': 0, 'st-elliott': 0, 'st-vp': 0, 'st-swing': 0, 'st-zigzag': 0, 'st-s-trend': 0, 'st-s-asia': 0, 'st-s-break': 0, 'st-s-range': 0, 'st-s-smc': 0, 'st-s-index': 0, 'st-s-smc2': 0, 'st-s-sweep': 0, 'st-onh': 0 };
 
 // VALID ONLY (Shyam, 6 Dec 2026: "all indicator should show until valid, if not valid then disappear"): with
 // `finished: false` a plan that is over (target, stop, expired, invalidated, entry already passed) draws NOTHING on the chart —

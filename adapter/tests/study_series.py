@@ -115,6 +115,15 @@ def us_index_open_ctx():
     return b, {"1h": h1, "1d": daily, "4h": [], "peers": {"US30": us_index_open(10)[0], "US500": us_index_open(2)[0]}, "_symbol": "US100"}
 
 
+# ---- Strategy 7 (sweep-ifvg-v1): the swing high at 103 swept at the New York open, then a close through the gap of the leg into it
+def sweep_ifvg_ctx():
+    import test_sweep_ifvg as sw
+    b, t0 = sw.series()
+    v = lambda rows: [{**k, "v": 80.0 + (k["t"] // 60 * 13) % 90} for k in rows]          # noqa: E731
+    ctx = sw.context(t0)
+    return v(b), {"15m": v(ctx["15m"]), "1h": v(ctx["1h"]), "1d": v(ctx["1d"]), "4h": [], "peers": {k: v(x) for k, x in ctx["peers"].items()}, "_symbol": "US100"}
+
+
 # ---- Strategies 3 and 4 (and an open swing setup): one window of the seeded market, 1h
 def market_window(seed=2, end=1763, n=300):
     m = market.series(160, seed)
@@ -142,9 +151,11 @@ def scenarios():
     az, az_ctx = asia_sweep()
     mw, mw_ctx = market_window()
     ix, ix_ctx = us_index_open_ctx()
+    sx, sx_ctx = sweep_ifvg_ctx()
     s2, s2_ctx = market_window(seed=1, end=571, n=500)         # 500 bars, as the chart loads: the confirmed entry two bars back is open and recordable
     return {
         "us_index_open": ("15m", ix, ix_ctx, ["st-s-index", "st-onh"]),
+        "sweep_ifvg": ("1m", sx, sx_ctx, ["st-s-sweep"]),
         "wolfe_bull_live": ("15m", wolfe_live(True), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag", "st-s-smc"]),
         "wolfe_bear_live": ("15m", wolfe_live(False), None, ["st-wolfe", "st-fib", "st-avwap", "st-vp", "st-zigzag"]),
         "wolfe_gone": ("15m", wolfe_fast_reversal(), None, ["st-wolfe"]),
