@@ -944,7 +944,7 @@ STUDIES = {
                            f"TP2 = the next resting level beyond TP1, else {SWP_TP2_R:g}R. NO CALL when TP1 is under {SWP_MIN_RR1:g}R from the entry",
                    "deviations": "the terminal's own rule set from Shyam's two screenshots (NQ1!, 18 Dec 2026, 30s and 1m) and a video the session could not watch; every number fixed BEFORE any result "
                                  "was seen and NOT PROVEN; MT5 / the stored data has no 30s bars: it runs on the stored 1m and 5m bars, and a timeframe SignalMesh does not store for an index "
-                                 "gives no call there — no bar is ever built from another timeframe (which of the two is stored on the box was NOT WITNESSED when this was built); "
+                                 "gives no call there — no bar is ever built from another timeframe (both were stored for all three on the box when read on 19 Dec 2026, 22:52 UTC); "
                                  "score-v1 scores the whole position (no partial close, no stop to breakeven); the screenshots were chosen winners from an account that promotes a code "
                                  "(selection bias); the SWEEP bar must lie in the 09:30-11:00 window too (the text names only the bar that makes the call); a level counts once — the first bar "
                                  "that trades beyond it decides (sweep, or gone); a newer sweep on the same side replaces the one being followed; the previous day's high / low is used only "

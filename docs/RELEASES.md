@@ -56,9 +56,11 @@ recorded in the Forecast Journal: no order, an input to nothing. Every level is 
 ### Outstanding issues
 - **NOT on the box. NOT seen in a browser:** proven by tests on made-up bars only (18 tests of the rule; the chart test draws its
   levels from the adapter's own payload). The fixture stores no index, so the acceptance screenshots do not show it.
-- **Which of 1m / 5m SignalMesh stores for US100 / US30 / US500 is NOT WITNESSED.** The reporter's default list has neither. A
-  timeframe that is not stored gives no call there and the report says "not available"; no bar is built from another timeframe.
-  There are no 30s bars at all (the screenshots were 30s and 1m).
+- **1m and 5m bars are stored for US100, US30 and US500** (witnessed in Shyam's paste of block T6, box clock 19 Dec 22:52 UTC:
+  each of the three lists 1m, 5m, 15m, 30m, 1h, 4h, 1d). So the study runs on both. A timeframe that is not stored would give no
+  call there; no bar is built from another timeframe. There are no 30s bars at all (the screenshots were 30s and 1m).
+- **Seen in that paste, cause NOT KNOWN:** US500's newest 1m bar was 21:54 UTC on 18 Dec (state STALE) while US100 and US30 had
+  21:59 (CLOSED). A missing 1m bar inside the 09:30-11:00 window ends the sweep being followed (the rule never bridges a hole).
 - The rule is the Terminal's own reading of two chosen screenshots (NQ1!, 18 Dec) from an account that promotes a code, and of a
   video this session could not watch: selection bias, NOT PROVEN. Nothing was tuned on data.
 - score-v1 scores the whole position: no partial close, no stop to breakeven. Spread and commission are not in the result.
