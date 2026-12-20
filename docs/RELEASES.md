@@ -5,6 +5,32 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.41.1 — 2026-12-19
+
+"Each study at a glance" at the top of the Forecast Journal. Shyam, 19 Dec: "give one command so i can see performance each time for
+indicator. just need summary", then "or add this forecast Journal top so no need everytime code". A page change only: no new route, no
+new calculation on the server, nothing recorded differently.
+
+### Changes
+- **Forecast Journal, top: one row per study, method version and record kind (LIVE / BACKFILL)** — finished (n), TP1 hit, TP2 hit,
+  SL before TP1, average R, total R, open, never entered, and the sample word (LUCK under 20 · SMALL SAMPLE · JUDGEABLE from 100).
+  The rows are the counts of `/api/terminal/journal`'s own `stats` added up in the page; a rate is recomputed from the summed counts,
+  never an average of percentages. LIVE rows first. The per-symbol table below it is unchanged.
+- **This is the one place a rate pools symbols — on his word, and it says so.** HANDOFF rule 2.5 ("a hit rate is … never pooled
+  across symbols") stood without exception until today. The table's own line reads: every symbol and timeframe together, a first look,
+  not a verdict; symbols that move together are not separate samples; judge by the table below. LIVE is still never mixed with
+  BACKFILL, a changed method version still has its own row, and no rate is shown without its n.
+- The same summary as a read-only block for the box: T9 in `docs/BLOCKS_2026-12-17_RADAR.md`.
+
+### Outstanding issues
+- **NOT on the box. NOT seen on the box's real journal.** Seen here in a browser on the fixture journal only.
+- **A pooled n looks bigger than it is.** US100, US30 and US500 are one risk; 60 finished across the three are not 60 independent
+  results. The word LUCK / SMALL SAMPLE / JUDGEABLE on a summary row is counted on the pooled n and is therefore generous.
+- **2.41.0 on the box (his pastes, 19 Dec between 23:16 and 23:43 UTC):** T7 started the update from `eb8bc13` to `127c5fa`; T8's
+  part 3 shows the recorder running `sweep-ifvg` (18 modules) and `sweep-ifvg-v1` served for US100 1m / 5m, US30 1m, US500 1m, with
+  three plans drawn from Friday's bars (US100 1m: 1, US500 1m: 2; BACKFILL by construction, the market is closed). **T8's parts 1 and
+  2 were not in the paste: how the acceptance run ended (the trade 521 check) is NOT SEEN.**
+
 ## 2.41.0 — 2026-12-19
 
 Strategy 7, "Sweep + iFVG (US indices)", and the acceptance run's one FAIL of 17 Dec. Shyam, 19 Dec: "add Strategy 7 — Sweep + iFVG
