@@ -23,7 +23,8 @@ new calculation on the server, nothing recorded differently.
 - The same summary as a read-only block for the box: T9 in `docs/BLOCKS_2026-12-17_RADAR.md`.
 
 ### Outstanding issues
-- **NOT on the box. NOT seen on the box's real journal.** Seen here in a browser on the fixture journal only.
+- **NOT on the box (merged 20 Dec 00:01 UTC, `f2b247f`). The page NOT seen on the box's real journal;** seen here in a browser on
+  the fixture journal only. The command form (T9) ran on the box on 19 Dec 23:56 UTC and printed 36 rows.
 - **A pooled n looks bigger than it is.** US100, US30 and US500 are one risk; 60 finished across the three are not 60 independent
   results. The word LUCK / SMALL SAMPLE / JUDGEABLE on a summary row is counted on the pooled n and is therefore generous.
 - **2.41.0 on the box (his pastes, 19 Dec between 23:16 and 23:43 UTC):** T7 started the update from `eb8bc13` to `127c5fa`; T8's
