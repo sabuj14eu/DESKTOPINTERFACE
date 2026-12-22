@@ -84,3 +84,20 @@ def test_an_older_platform_reads_no_answer_and_is_not_asked_again_at_once(client
     assert v["state"] == "NO_ANSWER" and "404" in v["why"] and v["rows"] == []
     client.get("/api/terminal/early-move")
     assert len(calls) == 1
+
+
+def test_a_market_signalmesh_says_is_closed_is_counted_as_closed_not_as_not_measured():
+    """Platform 5.292: a market closed for the weekend is not read, and SignalMesh counts it apart. Its own number, shown as it is."""
+    raw = answer()
+    assert radar.view(raw, "t")["closed"] is None                                                            # an older platform sends no count: nothing is said
+    raw["unknown"] = [{"symbol": "GOLD", "reason": "market closed — weekend", "closed": True}, {"symbol": "SILVER", "reason": "market closed — weekend", "closed": True},
+                      {"symbol": "USDJPY", "reason": "bars are stale on the market clock", "closed": False}]
+    raw["closed"] = 2
+    v = radar.view(raw, "t")
+    assert v["closed"] == 2 and v["not_measured"] == 1                                                       # the two counts never overlap
+    for bad in (5, -1, "2", True):                                                                           # a count that cannot be SignalMesh's is not used
+        raw["closed"] = bad
+        w = radar.view(raw, "t")
+        assert w["closed"] is None and w["not_measured"] == 3
+    assert radar.no_answer("t", "x")["closed"] is None and radar.off()["closed"] is None
+
