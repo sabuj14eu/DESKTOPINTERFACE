@@ -5,6 +5,8 @@ import type { CandleSeries, Coverage, DecisionView, LiveBars, SignalRef } from '
 import { api } from '../api/client';
 import { FORECAST_NOTE, FORECAST_STUDIES, type DailyForecast, type FcSettings, type Ranking } from '../forecast';
 import { INDICATORS, INDICATOR_NOTE } from '../indicators';
+import { entryWord } from '../ladder';
+import { LabelDesk, titleRects } from '../labeldesk';
 import { SMC_FEATURES, SMC_PLAN_ID, SMC_TOGETHER_ID, SMC_TOGETHER_NAME, SMC_TOGETHER_NOTE, SmcPrimitive, buildShapes, smcTfFor, smcTogether, smcTogetherState, type SmcData, type SmcFeature, type SmcLevel, type SmcSettings } from '../smc';
 import SmcBar from './SmcBar';
 import StudyReport, { ForecastMethod } from './StudyReport';
@@ -59,6 +61,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
   const [auto, setAuto] = useState(true);
   const [menu, setMenu] = useState(false);
   const smcPrim = useRef<SmcPrimitive | null>(null);
+  const desk = useRef(new LabelDesk());      // label-desk-v1: the one list of labels shared by every drawing layer
   const [smcData, setSmcData] = useState<Record<string, SmcData | undefined>>({});
   const [smcKeys, setSmcKeys] = useState<SmcLevel[] | undefined>(undefined);
   const [smcErr, setSmcErr] = useState('');
@@ -140,6 +143,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       chartRead: () => ({ ...crDrawn.current }),
       gaps: () => ({ ...gapDrawn.current }),
       v18: () => ({ drawMs: v18Prim.current?.lastDrawMs ?? 0, series: v18Series.current.length, drawn: v18Prim.current?.drawn }),
+      labelDesk: () => ({ on: desk.current.on, ...desk.current.last }),
       smc: () => ({ counts: { ...smcCounts.current }, drawMs: smcPrim.current?.lastDrawMs ?? 0, tfs: smcTfsRef.current }),
       liveBars: () => liveDrawn.current, lastValue: () => { const d = cs.data(); const k = d[d.length - 1] as { close?: number; time?: number } | undefined; return k ? { time: k.time, close: k.close } : null; },
     };
@@ -148,6 +152,10 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     stPrim.current = new PatternPrimitive(); cs.attachPrimitive(stPrim.current);
     crPrim.current = new PatternPrimitive(); cs.attachPrimitive(crPrim.current);
     gapPrim.current = new PatternPrimitive(); cs.attachPrimitive(gapPrim.current);
+    // label-desk-v1: one list of labels for every drawing layer, with the room of SignalMesh's own line titles taken first
+    desk.current.reserve = (ctx, W) => titleRects(ctx, W, '11px ui-monospace, Menlo, monospace',
+      [...lines.current, ...fcLines.current, ...aiLines.current.map((x) => x.line)].map((l) => { const o = l.options(); return { y: o.axisLabelVisible ? cs.priceToCoordinate(o.price) : null, title: o.title ?? '' }; }));
+    for (const pr of [smcPrim.current, stPrim.current, crPrim.current, gapPrim.current]) pr.desk = desk.current;
     v18Prim.current = new V18Primitive(); cs.attachPrimitive(v18Prim.current);
     v18Marks.current = createSeriesMarkers(cs, []);
     const onMove = (p: MouseEventParams<Time>) => {
@@ -473,6 +481,12 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
     }
   }, [aiPlan, aiDec]);
 
+  // label-desk-v1: the switch, and a repaint of every layer when it changes
+  useEffect(() => {
+    desk.current.on = opts.tidy;
+    for (const pr of [smcPrim.current, stPrim.current, crPrim.current, gapPrim.current]) pr?.repaint();
+  }, [opts.tidy]);
+
   // levels + markers
   useEffect(() => {
     const cs = candles.current;
@@ -485,7 +499,7 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
       const dist = (v: number) => (ref != null && decision.atr ? ` ${((v - ref) / decision.atr).toFixed(1)}ATR` : '');
       for (const l of decision.levels) {
         lines.current.push(cs.createPriceLine({ price: l.value, color: COLORS[l.kind], lineWidth: 2,
-          lineStyle: l.kind === 'tp' ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: `${l.label} ${px(l.value, dec)}${dist(l.value)}` }));
+          lineStyle: l.kind === 'tp' ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: `${l.label} ${px(l.value, dec)}${dist(l.value)}${l.key === 'entry' ? entryWord(l.value, dec, decision.lanes, l.origin === 'plan' ? decision.order_type : null, ref) : ''}` }));
       }
       if (opts.expired && decision.expired_plan) {
         for (const l of decision.expired_plan.levels) {
@@ -582,12 +596,13 @@ export default function ChartPanel({ series, seriesErr, decision, signals, symbo
         </span>
         <span className="tool-group">
           <label><input type="checkbox" checked={opts.markers} onChange={(e) => onOpts({ markers: e.target.checked })} /> signals</label>
-          <label title="also mark expired, rejected, cancelled and closed signals (can be dense)"><input type="checkbox" checked={opts.history} onChange={(e) => onOpts({ history: e.target.checked })} /> history</label>
+          <label title="also mark expired, rejected, cancelled and closed signals (can be dense)"><input type="checkbox" checked={opts.history} disabled={!opts.markers} data-testid="opt-history" onChange={(e) => onOpts({ history: e.target.checked })} /> history</label>
           <label title="SignalMesh's structural level ladder"><input type="checkbox" checked={opts.ladder} onChange={(e) => onOpts({ ladder: e.target.checked })} /> ladder</label>
           <label title="expired plans are history; off by default"><input type="checkbox" checked={opts.expired} onChange={(e) => onOpts({ expired: e.target.checked })} /> expired plan</label>
           <label title="draw the bar that is still forming (display only — the engine decides on closed bars)"><input type="checkbox" checked={opts.live} onChange={(e) => onOpts({ live: e.target.checked })} /> live bar</label>
           <label title="MT5 tick volume per bar (not traded size)"><input type="checkbox" checked={opts.volume} onChange={(e) => onOpts({ volume: e.target.checked })} /> volume</label>
           <label title="OFF (default): the price scale fits the candles, as TradingView does — a forecast line far from price is off the screen until you drag the price axis; its price is in the forecast report. ON: the scale also makes room for the two daily forecast lines, which can squeeze the candles"><input type="checkbox" data-testid="fit-lines" checked={opts.fitLines} onChange={(e) => onOpts({ fitLines: e.target.checked })} /> fit lines</label>
+          <label data-testid="tidy-labels" title="label-desk-v1 — ON (default): no label is printed over another. SignalMesh's own line titles keep their place; a study label whose place is taken slides along its own line to the first free place, and when there is none it is left out of this picture (a plan's entry / SL / TP label is always drawn). Lines, zones and levels are never removed. OFF: every layer draws its labels as before."><input type="checkbox" checked={opts.tidy} onChange={(e) => onOpts({ tidy: e.target.checked })} /> tidy labels</label>
         </span>
         <EventControls opts={opts} onOpts={onOpts} cal={evCal.data} error={evCal.error} symbol={symbol} />
         <span className="tool-group menu-host">

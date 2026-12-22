@@ -3,6 +3,7 @@
 // decides WHICH of them to draw (toggles, timeframe, side, history, de-cluttering) and paints them
 // on the chart through a lightweight-charts series primitive. Nothing here reaches the engine.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
+import type { LabelDesk } from './labeldesk';
 
 export type SmcFeature = 'sr' | 'fvg' | 'bos' | 'choch' | 'ob' | 'liq' | 'idm';
 export const SMC_FEATURES: { id: SmcFeature; name: string; short: string }[] = [
@@ -187,17 +188,26 @@ export class SmcPrimitive implements ISeriesPrimitive<Time> {
     return p.chart.timeScale().logicalToCoordinate(idx as Logical);
   }
 
+  desk: LabelDesk | null = null;      // label-desk-v1 — set by the chart; null = this layer's own list
+  repaint() { this.p?.requestUpdate(); }
+
   private draw(target: Parameters<IPrimitivePaneRenderer['draw']>[0], layer: 'zone' | 'line') {
     const p = this.p; if (!p || !this.shapes.length) return;
     const t0 = performance.now();
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const W = mediaSize.width, H = mediaSize.height;
-      const placed: [number, number, number, number][] = [];
+      // label-desk-v1: with the desk ON the list of drawn labels is the WHOLE chart's (every layer, and SignalMesh's own titles first),
+      // so a Smart Money label is never printed over another layer's label or a SignalMesh title. With it OFF: this layer's own list, as before.
+      const desk = this.desk?.on ? this.desk : null;
+      const placed: [number, number, number, number][] = desk ? desk.frame(ctx, W, H) : [];
       const text = (label: string, x: number, y: number, color: string, faded?: boolean) => {
         ctx.font = '10px ui-monospace, Menlo, monospace';
         const w = ctx.measureText(label).width + 8; const bx = Math.max(2, Math.min(W - w - 2, x)); const by = Math.max(2, Math.min(H - 14, y - 7));
-        if (placed.some(([a, b, c, d]) => bx < a + c && bx + w > a && by < b + d && by + 13 > b)) return;      // de-clutter: an overlapping label is not drawn
-        placed.push([bx, by, w, 13]);
+        if (desk) { if (desk.ask(placed, bx, by, w, 13, W) == null) return; }
+        else {
+          if (placed.some(([a, b, c, d]) => bx < a + c && bx + w > a && by < b + d && by + 13 > b)) return;      // de-clutter: an overlapping label is not drawn
+          placed.push([bx, by, w, 13]);
+        }
         ctx.fillStyle = 'rgba(11,18,32,.82)'; ctx.fillRect(bx, by, w, 13);
         ctx.fillStyle = `rgba(${color},${faded ? 0.6 : 1})`; ctx.textBaseline = 'middle'; ctx.fillText(label, bx + 4, by + 7);
       };

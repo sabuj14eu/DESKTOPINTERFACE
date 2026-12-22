@@ -96,6 +96,11 @@ table.grid tr.row:hover td { background: rgba(255,255,255,.04); cursor: pointer;
 .chart-badge { position: absolute; left: 10px; top: 8px; z-index: 3; pointer-events: none; background: rgba(11,18,32,.6); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 10.5px; max-width: 46%; }
 .chart-badge .struct { font-size: 15px; font-weight: 800; letter-spacing: .04em; }
 .chart-stale { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 4; pointer-events: none; background: rgba(120,53,15,.92); border: 1px solid #f59e0b; color: #fde68a; border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 700; max-width: 92%; text-align: center; }
+/* `.chart-body > div` above sets inset:0 on EVERY direct div and outranks a single class, so the badge and the stale
+   banner were stretched to the full height of the chart: a dark veil with a border over the left of the candles.
+   These two put them back where their own rule meant them to be. */
+.chart-body > .chart-badge { inset: 8px auto auto 10px; }
+.chart-body > .chart-stale { inset: auto auto 34px 50%; }
 .chart-badge .pine { margin-top: 3px; line-height: 1.5; }
 .chart-badge .pine b { margin-right: 2px; }
 .ladder-list span { margin-right: 8px; font-family: var(--mono); font-size: 10px; }

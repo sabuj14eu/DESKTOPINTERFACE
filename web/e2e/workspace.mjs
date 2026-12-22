@@ -244,6 +244,23 @@ for (const f of FEATS) {
   await settle((x) => window.__smtChart.smc().counts[x] === 0, f);
 }
 check('1. each overlay switches on and off by itself', indep, JSON.stringify(seen));
+// label-desk-v1 (2.42.0) — "tidy labels": ON by default, one list of labels for every drawing layer; OFF = every layer as before
+{
+  const tidy = pg.getByTestId('tidy-labels').locator('input');
+  for (const f of FEATS) await pg.getByTestId(`smc-${f}`).click();
+  await settle((n) => Object.values(window.__smtChart.smc().counts).filter((x) => x > 0).length >= n, FEATS.length - 1).catch(() => {});
+  await pg.waitForTimeout(400);
+  const on = await pg.evaluate(() => window.__smtChart.labelDesk());
+  check('tidy labels is on by default and the label desk places the labels of the picture', (await tidy.isChecked()) && on.on === true && on.placed > 0, JSON.stringify(on));
+  await tidy.uncheck(); await pg.waitForTimeout(300);
+  check('tidy labels off: the desk is off and the chart still draws', (await pg.evaluate(() => window.__smtChart.labelDesk().on)) === false && Object.values((await smc()).counts).some((n) => n > 0));
+  // 2.42.0: `.chart-body > div { inset: 0 }` stretched the structure badge to the chart's full height: a dark veil over the left of the candles
+  const badge = await pg.evaluate(() => { const b = document.querySelector('.chart-badge'), c = document.querySelector('.chart-body'); if (!b || !c) return null; const r = b.getBoundingClientRect(), k = c.getBoundingClientRect(), cs = getComputedStyle(b); return { h: Math.round(r.height), body: Math.round(k.height), right: cs.right, bottom: cs.bottom }; });
+  check('the structure badge is a small box, not a veil over the chart', badge != null && badge.bottom !== '0px' && badge.right !== '0px' && badge.h < badge.body * 0.75, JSON.stringify(badge));
+  await tidy.check();
+  for (const f of FEATS) await pg.getByTestId(`smc-${f}`).click();
+  await settle(() => Object.values(window.__smtChart.smc().counts).every((n) => n === 0));
+}
 // ONE SWITCH in the Indicators list for the six parts Shyam named (S/R, FVG, liquidity, CHoCH, order blocks, BOS) and the plan
 // with entry / SL / TP (Strategy 5, smc-ob-v1); inducement is not one of them
 const SIX = ['sr', 'fvg', 'liq', 'choch', 'ob', 'bos'];
