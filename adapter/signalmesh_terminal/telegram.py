@@ -38,7 +38,8 @@ US INDEX OPEN (Shyam, 16 Dec 2026): us-index-open-v1 sends on its own switch, SM
 two lines of its own: the New York range it broke with how many of the three indices agree, and the day's high-impact US
 events from SignalMesh's calendar (NOT AVAILABLE when the calendar is not fresh — never "no news").
 
-SWEEP + iFVG (Shyam, 19 Dec 2026): sweep-ifvg-v1 sends on its own switch, SMT_TELEGRAM_SWEEP_IFVG (default on), on 1m and 5m. Two lines of
+SWEEP + iFVG (Shyam, 19 Dec 2026): sweep-ifvg-v1 sends on its own switch, SMT_TELEGRAM_SWEEP_IFVG (default on), on 5m ONLY since 22 Dec 2026
+(SMT_TELEGRAM_SWEEP_IFVG_TIMEFRAMES): a 1m call reaches the recorder 95 to 110 s after its bar closed, later than the one bar a message may be late by. Two lines of
 its own: the level it swept with the gap it closed through, and the 1h trend with the other two indices — both RECORDED, never a
 condition. It carries the same US news line as the US index study.
 
@@ -458,6 +459,11 @@ def from_settings(s) -> Notifier:
     if getattr(s, "telegram_sweep_ifvg", False) and "sweep-ifvg" not in mods:
         mods += ("sweep-ifvg",)                 # Shyam, 19 Dec 2026: Strategy 7 sends like the US index study, on its own switch (SMT_TELEGRAM_SWEEP_IFVG)
     tfs = parse_timeframes(getattr(s, "telegram_journal_timeframes", ""))
+    own = str(getattr(s, "telegram_sweep_ifvg_timeframes", "") or "").strip()
+    if own and "sweep-ifvg" in mods and "sweep-ifvg" not in tfs:
+        # 22 Dec 2026: Strategy 7 sends on 5m only — a 1m call reaches the recorder later than one 1m bar, and that limit is not moved.
+        # The same parser as the list above: a typo sends nothing, never everything. A list that names the module itself wins.
+        tfs.update(parse_timeframes(f"sweep-ifvg:{own}"))
     sym_tfs = parse_symbol_timeframes(getattr(s, "telegram_journal_symbol_timeframes", ""))
     if getattr(s, "telegram_smc_confirm", False) and SMC_CONFIRM not in mods:
         # Shyam, 17 Dec 2026: smc-ob-v2 sends too. Its own switch (a list written in .env need not change), and it FOLLOWS smc-ob-v1's

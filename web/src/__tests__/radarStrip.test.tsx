@@ -34,6 +34,14 @@ describe('the Asset Radar row', () => {
     expect(strip().textContent).toContain('7 measured'); expect(strip().textContent).toContain('1 not measured');
     expect(screen.getByTestId('radar-feed').textContent).toContain('DOT PREPARING → MOVING');
   });
+  it('markets SignalMesh says are closed are counted as closed, apart from not measured; an older platform says nothing', () => {
+    view(data([row({})], { closed: 30, not_measured: 1 }));
+    expect(strip().textContent).toContain('7 measured · 30 market closed · 1 not measured');
+    cleanup();
+    view(data([row({})], { closed: null }));
+    expect(strip().textContent).not.toContain('market closed');
+  });
+
   it('a click on an asset opens its chart; an asset the terminal does not list cannot be clicked and says why', () => {
     const on = vi.fn();
     view(data([row({ symbol: 'DOT', state: 'MOVING', direction: 'UP' }), row({ symbol: 'ZZZ' })]), '', on);

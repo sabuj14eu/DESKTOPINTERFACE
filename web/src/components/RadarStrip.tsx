@@ -78,7 +78,7 @@ export function RadarStripView({ data, error, symbol, symbols, onSymbol, inline 
   return (
     <Box className={cls} data-testid="radar-strip" data-state="LIVE" data-form={inline ? 'inline' : 'row'} role="group" aria-label="Asset Radar">
       <span className="radar-head" title={`${data.authority}\nSignalMesh rule ${data.platform_rule ?? 'not named'} · its radar computed ${data.platform_as_of ? fmtHM(data.platform_as_of) + ' UTC' : 'at no stated time'} · asked every ${Math.round(data.ask_every_s)} s`}>
-        <b>ASSET RADAR</b> <span data-testid="radar-count">{data.rows.length} watching</span>{data.measured != null ? ` · ${data.measured} measured` : ''}{data.not_measured ? ` · ${data.not_measured} not measured` : ''}{data.left_out ? ` · ${data.left_out} unreadable` : ''}
+        <b>ASSET RADAR</b> <span data-testid="radar-count">{data.rows.length} watching</span>{data.measured != null ? ` · ${data.measured} measured` : ''}{data.closed ? ` · ${data.closed} market closed` : ''}{data.not_measured ? ` · ${data.not_measured} not measured` : ''}{data.left_out ? ` · ${data.left_out} unreadable` : ''}
       </span>
       <span className="radar-chips">{rows.map((r) => { const known = symbols.includes(r.symbol); return (
         <button key={r.symbol} className={`radar-chip ${tone(r)}${r.symbol === symbol ? ' on' : ''}`} data-testid="radar-chip" data-symbol={r.symbol} data-word={r.state}

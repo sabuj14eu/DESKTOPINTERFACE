@@ -5,6 +5,38 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.41.2 — 2026-12-22
+
+Three things from Shyam's pastes of 22 Dec (T11, T12) and his words: "i did not get any massage Strategy 7 and Asset radder do not
+understand weekend or market closed maybe", then "1m it will veryhard so maybe 5 min better so think sir".
+
+### Changes
+- **Strategy 7 sends its Telegram message on 5m only.** It is still drawn and recorded on 1m and 5m. Why no message came: the recorder
+  passes about once a minute, and a message may be late by ONE BAR at most ("a stale signal is not sent late"). On the box on 22 Dec two
+  1m calls were made; one was seen 109 seconds after its bar closed (LIVE, too old) and one 95 seconds after (already one bar behind:
+  BACKFILL). Neither could be sent, and no 1m call ever could have been. **That was a fault of 2.41.0's design, not of Telegram.** The
+  one-bar limit is NOT moved: on 5m the same delay is inside one bar. New setting `SMT_TELEGRAM_SWEEP_IFVG_TIMEFRAMES` (default `5m`;
+  `1m+5m`, or empty for every timeframe); a list in `SMT_TELEGRAM_JOURNAL_TIMEFRAMES` that names `sweep-ifvg` wins.
+- **Asset Radar row: "N market closed".** Platform 5.292 no longer reads a market that is closed for the weekend (it showed Friday's
+  stage until Sunday night) and counts those markets apart; the row prints SignalMesh's own count beside "not measured", and the two
+  never overlap. With an older platform nothing is said. The terminal decides for no market whether it is open.
+- **The acceptance check and the cells sentence:** the words are compared word for word with the age taken out; the age may differ by
+  one minute between two reads, never by two (`scripts/parity_note.py`). Why, and whose fault the 6 FAIL were: last bullet below.
+
+### Outstanding issues
+- **NOT on the box.**
+- **Messages from Strategy 7 may be rare.** On 21 and 22 Dec the 5m chart made NO call on any of the three indices (each sweep's leg
+  left no unmitigated gap of 0.2 ATR in 20 bars); the two calls of 22 Dec were both on 1m. Two calls is luck, not a result.
+- **A 1m call is recorded LIVE or BACKFILL by the accident of when the recorder passed.** The journal keeps them apart as always; on 1m
+  that split says little. Not changed.
+- **Holidays:** the platform's weekend rule knows no holiday; on 25 Dec the closed markets will read "not measured", not "market closed".
+- **The 6 FAIL of the 2.41.1 update were a true finding about the PLATFORM, and the check was also too strict by one minute.** The
+  sentence "history cells computed N min ago …" reached the terminal word for word; N differed by 1 to 2 minutes in both directions
+  because the platform's web workers each held their own copy of the cells (its app and sweeper ran different versions since 19 Dec,
+  and its sweeper never refreshed the cells on purpose — fixed in platform 5.292). The check now compares the words with the age taken
+  out, and the age apart: one minute may tick between two reads; two or more stays a FAIL (`scripts/parity_note.py`, tested). **Until
+  the platform runs 5.292 with app and sweeper restarted together, this check can still FAIL, and it should.**
+
 ## 2.41.1 — 2026-12-19
 
 "Each study at a glance" at the top of the Forecast Journal. Shyam, 19 Dec: "give one command so i can see performance each time for

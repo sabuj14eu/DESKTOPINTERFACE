@@ -33,6 +33,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+from parity_note import note_age, same_age          # scripts/parity_note.py — beside this file; the script's own folder is on the path
+
 SM = os.environ.get("SM_URL", "http://127.0.0.1:8000").rstrip("/")
 KEY = os.environ.get("SM_KEY", "")
 TERM = os.environ.get("TERM_URL", "http://127.0.0.1:8090").rstrip("/")
@@ -608,7 +610,11 @@ def _desk_pair(sym):
         out.append(("verdict board summary", vb.get("summary"), tv.get("summary")))
         # platform 5.206: are the history cells loaded, and the platform's own sentence about them (absent on an older platform: None / "")
         out.append(("verdict board cells_ready", vb.get("cells_ready") if isinstance(vb.get("cells_ready"), bool) else None, tv.get("cells_ready")))
-        out.append(("verdict board cells_note, word for word", str(vb.get("cells_note") or ""), tv.get("cells_note") or ""))
+        # 2.41.2 — the sentence carries an AGE ("computed 14 min ago"), a clock reading: the words must match word for word, the age may
+        # tick by one minute between the two reads, and two minutes or more is two copies of the cells (parity_note.py) and FAILS.
+        _en, _ea = note_age(vb.get("cells_note")); _tn, _ta = note_age(tv.get("cells_note"))
+        out.append(("verdict board cells_note, word for word (its age apart)", _en, _tn))
+        out.append(("verdict board cells_note age in minutes (one minute may tick between two reads; more is two copies of the cells)", _ta if same_age(_ea, _ta) else _ea, _ta))
         out.append(("verdict board 'not' and 'authority' sentences", [vb.get("not"), vb.get("authority")], [tv.get("is_not"), tv.get("authority")]))
         out.append(("verdict board counted by PLANS (its counts and its note)", _pick(vb.get("plans"), ("rule", "cells_rule", "days_floor", "positive", "negative", "cannot_separate", "unknown", "note")),
                     _pick(tv.get("plans"), ("rule", "cells_rule", "days_floor", "positive", "negative", "cannot_separate", "unknown", "note"))))

@@ -10,6 +10,8 @@ computes NOTHING here: every state, direction, sentence, percentage and time bel
      with no asset beside it — an old radar is never drawn as today's.
   c. NO ANSWER IS NOT "NOTHING TO WATCH": a failed call or a 404 (a platform older than 5.289) reads NO ANSWER.
   d. A WORD THIS TERMINAL DOES NOT KNOW IS NOT GUESSED: that row is left out and counted.
+  e. A CLOSED MARKET IS SAID TO BE CLOSED (platform 5.292): SignalMesh's own count of markets it did not read because they are closed
+     for the weekend is shown as "N market closed", apart from "not measured". The terminal decides for no market whether it is open.
 
 ONE call for all instruments, at most once in ASK_EVERY_S, a failure included. DISPLAY ONLY — attention, not a signal,
 not a gate; nothing in the terminal reads it for a decision. Switched by SMT_RADAR; false = no row and SignalMesh is not asked."""
@@ -29,7 +31,7 @@ _FEED_KEYS = ("ts", "symbol", "from", "to", "price", "n_on", "direction", "summa
 def _base(state: str, why: str, asked_at: str | None) -> dict:
     return {"rule": RULE, "state": state, "why": why, "asked_at": asked_at, "ask_every_s": ASK_EVERY_S, "authority": AUTHORITY,
             "platform_rule": None, "radar_state": None, "platform_as_of": None, "platform_age_s": None,
-            "rows": [], "feed": [], "measured": None, "not_measured": None, "left_out": 0}
+            "rows": [], "feed": [], "measured": None, "not_measured": None, "closed": None, "left_out": 0}
 
 
 def no_answer(asked_at: str, why: str) -> dict:
@@ -52,6 +54,11 @@ def view(payload: dict | None, asked_at: str) -> dict:
     out.update(platform_rule=payload.get("rule"), radar_state=payload["radar_state"], platform_as_of=payload.get("as_of"),
                platform_age_s=_num(payload.get("snap_age_s")), measured=_num(payload.get("measured")),
                not_measured=len(payload["unknown"]) if isinstance(payload.get("unknown"), list) else None)
+    # platform 5.292: a market closed for the weekend is not read, and SignalMesh counts it apart ("closed"). SignalMesh's own count; an older
+    # platform sends none (None: nothing is said). Those rows are taken OUT of "not measured" here so the two numbers never overlap.
+    closed = _num(payload.get("closed"))
+    if closed is not None and out["not_measured"] is not None and 0 <= closed <= out["not_measured"]:
+        out["closed"], out["not_measured"] = int(closed), out["not_measured"] - int(closed)
     if payload["radar_state"] != "LIVE":                                       # rule b
         out["why"] = f"SignalMesh's radar reads {payload['radar_state']} — nothing is listed"
         return out

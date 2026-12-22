@@ -119,6 +119,11 @@ class Settings(BaseSettings):
     # sweep-ifvg-v1 (Strategy 7: a liquidity sweep, then a close through the leg's FVG; US100 / US30 / US500, 1m and 5m, strategies.py) sends a
     # line for each LIVE call. Shyam, 19 Dec 2026 ("Telegram message like us-index-open"). false = recorded and drawn, not sent.
     telegram_sweep_ifvg: bool = True
+    # The timeframes Strategy 7 SENDS on ("5m", "1m+5m"; empty = every timeframe it runs on). It is drawn and recorded on 1m and 5m all the
+    # same. 5m only since 22 Dec 2026: the recorder passes about once a minute, so a 1m call is seen 95 to 110 seconds after its bar closed
+    # (measured that day on the box: two calls, none sent) — later than "one bar", the limit a message may be late by. That limit is NOT
+    # moved; Shyam: "1m it will very hard so maybe 5 min better". A list in SMT_TELEGRAM_JOURNAL_TIMEFRAMES that names sweep-ifvg wins.
+    telegram_sweep_ifvg_timeframes: str = "5m"
     # The Stress Monitor box (stress.py, platform 5.268). ON by Shyam's word of 9 Dec 2026 ("turn it on"). false = no box and SignalMesh is not asked.
     stress: bool = True
     # The Asset Radar row in the toolbar (radar.py, platform 5.289: early-move-v1). Shyam, 17 Dec 2026: "show on toolbar area".

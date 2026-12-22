@@ -75,7 +75,7 @@ def test_the_default_settings_send_nothing(fixture_app):
     from signalmesh_terminal import routes
     st = routes.notifier().status()
     assert st["state"] == "NOT CONFIGURED" and st["token_set"] is False and st["chat_set"] is False
-    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback", "smc-ob", "us-index-open", "sweep-ifvg", "smc-ob-confirm"] and st["journal_timeframes"] == {"smc-ob": ["1h"], "smc-ob-confirm": ["1h"]}
+    assert st["v18_population"] == "v18.12" and st["v18_kinds"] == ["PULLBACK", "SMART_SCALP"] and st["journal_modules"] == ["zigzag-pullback", "smc-ob", "us-index-open", "sweep-ifvg", "smc-ob-confirm"] and st["journal_timeframes"] == {"smc-ob": ["1h"], "sweep-ifvg": ["5m"], "smc-ob-confirm": ["1h"]}
 
 
 def test_system_route_reports_the_telegram_state_and_no_secret(client, monkeypatch):
@@ -454,3 +454,28 @@ def test_smart_money_v2_has_its_own_switch_and_a_setting_that_names_it_wins():
     assert own.journal_timeframes["smc-ob-confirm"] == ("15m", "1h") and ("smc-ob-confirm", "GOLD") in own.journal_symbol_timeframes
     listed = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_journal_modules="zigzag-pullback"))
     assert listed.journal_modules[-1] == "smc-ob-confirm" and "smc-ob" not in listed.journal_modules      # a list written before v2 existed need not change
+
+
+def test_strategy_7_sends_on_5m_only_and_the_one_bar_limit_is_not_moved():
+    """22 Dec 2026, on the box: two 1m calls were seen 95 and 109 seconds after their bars closed and neither was sent — the recorder
+    passes about once a minute, and a message may be late by one bar at most. The limit stays; the study sends on 5m, where it holds."""
+    from signalmesh_terminal.config import Settings
+    assert tg.max_age("1m") == 60.0 and tg.max_age("5m") == 300.0                              # the limit itself: one bar, unchanged
+    n = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT))
+    assert n.journal_timeframes["sweep-ifvg"] == ("5m",)
+    wire = Wire()
+    m = notifier(wire, journal_modules=n.journal_modules, journal_timeframes=n.journal_timeframes, journal_symbol_timeframes=n.journal_symbol_timeframes)
+    call = lambda tf: {**smc_plan(tf), "module": "sweep-ifvg", "symbol": "US100", "made_bar": NOW - tg.TF_SECONDS[tf] - 100}   # seen 100 s after its bar closed
+    assert m.journal_forecast(call("1m"), "a", "LIVE") == "NOT_SELECTED"                       # drawn and recorded on 1m, not sent
+    assert m.journal_forecast(call("5m"), "b", "LIVE") == "QUEUED"                             # 100 s after a 5m bar is inside one bar
+    assert m.journal_forecast(call("5m"), "c", "BACKFILL") == "NOT_LIVE"
+    # a list that names the module wins, a typo sends nothing, empty = every timeframe it runs on
+    named = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_journal_timeframes="smc-ob:1h,sweep-ifvg:1m+5m"))
+    assert named.journal_timeframes["sweep-ifvg"] == ("1m", "5m")
+    typo = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_sweep_ifvg_timeframes="5min"))
+    assert typo.journal_timeframes["sweep-ifvg"] == ()
+    every = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_sweep_ifvg_timeframes=""))
+    assert "sweep-ifvg" not in every.journal_timeframes and "sweep-ifvg" in every.journal_modules
+    off = tg.from_settings(Settings(telegram_bot_token=TOKEN, telegram_chat_id=CHAT, telegram_sweep_ifvg=False))
+    assert "sweep-ifvg" not in off.journal_modules and "sweep-ifvg" not in off.journal_timeframes
+
