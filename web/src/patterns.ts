@@ -8,6 +8,7 @@
 // HYPOTHETICAL ANALYSIS LEVEL. All are OFF by default and remembered in the workspace.
 // Swing setups (swing-setups-v1) come in the same payload under `swing` and are journalled too.
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
+import type { LabelDesk } from './labeldesk';
 
 export type PatternId = 'st-fib' | 'st-avwap' | 'st-wolfe' | 'st-elliott' | 'st-vp' | 'st-swing' | 'st-zigzag' | 'st-s-trend' | 'st-s-asia' | 'st-s-break' | 'st-s-range' | 'st-s-smc' | 'st-s-index' | 'st-s-smc2' | 'st-s-sweep' | 'st-onh';
 export interface PatternStudy { id: PatternId; name: string; short: string; color: string; what: string }
@@ -51,6 +52,23 @@ export const PLAN_HEX = { entry: '#f1f5f9', sl: '#f87171', tp: '#4ade80' };
 export const PLAN_COLOR: Record<PlanLevel, string> = { entry: rgbOf(PLAN_HEX.entry), SL: rgbOf(PLAN_HEX.sl), TP1: rgbOf(PLAN_HEX.tp), TP2: rgbOf(PLAN_HEX.tp) };
 export const PLAN_STYLE: Record<PlanLevel, { dash: number[]; width: number }> = { entry: { dash: [6, 3], width: 1.6 }, SL: { dash: [2, 3], width: 1.4 }, TP1: { dash: [10, 4], width: 1.4 }, TP2: { dash: [10, 4], width: 1.4 } };
 export const PLAN_LEVELS = [{ name: 'entry', hex: PLAN_HEX.entry }, { name: 'stop loss', hex: PLAN_HEX.sl }, { name: 'take profit', hex: PLAN_HEX.tp }];
+// plan-live-v1 (Shyam, 22 Dec 2026: "entry should write waiting, tp1 write reach so i can understand it is live"). The word a study
+// plan's TP1 line carries. It is read from the plan's OWN status — the adapter's score of CLOSED bars, the same words the entry line and
+// the journal print — and never from the live price: a price above TP1 is not "reached" for a plan whose entry never filled. The entry
+// line already carries the status itself ("WAITING FOR ENTRY", "ENTERED · open", "TP1 HIT · open for TP2"). Display only.
+export const PLAN_REACHED = '✓ REACHED';
+export const PLAN_NOT_YET = 'not reached yet';
+// A swing setup ENTERS at the close of the bar that made it (swing-setups-v1, entry_mode at_close), and its adapter status for "in the
+// trade, nothing hit yet" is the bare word OPEN. On the chart that word is spelled out; every other status is printed as it is.
+export const SWING_ENTERED = 'ENTERED at its bar close · open';
+export const swingLive = (status: string | null | undefined): string => (String(status ?? '') === 'OPEN' ? SWING_ENTERED : String(status ?? ''));
+export function planLive(name: string, status: string | null | undefined): string {
+  if (name !== 'TP1') return '';
+  const s = String(status ?? '').toUpperCase();
+  if (s.includes('TP1 HIT')) return ` · ${PLAN_REACHED}`;
+  return s.startsWith('ENTERED') ? ` · ${PLAN_NOT_YET}` : '';      // waiting, expired, not valid, unknown, or a word that does not say ("OPEN"): nothing is said
+}
+
 export const PLAN_LEGEND = 'study plans (hypothetical): entry white · stop loss red · take profit green — the same in every study · the tag in front of a label names the study, in its own colour · dashed and thinner than SignalMesh\'s own Entry / SL / TP';
 /** The tag a study's label starts with: its short name, on its own colour. */
 export const studyTag = (id: string) => { const st = PATTERN_STUDIES.find((x) => x.id === id); return { tag: st?.short ?? id, tagColor: rgbOf(st?.color ?? '#e2e8f0') }; };
@@ -182,7 +200,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     const { plan: shown, gone } = fibPlanShown(fb.plans);
     if (past) for (const x of fb.plans) if (x !== shown) add({ k: 'mark', study: 'st-fib', t: x.made_bar, p: x.entry, text: `${x.word} · ${x.status}`, color: x.side === 'LONG' ? C.green : C.red, above: x.side === 'LONG', faded: true });
     if (shown && (past || !gone)) for (const [name, v] of [['entry', shown.entry], ['SL', shown.sl], ['TP1', shown.tp1], ['TP2', shown.tp2]] as const)
-      plan('st-fib', name, shown.made_bar, shown.expires_time, v, `${name === 'entry' ? `${shown.word} entry` : name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${shown.status}` : ''}`, gone);
+      plan('st-fib', name, shown.made_bar, shown.expires_time, v, `${name === 'entry' ? `${shown.word} entry` : name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${shown.status}` : planLive(name, shown.status)}`, gone);
   }
   const w = d.wolfe;
   if (on('st-wolfe') && w) {
@@ -196,7 +214,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       add({ k: 'seg', study: 'st-wolfe', t0: q[1].time, p0: q[1].price, t1: p.apex_time, p1: p.line_24_at_apex ?? at(q[1], q[3], p.apex_time), color: C.purple, dash: [5, 3], faded, label: 'line 2-4' });
       add({ k: 'seg', study: 'st-wolfe', t0: q[0].time, p0: q[0].price, t1: p.apex_time, p1: p.epa, color: PLAN_COLOR.TP2, dash: [2, 3], faded, level: 'target', label: `target line 1-4 → EPA ${f(p.epa, dp)}` });
       for (const [name, v] of [['entry', p.entry], ['SL', p.sl], ['TP1', p.tp1], ['TP2', p.tp2]] as const)
-        plan('st-wolfe', name, p.made_bar, p.expires_time, v, `${bull ? 'BUY' : 'SELL'} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}${p.entry_in_order === false ? ` · ${WOLFE_GONE}` : ''}` : ''}`, faded);
+        plan('st-wolfe', name, p.made_bar, p.expires_time, v, `${bull ? 'BUY' : 'SELL'} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${p.status}${p.entry_in_order === false ? ` · ${WOLFE_GONE}` : ''}` : planLive(name, p.status)}`, faded);
     } else if (w.developing) {
       const q = w.developing.points;
       poly('st-wolfe', q, C.purple, { dash: [3, 4], faded: true, width: 1.4, wrap: (n) => `${n}?` });
@@ -228,7 +246,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
     }
     if (open) {
       for (const [name, v] of [['entry', open.entry], ['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
-        plan('st-swing', name, open.made_bar, open.expires_time, v, `${open.signal_word} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${open.status}` : ''}`);
+        plan('st-swing', name, open.made_bar, open.expires_time, v, `${open.signal_word} ${name} ${f(v, dp)} · hypothetical${name === 'entry' ? ` · ${swingLive(open.status)}` : planLive(name, swingLive(open.status))}`);
     }
   }
   const zz = d.zigzag;
@@ -246,7 +264,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       plan('st-zigzag', 'entry', open.made_bar, open.expires_time, open.zone_high, `BEST ${open.side === 'LONG' ? 'BUY' : 'SELL'} ZONE ${f(open.zone_low, dp)}–${f(open.zone_high, dp)} · ${open.status} · hypothetical`);
       plan('st-zigzag', 'entry', open.made_bar, open.expires_time, open.zone_low, undefined);
       for (const [name, v] of [['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
-        plan('st-zigzag', name, open.made_bar, open.expires_time, v, `${name} ${f(v, dp)} · hypothetical`);
+        plan('st-zigzag', name, open.made_bar, open.expires_time, v, `${name} ${f(v, dp)} · hypothetical${planLive(name, open.status)}`);
     }
   }
   for (const [pid, sid] of Object.entries(STRATEGY_OF) as [PatternId, string][]) {
@@ -259,7 +277,7 @@ export function buildPatternShapes(on: (id: PatternId) => boolean, d: PatternDat
       plan(pid, 'entry', open.made_bar, open.expires_time, open.zone_high, `${open.word} ${open.zone_low === open.zone_high ? f(open.zone_low, dp) : `${f(open.zone_low, dp)}–${f(open.zone_high, dp)}`} · ${open.status} · hypothetical`);
       if (open.zone_low !== open.zone_high) plan(pid, 'entry', open.made_bar, open.expires_time, open.zone_low, undefined);
       for (const [name, v] of [['SL', open.sl], ['TP1', open.tp1], ['TP2', open.tp2]] as const)
-        plan(pid, name, open.made_bar, open.expires_time, v, `${name} ${f(v, dp)} · hypothetical`);
+        plan(pid, name, open.made_bar, open.expires_time, v, `${name} ${f(v, dp)} · hypothetical${planLive(name, open.status)}`);
     }
   }
   // ONH / ONL: two levels from the start of the overnight session to the right edge — the high solid, the low dashed, the price in the label.
@@ -302,24 +320,34 @@ export class PatternPrimitive implements ISeriesPrimitive<Time> {
     return p.chart.timeScale().logicalToCoordinate(idx as Logical);
   }
 
+  desk: LabelDesk | null = null;      // label-desk-v1 — set by the chart; null = this layer's own list
+  repaint() { this.p?.requestUpdate(); }
+
   private draw(target: Parameters<IPrimitivePaneRenderer['draw']>[0], back: boolean) {
     const p = this.p; if (!p || !this.shapes.length) return;
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const W = mediaSize.width, H = mediaSize.height;
       const y = (v: number) => p.series.priceToCoordinate(v);
-      const placed: [number, number, number, number][] = [];
+      const desk = this.desk?.on ? this.desk : null;      // label-desk-v1: the whole chart's list instead of this layer's own
+      const placed: [number, number, number, number][] = desk ? desk.frame(ctx, W, H) : [];
       // a label; with `tag`, it starts with the study's name on the study's own colour (dark text), then the label in the line's colour
       // `keep`: the label of a level line that must never be dropped (ONH / ONL). It starts where its line starts, above or below it. Where
       // that place is taken it slides RIGHT along its own line — a horizontal level is the same price everywhere on it — to the first free
       // place; with none free it is drawn where it was.
-      const text = (label: string, x: number, yy: number, color: string, faded?: boolean, force?: boolean, tag?: string, tagColor?: string, keep?: boolean) => {
+      const text = (label: string, x: number, yy: number, color: string, faded?: boolean, force?: boolean, tag?: string, tagColor?: string, keep?: boolean, must?: boolean, slide?: boolean) => {
         ctx.font = '10px ui-monospace, Menlo, monospace';
         const tw = tag ? ctx.measureText(tag).width + 8 : 0;
-        const w = ctx.measureText(label).width + 8 + tw; let bx = Math.max(2, Math.min(W - w - 2, x)); const by = Math.max(2, Math.min(H - 14, yy - 7));
+        const w = ctx.measureText(label).width + 8 + tw; let bx = Math.max(2, Math.min(W - w - 2, x)); let by = Math.max(2, Math.min(H - 14, yy - 7));
         const taken = (at: number) => placed.some(([a, b, c, d]) => at < a + c && at + w > a && by < b + d && by + 13 > b);
-        if (keep && taken(bx)) for (let k = 1; k <= 12; k++) { const at = bx + k * (w + 6); if (at > W - w - 2) break; if (!taken(at)) { bx = at; break; } }
-        if (!force && !keep && taken(bx)) return;
-        placed.push([bx, by, w, 13]);
+        if (desk) {
+          // a pivot's mark (`force`) is always drawn where it is; ONH / ONL and a plan's entry / SL / TP are never left out
+          if (force) desk.force(placed, bx, by, w, 13);
+          else { const at = desk.ask(placed, bx, by, w, 13, W, !!keep || !!must, !!keep || !!slide); if (at == null) return; bx = at[0]; by = Math.max(2, Math.min(H - 14, at[1])); }
+        } else {
+          if (keep && taken(bx)) for (let k = 1; k <= 12; k++) { const at = bx + k * (w + 6); if (at > W - w - 2) break; if (!taken(at)) { bx = at; break; } }
+          if (!force && !keep && taken(bx)) return;
+          placed.push([bx, by, w, 13]);
+        }
         ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(11,18,32,.85)'; ctx.fillRect(bx, by, w, 13);
         if (tag) { ctx.fillStyle = `rgba(${tagColor ?? color},${faded ? 0.55 : 0.95})`; ctx.fillRect(bx, by, tw, 13); ctx.fillStyle = 'rgba(11,18,32,1)'; ctx.fillText(tag, bx + 4, by + 7); }
@@ -343,7 +371,7 @@ export class PatternPrimitive implements ISeriesPrimitive<Time> {
           ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xb, yb); ctx.stroke();
           if (s.label) { ctx.font = '10px ui-monospace, Menlo, monospace'; const lw = ctx.measureText(s.label).width + (s.tag ? ctx.measureText(s.tag).width + 8 : 0);
             if (s.keep) text(s.label, Math.max(0, Math.min(xa, xb)) + 4, yb + (s.keep === 'below' ? 10 : -8), s.color, s.faded, false, s.tag, s.tagColor, true);
-            else text(s.label, Math.min(xb, W) - lw - 14 - (s.t1 == null ? W * 0.27 : 0), yb - 8, s.color, s.faded, false, s.tag, s.tagColor); }
+            else text(s.label, Math.min(xb, W) - lw - 14 - (s.t1 == null ? W * 0.27 : 0), yb - 8, s.color, s.faded, false, s.tag, s.tagColor, false, s.level != null && s.level in PLAN_COLOR, s.p0 === s.p1); }
         } else if (s.k === 'path') {
           let started = false, lx = 0, ly = 0;
           ctx.beginPath();

@@ -138,6 +138,8 @@ export class V18Primitive implements ISeriesPrimitive<Time> {
           // label styles anchor the bubble the way Pine does: _up sits below the point, _down above, _left to the right, _right to the left
           let bx = x - w / 2, by = y - h - 6;
           if (lb.style === 'label_up') by = y + 6; else if (lb.style === 'label_left') { bx = x + 6; by = y - h / 2; } else if (lb.style === 'label_right') { bx = x - w - 6; by = y - h / 2; }
+          // a label whose point is inside the pane is kept whole inside it (it was cut at the edges); one whose point is outside is left as it was
+          if (x >= 0 && x <= W && y >= 0 && y <= H) { bx = Math.max(2, Math.min(bx, W - w - 2)); by = Math.max(2, Math.min(by, H - h - 2)); }
           ctx.fillStyle = lb.color; ctx.fillRect(bx, by, w, h);
           ctx.fillStyle = lb.textcolor; ctx.textBaseline = 'top';
           lines.forEach((s, i) => ctx.fillText(s, bx + 4, by + 2 + i * (fs + 2))); this.drawn.labels++;

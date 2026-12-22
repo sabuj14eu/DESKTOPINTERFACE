@@ -5,6 +5,60 @@ The newest release is first. Its number is the one in `VERSION`; a test fails if
 git commit, environment and deployment time, all read from the build itself — see "Version identification"
 in `README.md`. The same history is shown inside the terminal: click the version in the toolbar.
 
+## 2.42.0 — 2026-12-22
+
+Shyam, 22 Dec, with a picture of the chart with every indicator on: "entry should write waiting, tp1 write reach so i can understand it
+is live", "check how to make this window make better view when i open all indicators togeter", "give agent check terminal all
+Indicators is really working", "after done make guard so should not make any mistake", "please do not delete anything".
+
+### Changes
+- **A study plan's TP1 line says whether it was reached** (`plan-live-v1`): `· ✓ REACHED` when the plan's own status says TP1 was hit,
+  `· not reached yet` when the plan is entered, nothing while it waits. The word is read from the plan's status (the adapter's score of
+  closed bars — the same words the entry line and the journal print), never from the live price: a price above TP1 is not "reached"
+  for a plan whose entry never filled. The entry line already said WAITING / ENTERED. A swing setup's bare status `OPEN` is spelled out
+  on the chart as "ENTERED at its bar close · open" (it enters at the close of the bar that made it).
+- **SignalMesh's own Entry line says WAITING or PRICE IS PAST IT** (`ladder-live-v1`). The platform's word is used when a desk lane
+  carries the same entry (`entry_state`: AHEAD / PAST); otherwise, for the plan's own LIMIT entry, the last closed 1m price is compared
+  with the entry, as the trade card beside the chart already does. It never says "filled": a price is not a broker fact.
+- **"tidy labels" (on by default; a switch in the chart toolbar)** (`label-desk-v1`). Each drawing layer used to keep its own list of
+  labels, so layers printed over each other and over SignalMesh's own line titles at the right edge. Now there is one list:
+  SignalMesh's titles take their room first; a study label on a level line slides along its line to a free place; a plan's entry / SL /
+  TP label is never left out (it tries the rows beside its line first); any other label with no room is left out of that picture.
+  **No line, zone, level or word is removed** — only where a label stands, or whether it is printed in this picture. Switched off,
+  every layer draws exactly as before.
+- **Every chart switch was checked in a real browser, on fixture data** (an agent, read-only, on 2.41.2: 419 on/off measurements over
+  GOLD M15 and H1, BTC H1 and M5, SILVER D1, plus every timeframe with everything on). Result: every switch that the fixture has a
+  case for draws; every switch leaves a pixel-identical chart when turned off; 0 console errors, 0 page errors, 0 failed requests, no
+  `undefined` / `NaN` text; 100 s of refreshing with everything on: no duplicate, no flicker, no growth. Strategies 1 to 4, 5 v2, 6
+  and 7 and a live Wolfe drew only on the repo's own trigger series (the fixture market holds no open case for them).
+- **Three faults that check found are fixed here:**
+  - **A dark veil with a border lay over the left of the candles, in the default view too.** `.chart-body > div { inset: 0 }` outranked
+    the structure badge's own rule and stretched it to the chart's full height (and the stale-candle banner the same way). Both are
+    back to their own place. A browser check now measures the badge.
+  - **v18 labels were cut at the chart's edges** ("Midnight Open …" began 74 px left of the pane). A label whose point is inside the
+    pane is now kept whole inside it.
+  - **"history" did nothing unless "signals" was ticked, and did not say so.** It is greyed while "signals" is off.
+
+### Outstanding issues
+- **NOT on the box.**
+- **With everything on, the chart keeps 166 px of a 990 px window** (the check's measure at 1920x990: toolbars, the Smart Money bar and
+  the legend take the height; the studies panel covers the left 46 % of the pane). "tidy labels" does not change that. Full screen
+  gives 812 px. What would help most, in order: fold the legend and the Smart Money notes to one line; start the studies panel folded
+  or dock it beside the chart. NOT built: it changes the layout he knows, his decision.
+- **Found by the check, NOT fixed:** a red console line every 30 s when v18 is on and the timeframe has no stored bars (the adapter
+  answers 404; the page shows its message correctly); with "history" on, a signal's word changes from ACTIVE to its status
+  ("approved"); one React "unique key" warning from the Decision panel in a development build only; in one of two 100 s runs 314
+  pixels changed with no label or count changed — which line: NOT KNOWN.
+- **NOT SEEN by that check:** real prices and plans, his own screen, a bar closing with everything on, US indices (no candles in the
+  fixture), forecast fade scenarios, the stale banner on screen.
+- **SignalMesh's own TP1 / TP2 / SL lines carry no "reached" word.** The platform sends no such fact for its plan, and the terminal
+  does not invent one. It would be a platform change (a new read-only field); NOT built, his decision.
+- **The tidy rule was seen on fixture data only** (a picture with every study and Smart Money layer on, before and after). On his
+  screen: NOT SEEN. The Pine tables and Pine labels (v18.12 drawing) are not part of the label list: they are drawn as the Pine draws
+  them and can still cover a label.
+- **Every Smart Money S/R and liquidity label still ends with "can change later"** (a rule of 2026-11): with 20 of them on screen it
+  is the largest block of repeated text. Shortening it to a mark with the sentence kept in the toolbar is his decision; NOT done.
+
 ## 2.41.2 — 2026-12-22
 
 Three things from Shyam's pastes of 22 Dec (T11, T12) and his words: "i did not get any massage Strategy 7 and Asset radder do not
