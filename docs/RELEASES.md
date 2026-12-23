@@ -40,7 +40,7 @@ Indicators is really working", "after done make guard so should not make any mis
   - **"history" did nothing unless "signals" was ticked, and did not say so.** It is greyed while "signals" is off.
 
 ### Outstanding issues
-- **NOT on the box.**
+- **On the box since 22 Dec 2026 23:48 UTC** (his T16 paste: build `2.42.0 ae89d33`, 4470 checks, 0 FAIL). With his own eyes on his screen: NOT SEEN yet.
 - **With everything on, the chart keeps 166 px of a 990 px window** (the check's measure at 1920x990: toolbars, the Smart Money bar and
   the legend take the height; the studies panel covers the left 46 % of the pane). "tidy labels" does not change that. Full screen
   gives 812 px. What would help most, in order: fold the legend and the Smart Money notes to one line; start the studies panel folded
